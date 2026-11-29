@@ -30,6 +30,7 @@ struct CoolinarApp: App {
         WindowGroup {
             MainTabView()
                 .environment(dependencies)
+                .environment(\.locale, Locale(identifier: "ru_RU"))
                 .tint(CoolinarTheme.olive)
         }
         .modelContainer(dependencies.modelContainer)
