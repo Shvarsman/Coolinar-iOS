@@ -44,7 +44,6 @@ struct ProductPickerSheet: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(selectedProduct != nil || isCreatingCustom ? "Назад" : "Закрыть") {
@@ -81,7 +80,38 @@ struct ProductPickerSheet: View {
     }
 
     private var catalogList: some View {
-        VStack(spacing: 0) {
+        List {
+            ForEach(filteredProducts) { product in
+                Button {
+                    selectedUnit = product.defaultDisplayUnit
+                    quantityText = product.defaultDisplayUnit == .gram || product.defaultDisplayUnit == .milliliter ? "500" : "1"
+                    totalPriceText = ""
+                    hasExpiration = false
+                    selectedProduct = product
+                } label: {
+                    HStack(spacing: 12) {
+                        ProductIconView(iconName: product.iconName, category: product.category, size: 34)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(product.name)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                            Text(product.category.localizedTitle)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(product.baseUnit.localizedShortTitle)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .contentMargins(.top, 4, for: .scrollContent)
+        .safeAreaInset(edge: .top, spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     categoryChip(title: "Все", category: nil)
@@ -92,40 +122,8 @@ struct ProductPickerSheet: View {
                 .padding(.horizontal)
                 .padding(.vertical, 8)
             }
-
-            List {
-                ForEach(filteredProducts) { product in
-                    Button {
-                        selectedUnit = product.defaultDisplayUnit
-                        quantityText = product.defaultDisplayUnit == .gram || product.defaultDisplayUnit == .milliliter ? "500" : "1"
-                        totalPriceText = ""
-                        hasExpiration = false
-                        selectedProduct = product
-                    } label: {
-                        HStack(spacing: 12) {
-                            ProductIconView(iconName: product.iconName, category: product.category, size: 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(product.name)
-                                    .font(.body)
-                                    .foregroundStyle(.primary)
-                                Text(product.category.localizedTitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(product.baseUnit.localizedShortTitle)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .listStyle(.insetGrouped)
-            .contentMargins(.top, 4, for: .scrollContent)
+            .background(CoolinarTheme.warmBackground)
         }
-        .background(CoolinarTheme.warmBackground)
         .searchable(text: $searchText, prompt: "Поиск по каталогу")
     }
 
