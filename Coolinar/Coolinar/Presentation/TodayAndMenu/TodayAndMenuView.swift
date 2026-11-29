@@ -1,9 +1,11 @@
 import SwiftUI
 
 struct TodayAndMenuView: View {
+    @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: TodayAndMenuViewModel
     @State private var isShowingSmartPlanner = false
     @State private var isShowingAddSlot = false
+    @State private var isShowingProfile = false
     @State private var cookingSlotItem: MealSlotDisplayItem?
 
     init(dependencies: AppDependencies) {
@@ -25,6 +27,14 @@ struct TodayAndMenuView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Сегодня и Меню")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    isShowingProfile = true
+                } label: {
+                    Image(systemName: "person.crop.circle")
+                }
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
                     isShowingSmartPlanner = true
@@ -41,6 +51,9 @@ struct TodayAndMenuView: View {
         }
         .task {
             await viewModel.load()
+        }
+        .sheet(isPresented: $isShowingProfile) {
+            ProfileSettingsView(dependencies: dependencies)
         }
         .sheet(isPresented: $isShowingSmartPlanner) {
             SmartPlannerSheet(
