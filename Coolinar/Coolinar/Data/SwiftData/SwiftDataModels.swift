@@ -1,0 +1,405 @@
+import Foundation
+import SwiftData
+
+@Model
+final class ProductEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID?
+    var name: String
+    var nameEn: String?
+    var categoryRaw: String
+    var baseUnitRaw: String
+    var defaultDisplayUnitRaw: String
+    var iconName: String?
+    var isDefaultToTaste: Bool = false
+    var isAlwaysAvailable: Bool = false
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    init(from domain: Product) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.name = domain.name
+        self.nameEn = domain.nameEn
+        self.categoryRaw = domain.category.rawValue
+        self.baseUnitRaw = domain.baseUnit.rawValue
+        self.defaultDisplayUnitRaw = domain.defaultDisplayUnit.rawValue
+        self.iconName = domain.iconName
+        self.isDefaultToTaste = domain.isDefaultToTaste
+        self.isAlwaysAvailable = domain.isAlwaysAvailable
+        self.updatedAt = domain.updatedAt
+        self.deletedAt = domain.deletedAt
+    }
+
+    func apply(from domain: Product) {
+        householdID = domain.householdID
+        name = domain.name
+        nameEn = domain.nameEn
+        categoryRaw = domain.category.rawValue
+        baseUnitRaw = domain.baseUnit.rawValue
+        defaultDisplayUnitRaw = domain.defaultDisplayUnit.rawValue
+        iconName = domain.iconName
+        isDefaultToTaste = domain.isDefaultToTaste
+        isAlwaysAvailable = domain.isAlwaysAvailable
+        updatedAt = domain.updatedAt
+        deletedAt = domain.deletedAt
+    }
+
+    func toDomain() -> Product {
+        Product(
+            id: id,
+            householdID: householdID,
+            name: name,
+            nameEn: nameEn,
+            category: ProductCategory(rawValue: categoryRaw) ?? .other,
+            baseUnit: BaseUnit(rawValue: baseUnitRaw) ?? .gram,
+            defaultDisplayUnit: MeasurementUnit(rawValue: defaultDisplayUnitRaw),
+            iconName: iconName,
+            isDefaultToTaste: isDefaultToTaste,
+            isAlwaysAvailable: isAlwaysAvailable,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        )
+    }
+}
+
+@Model
+final class FridgeItemEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID
+    var productID: UUID
+    var quantityInBaseUnit: Double
+    var lastPricePerBaseUnit: Double?
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    init(from domain: FridgeItem) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.productID = domain.productID
+        self.quantityInBaseUnit = domain.quantityInBaseUnit
+        self.lastPricePerBaseUnit = domain.lastPricePerBaseUnit
+        self.updatedAt = domain.updatedAt
+        self.deletedAt = domain.deletedAt
+    }
+
+    func apply(from domain: FridgeItem) {
+        householdID = domain.householdID
+        productID = domain.productID
+        quantityInBaseUnit = domain.quantityInBaseUnit
+        lastPricePerBaseUnit = domain.lastPricePerBaseUnit
+        updatedAt = domain.updatedAt
+        deletedAt = domain.deletedAt
+    }
+
+    func toDomain() -> FridgeItem {
+        FridgeItem(
+            id: id,
+            householdID: householdID,
+            productID: productID,
+            quantityInBaseUnit: quantityInBaseUnit,
+            lastPricePerBaseUnit: lastPricePerBaseUnit,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        )
+    }
+}
+
+@Model
+final class RecipeEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID
+    var title: String
+    var categoryRaw: String
+    var prepTimeMinutes: Int?
+    var baseServings: Int
+    var ingredientsData: Data
+    var stepsData: Data
+    var imagePath: String?
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    init(from domain: Recipe) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.title = domain.title
+        self.categoryRaw = domain.category.rawValue
+        self.prepTimeMinutes = domain.prepTimeMinutes
+        self.baseServings = domain.baseServings
+        self.ingredientsData = (try? JSONEncoder().encode(domain.ingredients)) ?? Data()
+        self.stepsData = (try? JSONEncoder().encode(domain.steps)) ?? Data()
+        self.imagePath = domain.imagePath
+        self.updatedAt = domain.updatedAt
+        self.deletedAt = domain.deletedAt
+    }
+
+    func apply(from domain: Recipe) {
+        householdID = domain.householdID
+        title = domain.title
+        categoryRaw = domain.category.rawValue
+        prepTimeMinutes = domain.prepTimeMinutes
+        baseServings = domain.baseServings
+        ingredientsData = (try? JSONEncoder().encode(domain.ingredients)) ?? Data()
+        stepsData = (try? JSONEncoder().encode(domain.steps)) ?? Data()
+        imagePath = domain.imagePath
+        updatedAt = domain.updatedAt
+        deletedAt = domain.deletedAt
+    }
+
+    func toDomain() -> Recipe {
+        let ingredients = (try? JSONDecoder().decode([RecipeIngredient].self, from: ingredientsData)) ?? []
+        let steps = (try? JSONDecoder().decode([RecipeStep].self, from: stepsData)) ?? []
+        return Recipe(
+            id: id,
+            householdID: householdID,
+            title: title,
+            category: RecipeCategory(rawValue: categoryRaw) ?? .main,
+            prepTimeMinutes: prepTimeMinutes,
+            baseServings: baseServings,
+            ingredients: ingredients,
+            steps: steps,
+            imagePath: imagePath,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        )
+    }
+}
+
+@Model
+final class PreparedDishEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID
+    var recipeID: UUID
+    var cookedServings: Int
+    var remainingServings: Int
+    var cookedAt: Date
+    var expiresAt: Date?
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    init(from domain: PreparedDish) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.recipeID = domain.recipeID
+        self.cookedServings = domain.cookedServings
+        self.remainingServings = domain.remainingServings
+        self.cookedAt = domain.cookedAt
+        self.expiresAt = domain.expiresAt
+        self.updatedAt = domain.updatedAt
+        self.deletedAt = domain.deletedAt
+    }
+
+    func apply(from domain: PreparedDish) {
+        cookedServings = domain.cookedServings
+        remainingServings = domain.remainingServings
+        cookedAt = domain.cookedAt
+        expiresAt = domain.expiresAt
+        updatedAt = domain.updatedAt
+        deletedAt = domain.deletedAt
+    }
+
+    func toDomain() -> PreparedDish {
+        PreparedDish(
+            id: id,
+            householdID: householdID,
+            recipeID: recipeID,
+            cookedServings: cookedServings,
+            remainingServings: remainingServings,
+            cookedAt: cookedAt,
+            expiresAt: expiresAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        )
+    }
+}
+
+@Model
+final class MealSlotEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID
+    var date: Date
+    var mealTypeRaw: String
+    var recipeID: UUID
+    var servings: Int
+    var statusRaw: String
+    var preparedDishID: UUID?
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    init(from domain: MealSlot) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.date = domain.date
+        self.mealTypeRaw = domain.mealType.rawValue
+        self.recipeID = domain.recipeID
+        self.servings = domain.servings
+        self.statusRaw = domain.status.rawValue
+        self.preparedDishID = domain.preparedDishID
+        self.updatedAt = domain.updatedAt
+        self.deletedAt = domain.deletedAt
+    }
+
+    func apply(from domain: MealSlot) {
+        date = domain.date
+        mealTypeRaw = domain.mealType.rawValue
+        servings = domain.servings
+        statusRaw = domain.status.rawValue
+        preparedDishID = domain.preparedDishID
+        updatedAt = domain.updatedAt
+        deletedAt = domain.deletedAt
+    }
+
+    func toDomain() -> MealSlot {
+        MealSlot(
+            id: id,
+            householdID: householdID,
+            date: date,
+            mealType: MealType(rawValue: mealTypeRaw) ?? .dinner,
+            recipeID: recipeID,
+            servings: servings,
+            status: MealSlotStatus(rawValue: statusRaw) ?? .planned,
+            preparedDishID: preparedDishID,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        )
+    }
+}
+
+@Model
+final class ShoppingListItemEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID
+    var productID: UUID?
+    var customName: String?
+    var quantityInBaseUnit: Double?
+    var displayUnitRaw: String?
+    var isManual: Bool
+    var isPurchased: Bool
+    var purchasedPriceTotal: Double?
+    var periodStartDate: Date
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    init(from domain: ShoppingListItem) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.productID = domain.productID
+        self.customName = domain.customName
+        self.quantityInBaseUnit = domain.quantityInBaseUnit
+        self.displayUnitRaw = domain.displayUnit?.rawValue
+        self.isManual = domain.isManual
+        self.isPurchased = domain.isPurchased
+        self.purchasedPriceTotal = domain.purchasedPriceTotal
+        self.periodStartDate = domain.periodStartDate
+        self.updatedAt = domain.updatedAt
+        self.deletedAt = domain.deletedAt
+    }
+
+    func apply(from domain: ShoppingListItem) {
+        customName = domain.customName
+        quantityInBaseUnit = domain.quantityInBaseUnit
+        displayUnitRaw = domain.displayUnit?.rawValue
+        isManual = domain.isManual
+        isPurchased = domain.isPurchased
+        purchasedPriceTotal = domain.purchasedPriceTotal
+        periodStartDate = domain.periodStartDate
+        updatedAt = domain.updatedAt
+        deletedAt = domain.deletedAt
+    }
+
+    func toDomain() -> ShoppingListItem {
+        ShoppingListItem(
+            id: id,
+            householdID: householdID,
+            productID: productID,
+            customName: customName,
+            quantityInBaseUnit: quantityInBaseUnit,
+            displayUnit: displayUnitRaw.flatMap(MeasurementUnit.init(rawValue:)),
+            isManual: isManual,
+            isPurchased: isPurchased,
+            purchasedPriceTotal: purchasedPriceTotal,
+            periodStartDate: periodStartDate,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        )
+    }
+}
+
+@Model
+final class PurchaseRecordEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID
+    var productID: UUID?
+    var itemName: String
+    var quantityInBaseUnit: Double
+    var totalPrice: Double
+    var pricePerBaseUnit: Double
+    var purchasedAt: Date
+    var purchasedBy: UUID?
+
+    init(from domain: PurchaseRecord) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.productID = domain.productID
+        self.itemName = domain.itemName
+        self.quantityInBaseUnit = domain.quantityInBaseUnit
+        self.totalPrice = domain.totalPrice
+        self.pricePerBaseUnit = domain.pricePerBaseUnit
+        self.purchasedAt = domain.purchasedAt
+        self.purchasedBy = domain.purchasedBy
+    }
+
+    func toDomain() -> PurchaseRecord {
+        PurchaseRecord(
+            id: id,
+            householdID: householdID,
+            productID: productID,
+            itemName: itemName,
+            quantityInBaseUnit: quantityInBaseUnit,
+            totalPrice: totalPrice,
+            pricePerBaseUnit: pricePerBaseUnit,
+            purchasedAt: purchasedAt,
+            purchasedBy: purchasedBy
+        )
+    }
+}
+
+@Model
+final class PlannerSettingsEntity {
+    @Attribute(.unique) var householdID: UUID
+    var defaultServings: Int
+    var cookingWeekdaysData: Data
+    var enabledMealTypesData: Data
+    var currency: String
+    var updatedAt: Date
+
+    init(from domain: PlannerSettings) {
+        self.householdID = domain.householdID
+        self.defaultServings = domain.defaultServings
+        self.cookingWeekdaysData = (try? JSONEncoder().encode(domain.cookingWeekdays)) ?? Data()
+        self.enabledMealTypesData = (try? JSONEncoder().encode(domain.enabledMealTypes)) ?? Data()
+        self.currency = domain.currency
+        self.updatedAt = domain.updatedAt
+    }
+
+    func apply(from domain: PlannerSettings) {
+        defaultServings = domain.defaultServings
+        cookingWeekdaysData = (try? JSONEncoder().encode(domain.cookingWeekdays)) ?? Data()
+        enabledMealTypesData = (try? JSONEncoder().encode(domain.enabledMealTypes)) ?? Data()
+        currency = domain.currency
+        updatedAt = domain.updatedAt
+    }
+
+    func toDomain() -> PlannerSettings {
+        let weekdays = (try? JSONDecoder().decode([Int].self, from: cookingWeekdaysData)) ?? [1, 3, 6]
+        let mealTypes = (try? JSONDecoder().decode([MealType].self, from: enabledMealTypesData)) ?? [.breakfast, .lunch, .dinner]
+        return PlannerSettings(
+            householdID: householdID,
+            defaultServings: defaultServings,
+            cookingWeekdays: weekdays,
+            enabledMealTypes: mealTypes,
+            currency: currency,
+            updatedAt: updatedAt
+        )
+    }
+}
