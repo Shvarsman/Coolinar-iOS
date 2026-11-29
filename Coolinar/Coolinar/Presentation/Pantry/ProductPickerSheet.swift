@@ -122,13 +122,9 @@ struct ProductPickerSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .contentMargins(.top, 4, for: .scrollContent)
         }
-        .background(CoolinarTheme.warmBackground)
-        .searchable(
-            text: $searchText,
-            placement: .navigationBarDrawer(displayMode: .automatic),
-            prompt: "Поиск по каталогу"
-        )
+        .searchable(text: $searchText, prompt: "Поиск по каталогу")
     }
 
     private func categoryChip(title: String, category: ProductCategory?) -> some View {
