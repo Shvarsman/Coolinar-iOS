@@ -44,6 +44,7 @@ struct ProductPickerSheet: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(selectedProduct != nil || isCreatingCustom ? "Назад" : "Закрыть") {
@@ -124,6 +125,7 @@ struct ProductPickerSheet: View {
             .listStyle(.insetGrouped)
             .contentMargins(.top, 4, for: .scrollContent)
         }
+        .background(CoolinarTheme.warmBackground)
         .searchable(text: $searchText, prompt: "Поиск по каталогу")
     }
 
