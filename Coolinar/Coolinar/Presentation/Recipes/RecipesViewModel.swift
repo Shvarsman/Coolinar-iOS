@@ -1,0 +1,125 @@
+import Foundation
+import Observation
+
+struct RecipeDisplayItem: Identifiable, Equatable {
+    let recipe: Recipe
+    let estimate: RecipeCostEstimate
+
+    var id: UUID { recipe.id }
+
+    var isReadyToCook: Bool {
+        estimate.availability == .readyToCook
+    }
+
+    var availabilityText: String {
+        switch estimate.availability {
+        case .readyToCook:
+            return "Все продукты есть"
+        case .missingIngredients(let count):
+            return "Не хватает: \(count)"
+        }
+    }
+
+    var formattedCostPerServing: String? {
+        guard let cost = estimate.costPerServing, cost > 0 else { return nil }
+        return "~\(Int(cost.rounded())) ₽/порц."
+    }
+}
+
+@Observable
+final class RecipesViewModel {
+    let householdID: UUID
+    private let recipeRepository: RecipeRepository
+    private let productRepository: ProductRepository
+    private let fridgeRepository: FridgeRepository
+    private let preparedDishRepository: PreparedDishRepository
+
+    var searchText: String = ""
+    var selectedCategory: RecipeCategory?
+    var onlyReadyToCook: Bool = false
+
+    private(set) var items: [RecipeDisplayItem] = []
+    private(set) var productsByID: [UUID: Product] = [:]
+    private(set) var allProducts: [Product] = []
+    private(set) var fridgeItems: [FridgeItem] = []
+    var errorMessage: String?
+
+    init(dependencies: AppDependencies) {
+        self.householdID = dependencies.currentHouseholdID
+        self.recipeRepository = dependencies.recipeRepository
+        self.productRepository = dependencies.productRepository
+        self.fridgeRepository = dependencies.fridgeRepository
+        self.preparedDishRepository = dependencies.preparedDishRepository
+    }
+
+    var filteredItems: [RecipeDisplayItem] {
+        items.filter { item in
+            let matchesCat = selectedCategory == nil || item.recipe.category == selectedCategory
+            let matchesReady = !onlyReadyToCook || item.isReadyToCook
+            let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matchesSearch = query.isEmpty || item.recipe.title.localizedCaseInsensitiveContains(query)
+            return matchesCat && matchesReady && matchesSearch
+        }
+    }
+
+    func load() async {
+        do {
+            async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
+            async let productsTask = productRepository.fetchAll(householdID: householdID)
+            async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
+
+            let (recipes, products, fridge) = try await (recipesTask, productsTask, fridgeTask)
+            self.allProducts = products
+            self.productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
+            self.fridgeItems = fridge
+
+            self.items = recipes.map { recipe in
+                let estimate = CostAndDeductionEngine.estimateRecipeCost(
+                    recipe: recipe,
+                    servings: recipe.baseServings,
+                    productsByID: productsByID,
+                    fridgeItems: fridge
+                )
+                return RecipeDisplayItem(recipe: recipe, estimate: estimate)
+            }
+        } catch {
+            errorMessage = "Не удалось загрузить рецепты: \(error.localizedDescription)"
+        }
+    }
+
+    func saveRecipe(_ recipe: Recipe) async {
+        do {
+            try await recipeRepository.save(recipe)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func deleteRecipe(id: UUID) async {
+        do {
+            try await recipeRepository.delete(id: id)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func cookBatch(recipe: Recipe, servings: Int) async -> Bool {
+        let result = CostAndDeductionEngine.cookBatch(
+            recipe: recipe,
+            cookedServings: servings,
+            productsByID: productsByID,
+            fridgeItems: fridgeItems
+        )
+        do {
+            try await fridgeRepository.upsertBatch(result.updatedFridgeItems)
+            try await preparedDishRepository.save(result.preparedDish)
+            await load()
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+}
