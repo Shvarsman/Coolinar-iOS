@@ -1,0 +1,165 @@
+import Foundation
+import Observation
+
+struct PendingPurchase: Equatable {
+    let product: Product
+    var quantityInBaseUnit: Double
+    var totalPrice: Double
+}
+
+@Observable
+final class ShoppingListViewModel {
+    let householdID: UUID
+    private let mealPlanRepository: MealPlanRepository
+    private let recipeRepository: RecipeRepository
+    private let productRepository: ProductRepository
+    private let fridgeRepository: FridgeRepository
+    private let preparedDishRepository: PreparedDishRepository
+    private let shoppingRepository: ShoppingRepository
+    private let purchaseHistoryRepository: PurchaseHistoryRepository
+
+    private(set) var calculation = ShoppingCalculationResult(requirements: [], tasteReminders: [], manualItems: [])
+    private(set) var allProducts: [Product] = []
+    private(set) var fridgeByProductID: [UUID: FridgeItem] = [:]
+    var checkedRequirements: [UUID: PendingPurchase] = [:]
+    var errorMessage: String?
+
+    init(dependencies: AppDependencies) {
+        self.householdID = dependencies.currentHouseholdID
+        self.mealPlanRepository = dependencies.mealPlanRepository
+        self.recipeRepository = dependencies.recipeRepository
+        self.productRepository = dependencies.productRepository
+        self.fridgeRepository = dependencies.fridgeRepository
+        self.preparedDishRepository = dependencies.preparedDishRepository
+        self.shoppingRepository = dependencies.shoppingRepository
+        self.purchaseHistoryRepository = dependencies.purchaseHistoryRepository
+    }
+
+    var checkedCount: Int {
+        checkedRequirements.count
+    }
+
+    var totalItemsCount: Int {
+        calculation.requirements.count + calculation.manualItems.filter { !$0.isPurchased }.count
+    }
+
+    func load() async {
+        do {
+            let start = Calendar.current.startOfDay(for: Date())
+            let end = Calendar.current.date(byAdding: .day, value: 30, to: start) ?? start
+
+            async let slotsTask = mealPlanRepository.fetchSlots(householdID: householdID, from: start, to: end)
+            async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
+            async let productsTask = productRepository.fetchAll(householdID: householdID)
+            async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
+            async let preparedTask = preparedDishRepository.fetchActive(householdID: householdID)
+            async let manualTask = shoppingRepository.fetchManualItems(householdID: householdID)
+
+            let (slots, recipes, products, fridge, prepared, manual) = try await (
+                slotsTask, recipesTask, productsTask, fridgeTask, preparedTask, manualTask
+            )
+
+            self.allProducts = products
+            let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
+            let recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
+            self.fridgeByProductID = Dictionary(
+                fridge.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
+                uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }
+            )
+
+            self.calculation = ShoppingListCalculator.calculate(
+                mealSlots: slots,
+                recipesByID: recipesByID,
+                productsByID: productsByID,
+                fridgeItems: fridge,
+                preparedDishes: prepared,
+                manualItems: manual
+            )
+        } catch {
+            errorMessage = "Не удалось рассчитать список покупок: \(error.localizedDescription)"
+        }
+    }
+
+    func markRequirementPurchased(product: Product, quantityInBaseUnit: Double, totalPrice: Double) {
+        checkedRequirements[product.id] = PendingPurchase(
+            product: product,
+            quantityInBaseUnit: quantityInBaseUnit,
+            totalPrice: totalPrice
+        )
+    }
+
+    func uncheckRequirement(productID: UUID) {
+        checkedRequirements.removeValue(forKey: productID)
+    }
+
+    func commitCheckedPurchases() async {
+        guard !checkedRequirements.isEmpty else { return }
+
+        var updatedFridgeItems: [FridgeItem] = []
+        var records: [PurchaseRecord] = []
+        let now = Date()
+
+        for pending in checkedRequirements.values {
+            let existing = fridgeByProductID[pending.product.id]
+            let result = CostAndDeductionEngine.completePurchase(
+                householdID: householdID,
+                product: pending.product,
+                purchasedQuantityInBaseUnit: pending.quantityInBaseUnit,
+                totalPrice: pending.totalPrice,
+                existingFridgeItem: existing,
+                purchasedAt: now
+            )
+            updatedFridgeItems.append(result.updatedFridgeItem)
+            records.append(result.purchaseRecord)
+        }
+
+        do {
+            try await fridgeRepository.upsertBatch(updatedFridgeItems)
+            for record in records {
+                try await purchaseHistoryRepository.recordPurchase(record)
+            }
+            checkedRequirements.removeAll()
+            await load()
+        } catch {
+            errorMessage = "Ошибка переноса покупок: \(error.localizedDescription)"
+        }
+    }
+
+    func addManualItem(name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        let item = ShoppingListItem(
+            householdID: householdID,
+            customName: trimmed,
+            isManual: true
+        )
+        do {
+            try await shoppingRepository.save(item)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func toggleManualItem(_ item: ShoppingListItem) async {
+        var updated = item
+        updated.isPurchased.toggle()
+        updated.updatedAt = Date()
+        do {
+            try await shoppingRepository.save(updated)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func deleteManualItem(id: UUID) async {
+        do {
+            try await shoppingRepository.delete(id: id)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}

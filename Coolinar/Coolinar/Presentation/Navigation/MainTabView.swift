@@ -23,11 +23,7 @@ struct MainTabView: View {
 
             Tab("Покупки", systemImage: "cart.fill") {
                 NavigationStack {
-                    PlaceholderTabScreen(
-                        title: "Покупки",
-                        subtitle: "Автоматический список под меню",
-                        systemImage: "cart.fill"
-                    )
+                    ShoppingListView(dependencies: dependencies)
                 }
             }
 
