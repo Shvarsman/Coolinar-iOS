@@ -7,11 +7,7 @@ struct MainTabView: View {
         TabView {
             Tab("Сегодня", systemImage: "flame.fill") {
                 NavigationStack {
-                    PlaceholderTabScreen(
-                        title: "Сегодня и Меню",
-                        subtitle: "Готовые блюда в холодильнике и план на неделю",
-                        systemImage: "flame.fill"
-                    )
+                    TodayAndMenuView(dependencies: dependencies)
                 }
             }
 
@@ -33,17 +29,5 @@ struct MainTabView: View {
                 }
             }
         }
-    }
-}
-
-private struct PlaceholderTabScreen: View {
-    let title: String
-    let subtitle: String
-    let systemImage: String
-
-    var body: some View {
-        ContentUnavailableView(title, systemImage: systemImage, description: Text(subtitle))
-            .navigationTitle(title)
-            .background(CoolinarTheme.warmBackground)
     }
 }
