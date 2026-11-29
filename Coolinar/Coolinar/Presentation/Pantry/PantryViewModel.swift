@@ -30,11 +30,11 @@ struct FridgeProductDisplayItem: Identifiable, Equatable {
         guard let pricePerBase = fridgeItem.lastPricePerBaseUnit, pricePerBase > 0 else { return nil }
         switch product.baseUnit {
         case .gram:
-            return "\(Int((pricePerBase * 1000).rounded())) ₽/кг"
+            return "\(Int((pricePerBase * 1000).rounded())) \(CoolinarCurrency.defaultCode)/кг"
         case .milliliter:
-            return "\(Int((pricePerBase * 1000).rounded())) ₽/л"
+            return "\(Int((pricePerBase * 1000).rounded())) \(CoolinarCurrency.defaultCode)/л"
         case .piece:
-            return "\(Int(pricePerBase.rounded())) ₽/шт"
+            return "\(Int(pricePerBase.rounded())) \(CoolinarCurrency.defaultCode)/шт"
         }
     }
 
@@ -201,7 +201,7 @@ final class PantryViewModel {
         product: Product,
         quantity: Double,
         unit: MeasurementUnit,
-        totalPrice: Double?,
+        pricePerBaseUnit: Double?,
         expiresAt: Date? = nil
     ) async {
         guard let qtyInBase = UnitConverter.toBaseUnit(
@@ -212,7 +212,6 @@ final class PantryViewModel {
             return
         }
 
-        let pricePerBase = totalPrice.flatMap { $0 > 0 ? $0 / qtyInBase : nil }
         let existing = fridgeProducts.first(where: { $0.product.id == product.id })?.fridgeItem
 
         var updated = existing ?? FridgeItem(
@@ -227,8 +226,8 @@ final class PantryViewModel {
         } else {
             updated.quantityInBaseUnit = qtyInBase
         }
-        if let pricePerBase {
-            updated.lastPricePerBaseUnit = pricePerBase
+        if let pricePerBaseUnit, pricePerBaseUnit > 0 {
+            updated.lastPricePerBaseUnit = pricePerBaseUnit
         }
         if let expiresAt {
             updated.expiresAt = expiresAt
@@ -247,7 +246,7 @@ final class PantryViewModel {
         for item: FridgeProductDisplayItem,
         newQuantity: Double,
         unit: MeasurementUnit,
-        unitPricePerDisplayUnit: Double?,
+        pricePerBaseUnit: Double?,
         expiresAt: Date?
     ) async {
         guard let qtyInBase = UnitConverter.toBaseUnit(
@@ -258,9 +257,8 @@ final class PantryViewModel {
 
         var updated = item.fridgeItem
         updated.quantityInBaseUnit = max(0, qtyInBase)
-        if let unitPricePerDisplayUnit, unitPricePerDisplayUnit >= 0 {
-            let oneUnitInBase = UnitConverter.toBaseUnit(quantity: 1, from: unit, expectedBaseUnit: item.product.baseUnit) ?? 1
-            updated.lastPricePerBaseUnit = unitPricePerDisplayUnit / oneUnitInBase
+        if let pricePerBaseUnit, pricePerBaseUnit >= 0 {
+            updated.lastPricePerBaseUnit = pricePerBaseUnit
         }
         updated.expiresAt = expiresAt
         updated.updatedAt = Date()

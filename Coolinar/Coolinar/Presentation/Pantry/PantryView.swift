@@ -60,12 +60,12 @@ struct PantryView: View {
                 onCreateCustomProduct: { name, category, baseUnit in
                     await viewModel.createCustomProduct(name: name, category: category, baseUnit: baseUnit)
                 },
-                onSelect: { product, quantity, unit, totalPrice, expiresAt in
+                onSelect: { product, quantity, unit, pricePerBaseUnit, expiresAt in
                     await viewModel.upsertFridgeItem(
                         product: product,
                         quantity: quantity,
                         unit: unit,
-                        totalPrice: totalPrice,
+                        pricePerBaseUnit: pricePerBaseUnit,
                         expiresAt: expiresAt
                     )
                 }
@@ -74,12 +74,12 @@ struct PantryView: View {
         .sheet(item: $selectedItem) { item in
             ProductDetailSheet(
                 item: item,
-                onSave: { newQty, unit, unitPrice, expiresAt in
+                onSave: { newQty, unit, pricePerBaseUnit, expiresAt in
                     await viewModel.setExactQuantity(
                         for: item,
                         newQuantity: newQty,
                         unit: unit,
-                        unitPricePerDisplayUnit: unitPrice,
+                        pricePerBaseUnit: pricePerBaseUnit,
                         expiresAt: expiresAt
                     )
                 },
@@ -337,212 +337,32 @@ private struct ProductDetailSheet: View {
     let onSave: (Double, MeasurementUnit, Double?, Date?) async -> Void
     let onDelete: () async -> Void
 
-    @State private var quantityValue: Double
-    @State private var selectedUnit: MeasurementUnit
-    @State private var unitPriceText: String
-    @State private var hasExpiration: Bool
-    @State private var expirationDate: Date
-    @State private var isShowingDeleteAlert = false
-
-    init(
-        item: FridgeProductDisplayItem,
-        onSave: @escaping (Double, MeasurementUnit, Double?, Date?) async -> Void,
-        onDelete: @escaping () async -> Void
-    ) {
-        self.item = item
-        self.onSave = onSave
-        self.onDelete = onDelete
-
-        let displayUnit = item.product.defaultDisplayUnit
-        let convertedQty = UnitConverter.fromBaseUnit(
-            quantity: item.fridgeItem.quantityInBaseUnit,
-            baseUnit: item.product.baseUnit,
-            to: displayUnit
-        ) ?? item.fridgeItem.quantityInBaseUnit
-
-        _quantityValue = State(initialValue: convertedQty)
-        _selectedUnit = State(initialValue: displayUnit)
-
-        if let pricePerBase = item.fridgeItem.lastPricePerBaseUnit {
-            let factor = UnitConverter.toBaseUnit(quantity: 1, from: displayUnit, expectedBaseUnit: item.product.baseUnit) ?? 1
-            _unitPriceText = State(initialValue: String(Int((pricePerBase * factor).rounded())))
-        } else {
-            _unitPriceText = State(initialValue: "")
-        }
-
-        _hasExpiration = State(initialValue: item.fridgeItem.expiresAt != nil)
-        _expirationDate = State(initialValue: item.fridgeItem.expiresAt ?? (Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date()))
-    }
-
-    private var stepAmount: Double {
-        switch selectedUnit {
-        case .gram, .milliliter: return 50
-        case .kilogram, .liter: return 0.25
-        case .piece: return 1
-        default: return 1
-        }
-    }
-
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    VStack(spacing: 12) {
-                        ProductIconView(
-                            iconName: item.product.iconName,
-                            category: item.product.category,
-                            size: 96
-                        )
-
-                        Text(item.product.name)
-                            .font(.title2.weight(.semibold))
-                            .multilineTextAlignment(.center)
-
-                        Text(item.product.category.localizedTitle)
-                            .font(.subheadline)
-                            .foregroundStyle(CoolinarTheme.olive)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 4)
-                            .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
-                    }
-                    .padding(.top, 8)
-
-                    VStack(spacing: 16) {
-                        Text("Остаток дома")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-
-                        HStack(spacing: 20) {
-                            Button {
-                                quantityValue = max(0, quantityValue - stepAmount)
-                            } label: {
-                                Image(systemName: "minus")
-                                    .font(.title3.weight(.semibold))
-                                    .frame(width: 48, height: 48)
-                                    .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
-                                    .foregroundStyle(CoolinarTheme.olive)
-                            }
-                            .buttonStyle(.plain)
-
-                            VStack(spacing: 2) {
-                                TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
-                                    .font(.system(size: 34, weight: .bold, design: .default))
-                                    .multilineTextAlignment(.center)
-                                    .keyboardType(.decimalPad)
-                                    .frame(minWidth: 90)
-                                Text(selectedUnit.localizedShortTitle)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            Button {
-                                quantityValue += stepAmount
-                            } label: {
-                                Image(systemName: "plus")
-                                    .font(.title3.weight(.semibold))
-                                    .frame(width: 48, height: 48)
-                                    .background(CoolinarTheme.olive, in: Circle())
-                                    .foregroundStyle(.white)
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        if availableUnits.count > 1 {
-                            Picker("Единица", selection: $selectedUnit) {
-                                ForEach(availableUnits, id: \.self) { unit in
-                                    Text(unit.localizedShortTitle).tag(unit)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .onChange(of: selectedUnit) { oldUnit, newUnit in
-                                if let inBase = UnitConverter.toBaseUnit(quantity: quantityValue, from: oldUnit, expectedBaseUnit: item.product.baseUnit),
-                                   let converted = UnitConverter.fromBaseUnit(quantity: inBase, baseUnit: item.product.baseUnit, to: newUnit) {
-                                    quantityValue = converted
-                                }
-                            }
-                        }
-                    }
-                    .coolinarCardStyle()
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Toggle("Срок годности", isOn: $hasExpiration)
-                            .font(.subheadline.weight(.medium))
-                        if hasExpiration {
-                            DatePicker("Годен до", selection: $expirationDate, displayedComponents: .date)
-                        }
-                    }
-                    .coolinarCardStyle()
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Цена за 1 \(selectedUnit.localizedShortTitle)")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-
-                        HStack {
-                            TextField("Не указана", text: $unitPriceText)
-                                .keyboardType(.decimalPad)
-                                .font(.title3.weight(.medium))
-                            Text("₽")
-                                .font(.title3)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .coolinarCardStyle()
-
-                    VStack(spacing: 12) {
-                        Button {
-                            let price = Double(unitPriceText.replacingOccurrences(of: ",", with: "."))
-                            Task {
-                                await onSave(quantityValue, selectedUnit, price, hasExpiration ? expirationDate : nil)
-                                dismiss()
-                            }
-                        } label: {
-                            Text("Сохранить")
-                                .font(.body.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(CoolinarTheme.olive)
-
-                        Button(role: .destructive) {
-                            isShowingDeleteAlert = true
-                        } label: {
-                            Text("Убрать из запасов")
-                                .font(.subheadline.weight(.medium))
-                        }
-                        .padding(.top, 4)
-                    }
+            ProductCardEditorView(
+                product: item.product,
+                initialQuantityInBaseUnit: item.fridgeItem.quantityInBaseUnit,
+                initialPricePerBaseUnit: item.fridgeItem.lastPricePerBaseUnit,
+                initialExpiresAt: item.fridgeItem.expiresAt,
+                primaryButtonTitle: "Сохранить",
+                showDeleteButton: true,
+                onSave: { qty, unit, pricePerBase, expiresAt in
+                    await onSave(qty, unit, pricePerBase, expiresAt)
+                    dismiss()
+                },
+                onDelete: {
+                    await onDelete()
+                    dismiss()
                 }
-                .padding()
-            }
-            .background(CoolinarTheme.warmBackground)
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") { dismiss() }
+                        .foregroundStyle(.primary)
                 }
-            }
-            .alert("Убрать «\(item.product.name)»?", isPresented: $isShowingDeleteAlert) {
-                Button("Отмена", role: .cancel) {}
-                Button("Убрать", role: .destructive) {
-                    Task {
-                        await onDelete()
-                        dismiss()
-                    }
-                }
-            } message: {
-                Text("Продукт останется в каталоге, но его остаток дома станет 0.")
             }
         }
         .presentationDetents([.medium, .large])
-    }
-
-    private var availableUnits: [MeasurementUnit] {
-        switch item.product.baseUnit {
-        case .gram: return [.gram, .kilogram]
-        case .milliliter: return [.milliliter, .liter]
-        case .piece: return [.piece]
-        }
     }
 }

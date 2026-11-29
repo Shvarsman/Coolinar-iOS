@@ -92,6 +92,7 @@ struct ProfileSettingsView: View {
                             Task { await viewModel.saveSettings() }
                         }
                     )) {
+                        Text("BYN").tag("BYN")
                         Text("₽ (RUB)").tag("RUB")
                         Text("$ (USD)").tag("USD")
                         Text("€ (EUR)").tag("EUR")

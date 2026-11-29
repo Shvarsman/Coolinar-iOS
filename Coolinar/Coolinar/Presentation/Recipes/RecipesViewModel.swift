@@ -22,7 +22,7 @@ struct RecipeDisplayItem: Identifiable, Equatable {
 
     var formattedCostPerServing: String? {
         guard let cost = estimate.costPerServing, cost > 0 else { return nil }
-        return "~\(Int(cost.rounded())) ₽/порц."
+        return "~\(Int(cost.rounded())) \(CoolinarCurrency.defaultCode)/порц."
     }
 }
 

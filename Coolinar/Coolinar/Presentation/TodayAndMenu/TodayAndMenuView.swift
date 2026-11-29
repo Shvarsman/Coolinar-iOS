@@ -244,7 +244,7 @@ private struct MealSlotCard: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 if let cost = item.estimatedCost, cost > 0 {
-                    Text("~\(Int(cost.rounded())) ₽")
+                    Text("~\(Int(cost.rounded())) \(CoolinarCurrency.defaultCode)")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                 }

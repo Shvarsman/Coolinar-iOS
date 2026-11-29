@@ -25,9 +25,9 @@ enum CoolinarTheme {
     static let warmBackground = Color(uiColor: .systemGroupedBackground)
     static let cardSurface = Color(uiColor: .secondarySystemGroupedBackground)
 
-    static let cornerSmall: CGFloat = 10
-    static let cornerMedium: CGFloat = 16
-    static let cornerLarge: CGFloat = 24
+    static let cornerSmall: CGFloat = 12
+    static let cornerMedium: CGFloat = 22
+    static let cornerLarge: CGFloat = 26
 }
 
 extension Color {

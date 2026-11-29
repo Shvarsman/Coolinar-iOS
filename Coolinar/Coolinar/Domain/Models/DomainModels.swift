@@ -424,6 +424,20 @@ public struct PurchaseRecord: Identifiable, Codable, Sendable, Hashable {
     }
 }
 
+public enum CoolinarCurrency {
+    public static let defaultCode = "BYN"
+
+    public static func symbol(for code: String) -> String {
+        switch code {
+        case "BYN": return "BYN"
+        case "RUB": return "₽"
+        case "USD": return "$"
+        case "EUR": return "€"
+        default: return code
+        }
+    }
+}
+
 public struct PlannerSettings: Codable, Sendable, Hashable {
     public let householdID: UUID
     public var defaultServings: Int
@@ -437,7 +451,7 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         defaultServings: Int = 2,
         cookingWeekdays: [Int] = [1, 3, 6],
         enabledMealTypes: [MealType] = [.breakfast, .lunch, .dinner],
-        currency: String = "RUB",
+        currency: String = CoolinarCurrency.defaultCode,
         updatedAt: Date = Date()
     ) {
         self.householdID = householdID

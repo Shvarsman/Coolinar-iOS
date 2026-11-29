@@ -110,7 +110,7 @@ struct RecipeDetailView: View {
                 Spacer()
 
                 if let total = estimate.totalCost, total > 0 {
-                    Text("~\(Int(total.rounded())) ₽")
+                    Text("~\(Int(total.rounded())) \(CoolinarCurrency.defaultCode)")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                 }
@@ -123,7 +123,7 @@ struct RecipeDetailView: View {
                     Text("Порции")
                         .font(.subheadline.weight(.medium))
                     if let perServing = estimate.costPerServing, perServing > 0 {
-                        Text("~\(Int(perServing.rounded())) ₽ / порция")
+                        Text("~\(Int(perServing.rounded())) \(CoolinarCurrency.defaultCode) / порция")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

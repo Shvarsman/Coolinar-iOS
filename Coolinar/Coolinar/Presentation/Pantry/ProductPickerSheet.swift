@@ -11,12 +11,6 @@ struct ProductPickerSheet: View {
     @State private var selectedCategory: ProductCategory?
     @State private var selectedProduct: Product?
 
-    @State private var quantityText = "1"
-    @State private var selectedUnit: MeasurementUnit = .kilogram
-    @State private var totalPriceText = ""
-    @State private var hasExpiration = false
-    @State private var expirationDate = Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date()
-
     @State private var isCreatingCustom = false
     @State private var customName = ""
     @State private var customCategory: ProductCategory = .other
@@ -35,7 +29,18 @@ struct ProductPickerSheet: View {
         NavigationStack {
             Group {
                 if let product = selectedProduct {
-                    quantityEntryForm(for: product)
+                    ProductCardEditorView(
+                        product: product,
+                        initialQuantityInBaseUnit: product.baseUnit == .piece ? 1 : 500,
+                        initialPricePerBaseUnit: nil,
+                        initialExpiresAt: nil,
+                        primaryButtonTitle: "Добавить в холодильник",
+                        showDeleteButton: false,
+                        onSave: { qty, unit, pricePerBase, expiresAt in
+                            await onSelect(product, qty, unit, pricePerBase, expiresAt)
+                            dismiss()
+                        }
+                    )
                 } else if isCreatingCustom {
                     customProductForm
                 } else {
@@ -74,7 +79,7 @@ struct ProductPickerSheet: View {
     }
 
     private var navigationTitle: String {
-        if let selectedProduct { return selectedProduct.name }
+        if selectedProduct != nil { return "" }
         if isCreatingCustom { return "Новый продукт" }
         return "Добавить в запасы"
     }
@@ -99,10 +104,6 @@ struct ProductPickerSheet: View {
             Section {
                 ForEach(filteredProducts) { product in
                     Button {
-                        selectedUnit = product.defaultDisplayUnit
-                        quantityText = product.defaultDisplayUnit == .gram || product.defaultDisplayUnit == .milliliter ? "500" : "1"
-                        totalPriceText = ""
-                        hasExpiration = false
                         selectedProduct = product
                     } label: {
                         HStack(spacing: 12) {
@@ -150,63 +151,6 @@ struct ProductPickerSheet: View {
         .buttonStyle(.plain)
     }
 
-    private func quantityEntryForm(for product: Product) -> some View {
-        Form {
-            Section("Количество") {
-                HStack {
-                    TextField("Количество", text: $quantityText)
-                        .keyboardType(.decimalPad)
-                    Picker("Единица", selection: $selectedUnit) {
-                        ForEach(availableUnits(for: product.baseUnit), id: \.self) { unit in
-                            Text(unit.localizedShortTitle).tag(unit)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 160)
-                }
-            }
-
-            Section {
-                HStack {
-                    TextField("Сумма за это количество, ₽", text: $totalPriceText)
-                        .keyboardType(.decimalPad)
-                    Text("₽")
-                        .foregroundStyle(.secondary)
-                }
-            } header: {
-                Text("Стоимость (необязательно)")
-            } footer: {
-                Text("Цена сохранится для расчёта себестоимости блюд.")
-            }
-
-            Section("Срок годности") {
-                Toggle("Указать срок годности", isOn: $hasExpiration)
-                if hasExpiration {
-                    DatePicker("Годен до", selection: $expirationDate, displayedComponents: .date)
-                }
-            }
-
-            Section {
-                Button {
-                    let qty = Double(quantityText.replacingOccurrences(of: ",", with: ".")) ?? 0
-                    let price = Double(totalPriceText.replacingOccurrences(of: ",", with: "."))
-                    guard qty > 0 else { return }
-                    Task {
-                        await onSelect(product, qty, selectedUnit, price, hasExpiration ? expirationDate : nil)
-                        dismiss()
-                    }
-                } label: {
-                    Text("Добавить в холодильник")
-                        .frame(maxWidth: .infinity)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.white)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.olive)
-            }
-        }
-    }
-
     private var customProductForm: some View {
         Form {
             Section("Название и категория") {
@@ -231,10 +175,6 @@ struct ProductPickerSheet: View {
                 Button {
                     Task {
                         if let created = await onCreateCustomProduct(customName, customCategory, customBaseUnit) {
-                            selectedUnit = created.defaultDisplayUnit
-                            quantityText = "1"
-                            totalPriceText = ""
-                            hasExpiration = false
                             isCreatingCustom = false
                             selectedProduct = created
                         }
@@ -249,14 +189,6 @@ struct ProductPickerSheet: View {
                 .buttonStyle(.borderedProminent)
                 .tint(CoolinarTheme.olive)
             }
-        }
-    }
-
-    private func availableUnits(for baseUnit: BaseUnit) -> [MeasurementUnit] {
-        switch baseUnit {
-        case .gram: return [.gram, .kilogram]
-        case .milliliter: return [.milliliter, .liter]
-        case .piece: return [.piece]
         }
     }
 }

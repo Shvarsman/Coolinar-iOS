@@ -40,11 +40,7 @@ final class ProfileAndBudgetViewModel {
     }
 
     var currencySymbol: String {
-        switch settings.currency {
-        case "USD": return "$"
-        case "EUR": return "€"
-        default: return "₽"
-        }
+        CoolinarCurrency.symbol(for: settings.currency)
     }
 
     func load() async {

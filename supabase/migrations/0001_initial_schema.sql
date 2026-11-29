@@ -66,7 +66,7 @@ CREATE TABLE public.planner_settings (
     default_servings INT NOT NULL CHECK (default_servings > 0) DEFAULT 2,
     cooking_weekdays INT[] NOT NULL DEFAULT ARRAY[1, 3, 6],
     enabled_meal_types TEXT[] NOT NULL DEFAULT ARRAY['breakfast', 'lunch', 'dinner'],
-    currency TEXT NOT NULL DEFAULT 'RUB',
+    currency TEXT NOT NULL DEFAULT 'BYN',
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
