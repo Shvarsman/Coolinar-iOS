@@ -5,7 +5,7 @@ struct ProductPickerSheet: View {
 
     let products: [Product]
     let onCreateCustomProduct: (String, ProductCategory, BaseUnit) async -> Product?
-    let onSelect: (Product, Double, MeasurementUnit, Double?) async -> Void
+    let onSelect: (Product, Double, MeasurementUnit, Double?, Date?) async -> Void
 
     @State private var searchText = ""
     @State private var selectedCategory: ProductCategory?
@@ -14,6 +14,8 @@ struct ProductPickerSheet: View {
     @State private var quantityText = "1"
     @State private var selectedUnit: MeasurementUnit = .kilogram
     @State private var totalPriceText = ""
+    @State private var hasExpiration = false
+    @State private var expirationDate = Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date()
 
     @State private var isCreatingCustom = false
     @State private var customName = ""
@@ -96,6 +98,7 @@ struct ProductPickerSheet: View {
                         selectedUnit = product.defaultDisplayUnit
                         quantityText = product.defaultDisplayUnit == .gram || product.defaultDisplayUnit == .milliliter ? "500" : "1"
                         totalPriceText = ""
+                        hasExpiration = false
                         selectedProduct = product
                     } label: {
                         HStack(spacing: 12) {
@@ -169,13 +172,20 @@ struct ProductPickerSheet: View {
                 Text("Цена сохранится для расчёта себестоимости блюд.")
             }
 
+            Section("Срок годности") {
+                Toggle("Указать срок годности", isOn: $hasExpiration)
+                if hasExpiration {
+                    DatePicker("Годен до", selection: $expirationDate, displayedComponents: .date)
+                }
+            }
+
             Section {
                 Button {
                     let qty = Double(quantityText.replacingOccurrences(of: ",", with: ".")) ?? 0
                     let price = Double(totalPriceText.replacingOccurrences(of: ",", with: "."))
                     guard qty > 0 else { return }
                     Task {
-                        await onSelect(product, qty, selectedUnit, price)
+                        await onSelect(product, qty, selectedUnit, price, hasExpiration ? expirationDate : nil)
                         dismiss()
                     }
                 } label: {
@@ -216,6 +226,7 @@ struct ProductPickerSheet: View {
                             selectedUnit = created.defaultDisplayUnit
                             quantityText = "1"
                             totalPriceText = ""
+                            hasExpiration = false
                             isCreatingCustom = false
                             selectedProduct = created
                         }

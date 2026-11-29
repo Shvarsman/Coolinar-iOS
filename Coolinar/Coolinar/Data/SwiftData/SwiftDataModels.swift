@@ -70,6 +70,7 @@ final class FridgeItemEntity {
     var productID: UUID
     var quantityInBaseUnit: Double
     var lastPricePerBaseUnit: Double?
+    var expiresAt: Date?
     var updatedAt: Date
     var deletedAt: Date?
 
@@ -79,6 +80,7 @@ final class FridgeItemEntity {
         self.productID = domain.productID
         self.quantityInBaseUnit = domain.quantityInBaseUnit
         self.lastPricePerBaseUnit = domain.lastPricePerBaseUnit
+        self.expiresAt = domain.expiresAt
         self.updatedAt = domain.updatedAt
         self.deletedAt = domain.deletedAt
     }
@@ -88,6 +90,7 @@ final class FridgeItemEntity {
         productID = domain.productID
         quantityInBaseUnit = domain.quantityInBaseUnit
         lastPricePerBaseUnit = domain.lastPricePerBaseUnit
+        expiresAt = domain.expiresAt
         updatedAt = domain.updatedAt
         deletedAt = domain.deletedAt
     }
@@ -99,6 +102,7 @@ final class FridgeItemEntity {
             productID: productID,
             quantityInBaseUnit: quantityInBaseUnit,
             lastPricePerBaseUnit: lastPricePerBaseUnit,
+            expiresAt: expiresAt,
             updatedAt: updatedAt,
             deletedAt: deletedAt
         )

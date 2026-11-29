@@ -29,6 +29,11 @@ struct PantryView: View {
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            if let removed = viewModel.lastRemovedItem, viewModel.selectedSegment == .products {
+                undoToast(name: removed.name)
+            }
+        }
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Запасы")
         .toolbar {
@@ -55,12 +60,13 @@ struct PantryView: View {
                 onCreateCustomProduct: { name, category, baseUnit in
                     await viewModel.createCustomProduct(name: name, category: category, baseUnit: baseUnit)
                 },
-                onSelect: { product, quantity, unit, totalPrice in
+                onSelect: { product, quantity, unit, totalPrice, expiresAt in
                     await viewModel.upsertFridgeItem(
                         product: product,
                         quantity: quantity,
                         unit: unit,
-                        totalPrice: totalPrice
+                        totalPrice: totalPrice,
+                        expiresAt: expiresAt
                     )
                 }
             )
@@ -68,16 +74,17 @@ struct PantryView: View {
         .sheet(item: $selectedItem) { item in
             ProductDetailSheet(
                 item: item,
-                onSave: { newQty, unit, unitPrice in
+                onSave: { newQty, unit, unitPrice, expiresAt in
                     await viewModel.setExactQuantity(
                         for: item,
                         newQuantity: newQty,
                         unit: unit,
-                        unitPricePerDisplayUnit: unitPrice
+                        unitPricePerDisplayUnit: unitPrice,
+                        expiresAt: expiresAt
                     )
                 },
                 onDelete: {
-                    await viewModel.removeFromFridge(item)
+                    await viewModel.removeFromFridge(item, allowUndo: false)
                 }
             )
         }
@@ -123,7 +130,9 @@ struct PantryView: View {
     @ViewBuilder
     private var productsContent: some View {
         VStack(spacing: 0) {
-            categoryFilterBar
+            if !viewModel.availableCategories.isEmpty || viewModel.expiringCount > 0 {
+                categoryFilterBar
+            }
 
             if viewModel.groupedFridgeProducts.isEmpty {
                 ContentUnavailableView(
@@ -150,6 +159,17 @@ struct PantryView: View {
                                             .foregroundStyle(.primary)
                                             .lineLimit(1)
                                         Spacer()
+                                        if let badge = item.expirationBadgeText {
+                                            Text(badge)
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(item.isExpired ? .red : CoolinarTheme.warmAmber)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(
+                                                    (item.isExpired ? Color.red : CoolinarTheme.warmAmber).opacity(0.14),
+                                                    in: Capsule()
+                                                )
+                                        }
                                         Text(item.formattedQuantity)
                                             .font(.subheadline.weight(.medium))
                                             .foregroundStyle(.secondary)
@@ -159,7 +179,7 @@ struct PantryView: View {
                                 .buttonStyle(.plain)
                                 .swipeActions(edge: .trailing) {
                                     Button(role: .destructive) {
-                                        Task { await viewModel.removeFromFridge(item) }
+                                        Task { await viewModel.removeFromFridge(item, allowUndo: true) }
                                     } label: {
                                         Label("Удалить", systemImage: "trash")
                                     }
@@ -176,9 +196,25 @@ struct PantryView: View {
     private var categoryFilterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                filterChip(title: "Все", category: nil)
-                ForEach(ProductCategory.allCases, id: \.self) { category in
-                    filterChip(title: category.localizedTitle, category: category)
+                filterChip(title: "Все", isSelected: viewModel.selectedCategory == nil && !viewModel.onlyExpiringSoon) {
+                    viewModel.selectedCategory = nil
+                    viewModel.onlyExpiringSoon = false
+                }
+
+                if viewModel.expiringCount > 0 {
+                    filterChip(
+                        title: "Скоро испортится (\(viewModel.expiringCount))",
+                        isSelected: viewModel.onlyExpiringSoon,
+                        activeColor: CoolinarTheme.warmAmber
+                    ) {
+                        viewModel.onlyExpiringSoon.toggle()
+                    }
+                }
+
+                ForEach(viewModel.availableCategories, id: \.self) { category in
+                    filterChip(title: category.localizedTitle, isSelected: viewModel.selectedCategory == category) {
+                        viewModel.selectedCategory = category
+                    }
                 }
             }
             .padding(.horizontal)
@@ -186,22 +222,52 @@ struct PantryView: View {
         }
     }
 
-    private func filterChip(title: String, category: ProductCategory?) -> some View {
-        let isSelected = viewModel.selectedCategory == category
-        return Button {
-            viewModel.selectedCategory = category
-        } label: {
+    private func filterChip(
+        title: String,
+        isSelected: Bool,
+        activeColor: Color = CoolinarTheme.olive,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    isSelected ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                    isSelected ? activeColor : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
                 .foregroundStyle(isSelected ? .white : .primary)
         }
         .buttonStyle(.plain)
+    }
+
+    private func undoToast(name: String) -> some View {
+        HStack(spacing: 12) {
+            Text("Удалено: \(name)")
+                .font(.subheadline)
+                .lineLimit(1)
+            Spacer()
+            Button("Отменить") {
+                Task { await viewModel.undoLastRemoval() }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(CoolinarTheme.olive)
+
+            Button {
+                viewModel.dismissUndo()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal)
+        .padding(.bottom, 12)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 
@@ -268,16 +334,19 @@ private struct ProductDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let item: FridgeProductDisplayItem
-    let onSave: (Double, MeasurementUnit, Double?) async -> Void
+    let onSave: (Double, MeasurementUnit, Double?, Date?) async -> Void
     let onDelete: () async -> Void
 
     @State private var quantityValue: Double
     @State private var selectedUnit: MeasurementUnit
     @State private var unitPriceText: String
+    @State private var hasExpiration: Bool
+    @State private var expirationDate: Date
+    @State private var isShowingDeleteAlert = false
 
     init(
         item: FridgeProductDisplayItem,
-        onSave: @escaping (Double, MeasurementUnit, Double?) async -> Void,
+        onSave: @escaping (Double, MeasurementUnit, Double?, Date?) async -> Void,
         onDelete: @escaping () async -> Void
     ) {
         self.item = item
@@ -300,6 +369,9 @@ private struct ProductDetailSheet: View {
         } else {
             _unitPriceText = State(initialValue: "")
         }
+
+        _hasExpiration = State(initialValue: item.fridgeItem.expiresAt != nil)
+        _expirationDate = State(initialValue: item.fridgeItem.expiresAt ?? (Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date()))
     }
 
     private var stepAmount: Double {
@@ -315,7 +387,6 @@ private struct ProductDetailSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    // Заголовок с большой парящей SVG-иконкой
                     VStack(spacing: 12) {
                         ProductIconView(
                             iconName: item.product.iconName,
@@ -336,7 +407,6 @@ private struct ProductDetailSheet: View {
                     }
                     .padding(.top, 8)
 
-                    // Блок управления количеством (- / + и выбор единицы)
                     VStack(spacing: 16) {
                         Text("Остаток дома")
                             .font(.subheadline.weight(.medium))
@@ -394,7 +464,15 @@ private struct ProductDetailSheet: View {
                     }
                     .coolinarCardStyle()
 
-                    // Блок цены
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle("Срок годности", isOn: $hasExpiration)
+                            .font(.subheadline.weight(.medium))
+                        if hasExpiration {
+                            DatePicker("Годен до", selection: $expirationDate, displayedComponents: .date)
+                        }
+                    }
+                    .coolinarCardStyle()
+
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Цена за 1 \(selectedUnit.localizedShortTitle)")
                             .font(.subheadline.weight(.medium))
@@ -411,12 +489,11 @@ private struct ProductDetailSheet: View {
                     }
                     .coolinarCardStyle()
 
-                    // Действия
                     VStack(spacing: 12) {
                         Button {
                             let price = Double(unitPriceText.replacingOccurrences(of: ",", with: "."))
                             Task {
-                                await onSave(quantityValue, selectedUnit, price)
+                                await onSave(quantityValue, selectedUnit, price, hasExpiration ? expirationDate : nil)
                                 dismiss()
                             }
                         } label: {
@@ -429,10 +506,7 @@ private struct ProductDetailSheet: View {
                         .tint(CoolinarTheme.olive)
 
                         Button(role: .destructive) {
-                            Task {
-                                await onDelete()
-                                dismiss()
-                            }
+                            isShowingDeleteAlert = true
                         } label: {
                             Text("Убрать из запасов")
                                 .font(.subheadline.weight(.medium))
@@ -448,6 +522,17 @@ private struct ProductDetailSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") { dismiss() }
                 }
+            }
+            .alert("Убрать «\(item.product.name)»?", isPresented: $isShowingDeleteAlert) {
+                Button("Отмена", role: .cancel) {}
+                Button("Убрать", role: .destructive) {
+                    Task {
+                        await onDelete()
+                        dismiss()
+                    }
+                }
+            } message: {
+                Text("Продукт останется в каталоге, но его остаток дома станет 0.")
             }
         }
         .presentationDetents([.medium, .large])

@@ -124,6 +124,7 @@ public struct FridgeItem: Identifiable, Codable, Sendable, Hashable {
     public let productID: UUID
     public var quantityInBaseUnit: Double
     public var lastPricePerBaseUnit: Double?
+    public var expiresAt: Date?
     public var updatedAt: Date
     public var deletedAt: Date?
 
@@ -133,6 +134,7 @@ public struct FridgeItem: Identifiable, Codable, Sendable, Hashable {
         productID: UUID,
         quantityInBaseUnit: Double,
         lastPricePerBaseUnit: Double? = nil,
+        expiresAt: Date? = nil,
         updatedAt: Date = Date(),
         deletedAt: Date? = nil
     ) {
@@ -141,6 +143,7 @@ public struct FridgeItem: Identifiable, Codable, Sendable, Hashable {
         self.productID = productID
         self.quantityInBaseUnit = max(0, quantityInBaseUnit)
         self.lastPricePerBaseUnit = lastPricePerBaseUnit
+        self.expiresAt = expiresAt
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
     }

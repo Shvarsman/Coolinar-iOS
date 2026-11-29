@@ -91,6 +91,7 @@ CREATE TABLE public.fridge_items (
     product_id UUID NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
     quantity_in_base_unit NUMERIC(12, 3) NOT NULL CHECK (quantity_in_base_unit >= 0) DEFAULT 0,
     last_price_per_base_unit NUMERIC(12, 6) CHECK (last_price_per_base_unit >= 0),
+    expires_at TIMESTAMPTZ,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ
 );

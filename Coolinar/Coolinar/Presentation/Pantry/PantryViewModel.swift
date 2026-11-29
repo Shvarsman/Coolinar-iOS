@@ -37,6 +37,32 @@ struct FridgeProductDisplayItem: Identifiable, Equatable {
             return "\(Int(pricePerBase.rounded())) ₽/шт"
         }
     }
+
+    var daysUntilExpiration: Int? {
+        guard let expiresAt = fridgeItem.expiresAt else { return nil }
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let target = calendar.startOfDay(for: expiresAt)
+        return calendar.dateComponents([.day], from: today, to: target).day
+    }
+
+    var isExpired: Bool {
+        (daysUntilExpiration ?? 1) < 0
+    }
+
+    var isExpiringSoon: Bool {
+        guard let days = daysUntilExpiration else { return false }
+        return days >= 0 && days <= 3
+    }
+
+    var expirationBadgeText: String? {
+        guard let days = daysUntilExpiration else { return nil }
+        if days < 0 { return "Истёк" }
+        if days == 0 { return "Сегодня" }
+        if days == 1 { return "Завтра" }
+        if days <= 3 { return "Через \(days) дн." }
+        return nil
+    }
 }
 
 @Observable
@@ -50,11 +76,13 @@ final class PantryViewModel {
     var selectedSegment: PantrySegment = .products
     var searchText: String = ""
     var selectedCategory: ProductCategory?
+    var onlyExpiringSoon: Bool = false
 
     private(set) var preparedDishes: [PreparedDishDisplayItem] = []
     private(set) var fridgeProducts: [FridgeProductDisplayItem] = []
     private(set) var allProducts: [Product] = []
     private(set) var isLoading = false
+    private(set) var lastRemovedItem: (item: FridgeItem, name: String)?
     var errorMessage: String?
 
     init(dependencies: AppDependencies) {
@@ -65,12 +93,23 @@ final class PantryViewModel {
         self.recipeRepository = dependencies.recipeRepository
     }
 
+    /// Только те категории, продукты которых реально есть в холодильнике.
+    var availableCategories: [ProductCategory] {
+        let present = Set(fridgeProducts.map { $0.product.category })
+        return ProductCategory.allCases.filter { present.contains($0) }
+    }
+
+    var expiringCount: Int {
+        fridgeProducts.filter { $0.isExpired || $0.isExpiringSoon }.count
+    }
+
     var filteredFridgeProducts: [FridgeProductDisplayItem] {
         fridgeProducts.filter { item in
             let matchesCategory = selectedCategory == nil || item.product.category == selectedCategory
+            let matchesExpiring = !onlyExpiringSoon || item.isExpired || item.isExpiringSoon
             let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             let matchesSearch = query.isEmpty || item.product.name.localizedCaseInsensitiveContains(query)
-            return matchesCategory && matchesSearch
+            return matchesCategory && matchesExpiring && matchesSearch
         }
     }
 
@@ -101,6 +140,13 @@ final class PantryViewModel {
             self.fridgeProducts = fridge.compactMap { item in
                 guard item.quantityInBaseUnit > 0, let product = productsByID[item.productID] else { return nil }
                 return FridgeProductDisplayItem(fridgeItem: item, product: product)
+            }
+
+            if let selectedCategory, !availableCategories.contains(selectedCategory) {
+                self.selectedCategory = nil
+            }
+            if onlyExpiringSoon && expiringCount == 0 {
+                self.onlyExpiringSoon = false
             }
 
             self.preparedDishes = dishes.compactMap { dish in
@@ -155,7 +201,8 @@ final class PantryViewModel {
         product: Product,
         quantity: Double,
         unit: MeasurementUnit,
-        totalPrice: Double?
+        totalPrice: Double?,
+        expiresAt: Date? = nil
     ) async {
         guard let qtyInBase = UnitConverter.toBaseUnit(
             quantity: quantity,
@@ -172,7 +219,8 @@ final class PantryViewModel {
             householdID: householdID,
             productID: product.id,
             quantityInBaseUnit: 0,
-            lastPricePerBaseUnit: nil
+            lastPricePerBaseUnit: nil,
+            expiresAt: expiresAt
         )
         if existing != nil {
             updated.quantityInBaseUnit += qtyInBase
@@ -181,6 +229,9 @@ final class PantryViewModel {
         }
         if let pricePerBase {
             updated.lastPricePerBaseUnit = pricePerBase
+        }
+        if let expiresAt {
+            updated.expiresAt = expiresAt
         }
         updated.updatedAt = Date()
 
@@ -192,7 +243,13 @@ final class PantryViewModel {
         }
     }
 
-    func setExactQuantity(for item: FridgeProductDisplayItem, newQuantity: Double, unit: MeasurementUnit, unitPricePerDisplayUnit: Double?) async {
+    func setExactQuantity(
+        for item: FridgeProductDisplayItem,
+        newQuantity: Double,
+        unit: MeasurementUnit,
+        unitPricePerDisplayUnit: Double?,
+        expiresAt: Date?
+    ) async {
         guard let qtyInBase = UnitConverter.toBaseUnit(
             quantity: newQuantity,
             from: unit,
@@ -205,6 +262,7 @@ final class PantryViewModel {
             let oneUnitInBase = UnitConverter.toBaseUnit(quantity: 1, from: unit, expectedBaseUnit: item.product.baseUnit) ?? 1
             updated.lastPricePerBaseUnit = unitPricePerDisplayUnit / oneUnitInBase
         }
+        updated.expiresAt = expiresAt
         updated.updatedAt = Date()
 
         do {
@@ -215,7 +273,13 @@ final class PantryViewModel {
         }
     }
 
-    func removeFromFridge(_ item: FridgeProductDisplayItem) async {
+    func removeFromFridge(_ item: FridgeProductDisplayItem, allowUndo: Bool = true) async {
+        if allowUndo {
+            lastRemovedItem = (item.fridgeItem, item.product.name)
+        } else {
+            lastRemovedItem = nil
+        }
+
         var updated = item.fridgeItem
         updated.quantityInBaseUnit = 0
         updated.updatedAt = Date()
@@ -225,6 +289,23 @@ final class PantryViewModel {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func undoLastRemoval() async {
+        guard let removed = lastRemovedItem else { return }
+        lastRemovedItem = nil
+        var restored = removed.item
+        restored.updatedAt = Date()
+        do {
+            try await fridgeRepository.upsert(restored)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func dismissUndo() {
+        lastRemovedItem = nil
     }
 
     func createCustomProduct(name: String, category: ProductCategory, baseUnit: BaseUnit) async -> Product? {
