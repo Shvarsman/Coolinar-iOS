@@ -55,6 +55,19 @@ struct ProductPickerSheet: View {
                             dismiss()
                         }
                     }
+                    .foregroundStyle(.primary)
+                }
+
+                if selectedProduct == nil && !isCreatingCustom {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            customName = searchText
+                            isCreatingCustom = true
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .accessibilityLabel("Создать свой продукт")
+                    }
                 }
             }
         }
@@ -67,32 +80,19 @@ struct ProductPickerSheet: View {
     }
 
     private var catalogList: some View {
-        List {
-            Section {
-                Button {
-                    customName = searchText
-                    isCreatingCustom = true
-                } label: {
-                    Label("Создать свой продукт", systemImage: "plus.circle.fill")
-                        .foregroundStyle(CoolinarTheme.olive)
-                        .fontWeight(.medium)
-                }
-            }
-
-            Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        categoryChip(title: "Все", category: nil)
-                        ForEach(ProductCategory.allCases, id: \.self) { category in
-                            categoryChip(title: category.localizedTitle, category: category)
-                        }
+        VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    categoryChip(title: "Все", category: nil)
+                    ForEach(ProductCategory.allCases, id: \.self) { category in
+                        categoryChip(title: category.localizedTitle, category: category)
                     }
-                    .padding(.vertical, 4)
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                .padding(.horizontal)
+                .padding(.vertical, 8)
             }
 
-            Section("Каталог") {
+            List {
                 ForEach(filteredProducts) { product in
                     Button {
                         selectedUnit = product.defaultDisplayUnit
@@ -105,6 +105,7 @@ struct ProductPickerSheet: View {
                             ProductIconView(iconName: product.iconName, category: product.category, size: 34)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(product.name)
+                                    .font(.body)
                                     .foregroundStyle(.primary)
                                 Text(product.category.localizedTitle)
                                     .font(.caption)
@@ -112,17 +113,22 @@ struct ProductPickerSheet: View {
                             }
                             Spacer()
                             Text(product.baseUnit.localizedShortTitle)
-                                .font(.caption)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(.quaternary, in: Capsule())
+                                .font(.subheadline.weight(.medium))
                                 .foregroundStyle(.secondary)
                         }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
             }
+            .listStyle(.insetGrouped)
         }
-        .searchable(text: $searchText, prompt: "Поиск по каталогу")
+        .background(CoolinarTheme.warmBackground)
+        .searchable(
+            text: $searchText,
+            placement: .navigationBarDrawer(displayMode: .automatic),
+            prompt: "Поиск по каталогу"
+        )
     }
 
     private func categoryChip(title: String, category: ProductCategory?) -> some View {
@@ -135,7 +141,7 @@ struct ProductPickerSheet: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    isSelected ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                    isSelected ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
                 .foregroundStyle(isSelected ? .white : .primary)
@@ -192,6 +198,7 @@ struct ProductPickerSheet: View {
                     Text("Добавить в холодильник")
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
+                        .foregroundStyle(.white)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(CoolinarTheme.olive)
@@ -235,6 +242,7 @@ struct ProductPickerSheet: View {
                     Text("Создать и выбрать")
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
+                        .foregroundStyle(.white)
                 }
                 .disabled(customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .buttonStyle(.borderedProminent)
