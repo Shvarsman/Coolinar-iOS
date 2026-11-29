@@ -1,0 +1,186 @@
+import Foundation
+
+public enum RecipeAvailability: Sendable, Equatable {
+    case readyToCook
+    case missingIngredients(count: Int)
+}
+
+public struct RecipeCostEstimate: Sendable, Equatable {
+    public let totalCost: Double?
+    public let costPerServing: Double?
+    public let hasMissingPrices: Bool
+    public let availability: RecipeAvailability
+}
+
+public struct CookBatchResult: Sendable, Equatable {
+    public let updatedFridgeItems: [FridgeItem]
+    public let preparedDish: PreparedDish
+}
+
+public struct PurchaseCompletionResult: Sendable, Equatable {
+    public let updatedFridgeItem: FridgeItem
+    public let purchaseRecord: PurchaseRecord
+}
+
+/// Движок расчёта себестоимости, списания продуктов при готовке и оприходования покупок.
+public enum CostAndDeductionEngine {
+
+    public static func estimateRecipeCost(
+        recipe: Recipe,
+        servings: Int,
+        productsByID: [UUID: Product],
+        fridgeItems: [FridgeItem]
+    ) -> RecipeCostEstimate {
+        let targetServings = max(1, servings)
+        let scale = Double(targetServings) / Double(max(1, recipe.baseServings))
+        let fridgeByProduct = Dictionary(
+            fridgeItems.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
+            uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }
+        )
+
+        var totalCost: Double = 0
+        var hasAnyPrice = false
+        var hasMissingPrices = false
+        var missingCount = 0
+
+        for ingredient in recipe.ingredients {
+            guard let product = productsByID[ingredient.productID], product.deletedAt == nil else {
+                continue
+            }
+
+            guard let exactNeeded = UnitConverter.toBaseUnit(
+                quantity: ingredient.quantity * scale,
+                from: ingredient.unit,
+                expectedBaseUnit: product.baseUnit
+            ) else {
+                // Оценочные единицы не блокируют готовку и не считаются в точной себестоимости
+                continue
+            }
+
+            let fridgeItem = fridgeByProduct[product.id]
+            let available = fridgeItem?.quantityInBaseUnit ?? 0
+
+            if !ingredient.isOptional && available + 0.0001 < exactNeeded {
+                missingCount += 1
+            }
+
+            if let unitPrice = fridgeItem?.lastPricePerBaseUnit {
+                totalCost += unitPrice * exactNeeded
+                hasAnyPrice = true
+            } else if !ingredient.isOptional {
+                hasMissingPrices = true
+            }
+        }
+
+        let resolvedTotal = hasAnyPrice ? totalCost : nil
+        let perServing = resolvedTotal.map { $0 / Double(targetServings) }
+
+        return RecipeCostEstimate(
+            totalCost: resolvedTotal,
+            costPerServing: perServing,
+            hasMissingPrices: hasMissingPrices,
+            availability: missingCount == 0 ? .readyToCook : .missingIngredients(count: missingCount)
+        )
+    }
+
+    /// Атомарный расчёт списания продуктов при готовке партии и создания `PreparedDish`.
+    public static func cookBatch(
+        recipe: Recipe,
+        cookedServings: Int,
+        productsByID: [UUID: Product],
+        fridgeItems: [FridgeItem],
+        now: Date = Date()
+    ) -> CookBatchResult {
+        let targetServings = max(1, cookedServings)
+        let scale = Double(targetServings) / Double(max(1, recipe.baseServings))
+
+        var fridgeByProduct = Dictionary(
+            fridgeItems.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
+            uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }
+        )
+
+        for ingredient in recipe.ingredients {
+            guard let product = productsByID[ingredient.productID],
+                  let exactNeeded = UnitConverter.toBaseUnit(
+                    quantity: ingredient.quantity * scale,
+                    from: ingredient.unit,
+                    expectedBaseUnit: product.baseUnit
+                  ),
+                  var item = fridgeByProduct[product.id]
+            else {
+                continue
+            }
+
+            item.quantityInBaseUnit = max(0, item.quantityInBaseUnit - exactNeeded)
+            item.updatedAt = now
+            fridgeByProduct[product.id] = item
+        }
+
+        let dish = PreparedDish(
+            householdID: recipe.householdID,
+            recipeID: recipe.id,
+            cookedServings: targetServings,
+            remainingServings: targetServings,
+            cookedAt: now,
+            updatedAt: now
+        )
+
+        return CookBatchResult(
+            updatedFridgeItems: Array(fridgeByProduct.values),
+            preparedDish: dish
+        )
+    }
+
+    /// Уменьшает остаток порций готового блюда при употреблении/разогреве.
+    public static func consumePreparedDish(
+        _ dish: PreparedDish,
+        servings: Int = 1,
+        now: Date = Date()
+    ) -> PreparedDish {
+        var updated = dish
+        updated.remainingServings = max(0, dish.remainingServings - max(1, servings))
+        updated.updatedAt = now
+        return updated
+    }
+
+    /// Перенос купленного товара в холодильник и создание записи в истории покупок.
+    public static func completePurchase(
+        householdID: UUID,
+        product: Product,
+        purchasedQuantityInBaseUnit: Double,
+        totalPrice: Double,
+        existingFridgeItem: FridgeItem?,
+        purchasedAt: Date = Date(),
+        purchasedBy: UUID? = nil
+    ) -> PurchaseCompletionResult {
+        let safeQuantity = max(0, purchasedQuantityInBaseUnit)
+        let safePrice = max(0, totalPrice)
+        let unitPrice = safeQuantity > 0 ? safePrice / safeQuantity : 0
+
+        var item = existingFridgeItem ?? FridgeItem(
+            householdID: householdID,
+            productID: product.id,
+            quantityInBaseUnit: 0,
+            lastPricePerBaseUnit: nil,
+            updatedAt: purchasedAt
+        )
+        item.quantityInBaseUnit += safeQuantity
+        if safeQuantity > 0 {
+            item.lastPricePerBaseUnit = unitPrice
+        }
+        item.updatedAt = purchasedAt
+
+        let record = PurchaseRecord(
+            householdID: householdID,
+            productID: product.id,
+            itemName: product.name,
+            quantityInBaseUnit: safeQuantity,
+            totalPrice: safePrice,
+            pricePerBaseUnit: unitPrice,
+            purchasedAt: purchasedAt,
+            purchasedBy: purchasedBy
+        )
+
+        return PurchaseCompletionResult(updatedFridgeItem: item, purchaseRecord: record)
+    }
+}
