@@ -1,0 +1,15 @@
+{
+  "images": [
+    {
+      "filename": "frozen_hawaiian_vegetable_mix.svg",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "properties": {
+    "preserves-vector-representation": true
+  }
+}

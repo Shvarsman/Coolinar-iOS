@@ -1,0 +1,15 @@
+{
+  "images": [
+    {
+      "filename": "cat_drinks_non_alcohol.svg",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "properties": {
+    "preserves-vector-representation": true
+  }
+}
