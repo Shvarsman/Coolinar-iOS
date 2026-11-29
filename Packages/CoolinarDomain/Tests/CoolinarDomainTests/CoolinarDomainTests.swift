@@ -1,0 +1,203 @@
+import Foundation
+import Testing
+@testable import CoolinarDomain
+
+@Suite("CoolinarDomain Core Math & Engines")
+struct CoolinarDomainTests {
+    private let householdID = UUID()
+
+    // MARK: - UnitConverter
+
+    @Test("Converts kg/g and l/ml accurately, rejects incompatible and estimated units")
+    func unitConversion() {
+        #expect(UnitConverter.toBaseUnit(quantity: 1.5, from: .kilogram, expectedBaseUnit: .gram) == 1500)
+        #expect(UnitConverter.toBaseUnit(quantity: 250, from: .gram, expectedBaseUnit: .gram) == 250)
+        #expect(UnitConverter.toBaseUnit(quantity: 0.5, from: .liter, expectedBaseUnit: .milliliter) == 500)
+        #expect(UnitConverter.toBaseUnit(quantity: 3, from: .piece, expectedBaseUnit: .piece) == 3)
+
+        // Несовместимые размерности
+        #expect(UnitConverter.toBaseUnit(quantity: 100, from: .milliliter, expectedBaseUnit: .gram) == nil)
+        // Оценочные единицы
+        #expect(UnitConverter.toBaseUnit(quantity: 1, from: .pinch, expectedBaseUnit: .gram) == nil)
+        #expect(UnitConverter.toBaseUnit(quantity: 1, from: .toTaste, expectedBaseUnit: .gram) == nil)
+    }
+
+    @Test("Formats base quantities nicely into kg/l/pcs")
+    func unitFormatting() {
+        #expect(UnitConverter.formatBaseQuantity(1500, baseUnit: .gram) == "1.5 кг")
+        #expect(UnitConverter.formatBaseQuantity(450, baseUnit: .gram) == "450 г")
+        #expect(UnitConverter.formatBaseQuantity(2000, baseUnit: .milliliter) == "2 л")
+        #expect(UnitConverter.formatBaseQuantity(4, baseUnit: .piece) == "4 шт")
+    }
+
+    // MARK: - ShoppingListCalculator
+
+    @Test("Calculates deficit subtracting fridge and prepared dishes, plus taste reminders")
+    func shoppingListCalculation() {
+        let pasta = Product(householdID: householdID, name: "Спагетти", category: .grains, baseUnit: .gram)
+        let bacon = Product(householdID: householdID, name: "Бекон", category: .meat, baseUnit: .gram)
+        let salt = Product(householdID: householdID, name: "Соль", category: .spices, baseUnit: .gram)
+        let pepper = Product(householdID: householdID, name: "Чёрный перец", category: .spices, baseUnit: .gram)
+
+        let carbonara = Recipe(
+            householdID: householdID,
+            title: "Паста Карбонара",
+            category: .main,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: pasta.id, quantity: 200, unit: .gram),
+                RecipeIngredient(productID: bacon.id, quantity: 100, unit: .gram),
+                RecipeIngredient(productID: salt.id, quantity: 1, unit: .pinch),
+                RecipeIngredient(productID: pepper.id, quantity: 1, unit: .toTaste)
+            ]
+        )
+
+        // В холодильнике: 150 г спагетти, 0 бекона, 100 г соли (значит о соли не напоминаем), перца нет (напомним)
+        let fridge: [FridgeItem] = [
+            FridgeItem(householdID: householdID, productID: pasta.id, quantityInBaseUnit: 150, lastPricePerBaseUnit: 0.2),
+            FridgeItem(householdID: householdID, productID: salt.id, quantityInBaseUnit: 100)
+        ]
+
+        // Запланировано 2 ужина по 2 порции (итого 4 порции), но 2 порции уже готовы в холодильнике!
+        let prepared = [
+            PreparedDish(householdID: householdID, recipeID: carbonara.id, cookedServings: 2, remainingServings: 2)
+        ]
+
+        let now = Date()
+        let slots = [
+            MealSlot(householdID: householdID, date: now, mealType: .dinner, recipeID: carbonara.id, servings: 2),
+            MealSlot(householdID: householdID, date: now.addingTimeInterval(86400), mealType: .dinner, recipeID: carbonara.id, servings: 2)
+        ]
+
+        let result = ShoppingListCalculator.calculate(
+            mealSlots: slots,
+            recipesByID: [carbonara.id: carbonara],
+            productsByID: [pasta.id: pasta, bacon.id: bacon, salt.id: salt, pepper.id: pepper],
+            fridgeItems: fridge,
+            preparedDishes: prepared,
+            manualItems: []
+        )
+
+        // На оставшиеся 2 порции нужно 200 г спагетти (есть 150 -> купить 50 г) и 100 г бекона (есть 0 -> купить 100 г)
+        #expect(result.requirements.count == 2)
+        let pastaReq = result.requirements.first { $0.product.id == pasta.id }
+        let baconReq = result.requirements.first { $0.product.id == bacon.id }
+        #expect(pastaReq?.deficitInBaseUnit == 50)
+        #expect(baconReq?.deficitInBaseUnit == 100)
+
+        // Напоминание только про перец, т.к. соль есть дома
+        #expect(result.tasteReminders.count == 1)
+        #expect(result.tasteReminders.first?.product.id == pepper.id)
+    }
+
+    // MARK: - CostAndDeductionEngine
+
+    @Test("Estimates recipe cost, cooks batch atomically, and consumes prepared servings")
+    func costAndCookingFlow() {
+        let chicken = Product(householdID: householdID, name: "Куриное филе", category: .meat, baseUnit: .gram)
+        let rice = Product(householdID: householdID, name: "Рис", category: .grains, baseUnit: .gram)
+
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Курица с рисом",
+            category: .main,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: chicken.id, quantity: 300, unit: .gram),
+                RecipeIngredient(productID: rice.id, quantity: 200, unit: .gram)
+            ]
+        )
+
+        let fridge = [
+            FridgeItem(householdID: householdID, productID: chicken.id, quantityInBaseUnit: 1000, lastPricePerBaseUnit: 0.4), // 400 ₽/кг
+            FridgeItem(householdID: householdID, productID: rice.id, quantityInBaseUnit: 500, lastPricePerBaseUnit: 0.15)     // 150 ₽/кг
+        ]
+        let productsByID = [chicken.id: chicken, rice.id: rice]
+
+        // Оценка стоимости на 4 порции: 600г курицы (240₽) + 400г риса (60₽) = 300₽ (75₽/порция)
+        let estimate = CostAndDeductionEngine.estimateRecipeCost(
+            recipe: recipe,
+            servings: 4,
+            productsByID: productsByID,
+            fridgeItems: fridge
+        )
+        #expect(estimate.availability == .readyToCook)
+        #expect(estimate.totalCost == 300)
+        #expect(estimate.costPerServing == 75)
+
+        // Готовим сразу 4 порции впрок
+        let cookResult = CostAndDeductionEngine.cookBatch(
+            recipe: recipe,
+            cookedServings: 4,
+            productsByID: productsByID,
+            fridgeItems: fridge
+        )
+        let remainingChicken = cookResult.updatedFridgeItems.first { $0.productID == chicken.id }?.quantityInBaseUnit
+        let remainingRice = cookResult.updatedFridgeItems.first { $0.productID == rice.id }?.quantityInBaseUnit
+        #expect(remainingChicken == 400)
+        #expect(remainingRice == 100)
+        #expect(cookResult.preparedDish.remainingServings == 4)
+
+        // Съели 1 порцию вечером
+        let afterDinner = CostAndDeductionEngine.consumePreparedDish(cookResult.preparedDish, servings: 1)
+        #expect(afterDinner.remainingServings == 3)
+    }
+
+    @Test("Completes purchase and updates fridge pricePerBaseUnit and purchase history")
+    func purchaseCompletion() {
+        let milk = Product(householdID: householdID, name: "Молоко", category: .dairy, baseUnit: .milliliter)
+        let existing = FridgeItem(householdID: householdID, productID: milk.id, quantityInBaseUnit: 200, lastPricePerBaseUnit: 0.08)
+
+        let result = CostAndDeductionEngine.completePurchase(
+            householdID: householdID,
+            product: milk,
+            purchasedQuantityInBaseUnit: 1000,
+            totalPrice: 100,
+            existingFridgeItem: existing
+        )
+
+        #expect(result.updatedFridgeItem.quantityInBaseUnit == 1200)
+        #expect(result.updatedFridgeItem.lastPricePerBaseUnit == 0.1)
+        #expect(result.purchaseRecord.totalPrice == 100)
+        #expect(result.purchaseRecord.pricePerBaseUnit == 0.1)
+    }
+
+    // MARK: - SmartPlannerEngine
+
+    @Test("SmartPlannerEngine generates variety plan without repeating when enough recipes exist")
+    func smartPlannerVariety() {
+        let egg = Product(householdID: householdID, name: "Яйца", category: .dairy, baseUnit: .piece)
+        let oats = Product(householdID: householdID, name: "Овсянка", category: .grains, baseUnit: .gram)
+
+        let omelette = Recipe(
+            householdID: householdID,
+            title: "Омлет",
+            category: .breakfast,
+            ingredients: [RecipeIngredient(productID: egg.id, quantity: 3, unit: .piece)]
+        )
+        let porridge = Recipe(
+            householdID: householdID,
+            title: "Овсяная каша",
+            category: .breakfast,
+            ingredients: [RecipeIngredient(productID: oats.id, quantity: 100, unit: .gram)]
+        )
+
+        let targets = [
+            SmartSlotTarget(date: Date(), mealType: .breakfast, servings: 2),
+            SmartSlotTarget(date: Date().addingTimeInterval(86400), mealType: .breakfast, servings: 2)
+        ]
+
+        let plan = SmartPlannerEngine.generatePlan(
+            householdID: householdID,
+            targets: targets,
+            recipes: [omelette, porridge],
+            productsByID: [egg.id: egg, oats.id: oats],
+            fridgeItems: [],
+            mode: .variety
+        )
+
+        #expect(plan.count == 2)
+        let uniqueRecipeIDs = Set(plan.map(\.recipeID))
+        #expect(uniqueRecipeIDs.count == 2)
+    }
+}
