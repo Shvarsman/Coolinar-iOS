@@ -6,10 +6,14 @@ struct RecipeEditorView: View {
     let householdID: UUID
     let existingRecipe: Recipe?
     let products: [Product]
+    let fridgeProductIDs: Set<UUID>
     let onSave: (Recipe) async -> Void
 
     @State private var title: String
+    @State private var descriptionText: String
     @State private var category: RecipeCategory
+    @State private var difficulty: RecipeDifficulty
+    @State private var cookingMethod: CookingMethod?
     @State private var prepTimeText: String
     @State private var baseServings: Int
     @State private var ingredients: [RecipeIngredient]
@@ -17,20 +21,26 @@ struct RecipeEditorView: View {
 
     @State private var isShowingIngredientPicker = false
     @State private var newStepText = ""
+    @State private var newStepTimerMinutesText = ""
 
     init(
         householdID: UUID,
         existingRecipe: Recipe?,
         products: [Product],
+        fridgeProductIDs: Set<UUID> = [],
         onSave: @escaping (Recipe) async -> Void
     ) {
         self.householdID = householdID
         self.existingRecipe = existingRecipe
         self.products = products
+        self.fridgeProductIDs = fridgeProductIDs
         self.onSave = onSave
 
         _title = State(initialValue: existingRecipe?.title ?? "")
+        _descriptionText = State(initialValue: existingRecipe?.descriptionText ?? "")
         _category = State(initialValue: existingRecipe?.category ?? .main)
+        _difficulty = State(initialValue: existingRecipe?.difficulty ?? .easy)
+        _cookingMethod = State(initialValue: existingRecipe?.cookingMethod)
         _prepTimeText = State(initialValue: existingRecipe?.prepTimeMinutes.map(String.init) ?? "")
         _baseServings = State(initialValue: existingRecipe?.baseServings ?? 2)
         _ingredients = State(initialValue: existingRecipe?.ingredients ?? [])
@@ -46,9 +56,21 @@ struct RecipeEditorView: View {
             Form {
                 Section("Основное") {
                     TextField("Название рецепта", text: $title)
+                    TextField("Краткое описание (необязательно)", text: $descriptionText)
                     Picker("Категория", selection: $category) {
                         ForEach(RecipeCategory.allCases, id: \.self) { cat in
                             Text(cat.localizedTitle).tag(cat)
+                        }
+                    }
+                    Picker("Сложность", selection: $difficulty) {
+                        ForEach(RecipeDifficulty.allCases, id: \.self) { diff in
+                            Text(diff.localizedTitle).tag(diff)
+                        }
+                    }
+                    Picker("Способ готовки", selection: $cookingMethod) {
+                        Text("Не указан").tag(CookingMethod?.none)
+                        ForEach(CookingMethod.allCases, id: \.self) { method in
+                            Text(method.localizedTitle).tag(CookingMethod?.some(method))
                         }
                     }
                     HStack {
@@ -92,7 +114,14 @@ struct RecipeEditorView: View {
                             Text("\(step.order).")
                                 .foregroundStyle(CoolinarTheme.olive)
                                 .fontWeight(.semibold)
-                            Text(step.text)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(step.text)
+                                if let sec = step.timerSeconds, sec > 0 {
+                                    Text("Таймер: \(max(1, sec / 60)) мин")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
                         }
                     }
                     .onDelete { offsets in
@@ -100,15 +129,28 @@ struct RecipeEditorView: View {
                         renumberSteps()
                     }
 
-                    HStack {
-                        TextField("Новый шаг...", text: $newStepText)
-                        Button("Добавить") {
-                            let trimmed = newStepText.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !trimmed.isEmpty else { return }
-                            steps.append(RecipeStep(order: steps.count + 1, text: trimmed))
-                            newStepText = ""
+                    VStack(spacing: 8) {
+                        TextField("Описание шага...", text: $newStepText)
+                        HStack {
+                            TextField("Таймер, мин (необяз.)", text: $newStepTimerMinutesText)
+                                .keyboardType(.numberPad)
+                            Spacer()
+                            Button("Добавить шаг") {
+                                let trimmed = newStepText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !trimmed.isEmpty else { return }
+                                let timerSec = Int(newStepTimerMinutesText).map { max(0, $0) * 60 }
+                                steps.append(
+                                    RecipeStep(
+                                        order: steps.count + 1,
+                                        text: trimmed,
+                                        timerSeconds: (timerSec ?? 0) > 0 ? timerSec : nil
+                                    )
+                                )
+                                newStepText = ""
+                                newStepTimerMinutesText = ""
+                            }
+                            .disabled(newStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
-                        .disabled(newStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
             }
@@ -117,6 +159,7 @@ struct RecipeEditorView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Отмена") { dismiss() }
+                        .foregroundStyle(.primary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Сохранить") {
@@ -126,9 +169,13 @@ struct RecipeEditorView: View {
                             id: existingRecipe?.id ?? UUID(),
                             householdID: householdID,
                             title: trimmedTitle,
+                            descriptionText: descriptionText.trimmingCharacters(in: .whitespacesAndNewlines),
                             category: category,
+                            difficulty: difficulty,
+                            cookingMethod: cookingMethod,
                             prepTimeMinutes: Int(prepTimeText),
                             baseServings: baseServings,
+                            isFavorite: existingRecipe?.isFavorite ?? false,
                             ingredients: ingredients,
                             steps: steps,
                             imagePath: existingRecipe?.imagePath
@@ -142,7 +189,10 @@ struct RecipeEditorView: View {
                 }
             }
             .sheet(isPresented: $isShowingIngredientPicker) {
-                IngredientPickerSheet(products: products) { product, qty, unit, isOptional in
+                IngredientPickerSheet(
+                    products: products,
+                    fridgeProductIDs: fridgeProductIDs
+                ) { product, qty, unit, isOptional in
                     let order = (ingredients.map(\.sortOrder).max() ?? -1) + 1
                     ingredients.append(
                         RecipeIngredient(
@@ -173,18 +223,21 @@ private struct IngredientPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let products: [Product]
+    let fridgeProductIDs: Set<UUID>
     let onAdd: (Product, Double, MeasurementUnit, Bool) -> Void
 
     @State private var searchText = ""
+    @State private var onlyInFridge = false
     @State private var selectedProduct: Product?
     @State private var quantityText = "100"
     @State private var selectedUnit: MeasurementUnit = .gram
     @State private var isOptional = false
 
     private var filtered: [Product] {
+        let base = onlyInFridge ? products.filter { fridgeProductIDs.contains($0.id) } : products
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return products }
-        return products.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        guard !q.isEmpty else { return base }
+        return base.filter { $0.name.localizedCaseInsensitiveContains(q) }
     }
 
     var body: some View {
@@ -207,32 +260,61 @@ private struct IngredientPickerSheet: View {
                             Toggle("Опциональный ингредиент", isOn: $isOptional)
                         }
                         Section {
-                            Button("Добавить в рецепт") {
+                            Button {
                                 let qty = selectedUnit.isExact
                                     ? max(0.01, Double(quantityText.replacingOccurrences(of: ",", with: ".")) ?? 1)
                                     : 1
                                 onAdd(product, qty, selectedUnit, isOptional)
                                 dismiss()
+                            } label: {
+                                Text("Добавить в рецепт")
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity)
                             }
-                            .frame(maxWidth: .infinity)
                             .buttonStyle(.borderedProminent)
                             .tint(CoolinarTheme.olive)
                         }
                     }
                 } else {
-                    List(filtered) { product in
-                        Button {
-                            selectedUnit = product.isDefaultToTaste ? .toTaste : product.defaultDisplayUnit
-                            quantityText = product.baseUnit == .piece ? "1" : "100"
-                            selectedProduct = product
-                        } label: {
-                            HStack(spacing: 12) {
-                                ProductIconView(iconName: product.iconName, category: product.category, size: 30)
-                                Text(product.name)
-                                    .foregroundStyle(.primary)
+                    List {
+                        if !fridgeProductIDs.isEmpty {
+                            Section {
+                                Picker("Фильтр", selection: $onlyInFridge) {
+                                    Text("Все").tag(false)
+                                    Text("В холодильнике").tag(true)
+                                }
+                                .pickerStyle(.segmented)
+                            }
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                        }
+
+                        Section {
+                            ForEach(filtered) { product in
+                                Button {
+                                    selectedUnit = product.isDefaultToTaste ? .toTaste : product.defaultDisplayUnit
+                                    quantityText = product.baseUnit == .piece ? "1" : "100"
+                                    selectedProduct = product
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        ProductIconView(iconName: product.iconName, category: product.category, size: 30)
+                                        Text(product.name)
+                                            .foregroundStyle(.primary)
+                                        Spacer()
+                                        if fridgeProductIDs.contains(product.id) {
+                                            Text("Дома")
+                                                .font(.caption)
+                                                .foregroundStyle(CoolinarTheme.olive)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
+                    .listStyle(.insetGrouped)
                     .searchable(text: $searchText, prompt: "Поиск продукта...")
                 }
             }
@@ -247,6 +329,7 @@ private struct IngredientPickerSheet: View {
                             dismiss()
                         }
                     }
+                    .foregroundStyle(.primary)
                 }
             }
         }

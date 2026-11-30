@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct RecipesView: View {
     @State private var viewModel: RecipesViewModel
@@ -14,7 +15,7 @@ struct RecipesView: View {
 
             if viewModel.filteredItems.isEmpty {
                 ContentUnavailableView(
-                    viewModel.onlyReadyToCook ? "Нет рецептов из текущих запасов" : "Коллекция рецептов пуста",
+                    emptyTitle,
                     systemImage: "book.closed",
                     description: Text("Нажмите «+», чтобы добавить свой первый рецепт.")
                 )
@@ -24,7 +25,9 @@ struct RecipesView: View {
                         NavigationLink {
                             RecipeDetailView(recipe: item.recipe, viewModel: viewModel)
                         } label: {
-                            RecipeRow(item: item)
+                            RecipeRow(item: item) {
+                                Task { await viewModel.toggleFavorite(item.recipe) }
+                            }
                         }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
@@ -57,11 +60,18 @@ struct RecipesView: View {
             RecipeEditorView(
                 householdID: viewModel.householdID,
                 existingRecipe: nil,
-                products: viewModel.allProducts
+                products: viewModel.allProducts,
+                fridgeProductIDs: viewModel.fridgeProductIDs
             ) { newRecipe in
                 await viewModel.saveRecipe(newRecipe)
             }
         }
+    }
+
+    private var emptyTitle: String {
+        if viewModel.onlyFavorites { return "Нет избранных рецептов" }
+        if viewModel.onlyReadyToCook { return "Нет рецептов из текущих запасов" }
+        return "Коллекция рецептов пуста"
     }
 
     private var filterBar: some View {
@@ -79,6 +89,21 @@ struct RecipesView: View {
                             in: Capsule()
                         )
                         .foregroundStyle(viewModel.onlyReadyToCook ? .white : .primary)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    viewModel.onlyFavorites.toggle()
+                } label: {
+                    Label("Избранное", systemImage: viewModel.onlyFavorites ? "heart.fill" : "heart")
+                        .font(.subheadline.weight(viewModel.onlyFavorites ? .semibold : .regular))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            viewModel.onlyFavorites ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(viewModel.onlyFavorites ? .white : .primary)
                 }
                 .buttonStyle(.plain)
 
@@ -113,36 +138,56 @@ struct RecipesView: View {
 
 private struct RecipeRow: View {
     let item: RecipeDisplayItem
+    let onToggleFavorite: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(item.recipe.title)
-                    .font(.headline)
-                Spacer()
-                if let cost = item.formattedCostPerServing {
-                    Text(cost)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                }
+        HStack(spacing: 12) {
+            if let catImg = UIImage(named: item.recipe.category.iconAssetName) {
+                Image(uiImage: catImg)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 34, height: 34)
             }
 
-            HStack(spacing: 10) {
-                Text(item.recipe.category.localizedTitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                if let time = item.recipe.prepTimeMinutes {
-                    Text("• \(time) мин")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(item.recipe.title)
+                        .font(.headline)
+                    Spacer()
+                    if let cost = item.formattedCostPerServing {
+                        Text(cost)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    Button(action: onToggleFavorite) {
+                        Image(systemName: item.recipe.isFavorite ? "heart.fill" : "heart")
+                            .font(.subheadline)
+                            .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.olive : .secondary)
+                    }
+                    .buttonStyle(.plain)
                 }
 
-                Spacer()
+                HStack(spacing: 8) {
+                    Text(item.recipe.category.localizedTitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
 
-                Text(item.availabilityText)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                    if let time = item.recipe.prepTimeMinutes {
+                        Text("• \(time) мин")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Text("• \(item.recipe.difficulty.localizedTitle)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
+
+                    Text(item.availabilityText)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                }
             }
         }
         .padding(.vertical, 4)

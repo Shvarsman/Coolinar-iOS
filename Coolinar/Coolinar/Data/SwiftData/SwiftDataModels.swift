@@ -114,9 +114,13 @@ final class RecipeEntity {
     @Attribute(.unique) var id: UUID
     var householdID: UUID
     var title: String
+    var descriptionText: String = ""
     var categoryRaw: String
+    var difficultyRaw: String = "easy"
+    var cookingMethodRaw: String?
     var prepTimeMinutes: Int?
     var baseServings: Int
+    var isFavorite: Bool = false
     var ingredientsData: Data
     var stepsData: Data
     var imagePath: String?
@@ -127,9 +131,13 @@ final class RecipeEntity {
         self.id = domain.id
         self.householdID = domain.householdID
         self.title = domain.title
+        self.descriptionText = domain.descriptionText
         self.categoryRaw = domain.category.rawValue
+        self.difficultyRaw = domain.difficulty.rawValue
+        self.cookingMethodRaw = domain.cookingMethod?.rawValue
         self.prepTimeMinutes = domain.prepTimeMinutes
         self.baseServings = domain.baseServings
+        self.isFavorite = domain.isFavorite
         self.ingredientsData = (try? JSONEncoder().encode(domain.ingredients)) ?? Data()
         self.stepsData = (try? JSONEncoder().encode(domain.steps)) ?? Data()
         self.imagePath = domain.imagePath
@@ -140,9 +148,13 @@ final class RecipeEntity {
     func apply(from domain: Recipe) {
         householdID = domain.householdID
         title = domain.title
+        descriptionText = domain.descriptionText
         categoryRaw = domain.category.rawValue
+        difficultyRaw = domain.difficulty.rawValue
+        cookingMethodRaw = domain.cookingMethod?.rawValue
         prepTimeMinutes = domain.prepTimeMinutes
         baseServings = domain.baseServings
+        isFavorite = domain.isFavorite
         ingredientsData = (try? JSONEncoder().encode(domain.ingredients)) ?? Data()
         stepsData = (try? JSONEncoder().encode(domain.steps)) ?? Data()
         imagePath = domain.imagePath
@@ -157,9 +169,13 @@ final class RecipeEntity {
             id: id,
             householdID: householdID,
             title: title,
+            descriptionText: descriptionText,
             category: RecipeCategory(rawValue: categoryRaw) ?? .main,
+            difficulty: RecipeDifficulty(rawValue: difficultyRaw) ?? .easy,
+            cookingMethod: cookingMethodRaw.flatMap(CookingMethod.init(rawValue:)),
             prepTimeMinutes: prepTimeMinutes,
             baseServings: baseServings,
+            isFavorite: isFavorite,
             ingredients: ingredients,
             steps: steps,
             imagePath: imagePath,

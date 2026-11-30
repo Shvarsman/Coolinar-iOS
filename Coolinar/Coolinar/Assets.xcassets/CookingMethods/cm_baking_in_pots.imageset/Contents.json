@@ -1,0 +1,15 @@
+{
+  "images": [
+    {
+      "filename": "cm_baking_in_pots.svg",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "properties": {
+    "preserves-vector-representation": true
+  }
+}

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct RecipeDetailView: View {
     let recipe: Recipe
@@ -6,6 +7,7 @@ struct RecipeDetailView: View {
 
     @State private var selectedServings: Int
     @State private var isShowingCookSheet = false
+    @State private var isShowingCookingMode = false
     @State private var isShowingEditor = false
 
     init(recipe: Recipe, viewModel: RecipesViewModel) {
@@ -47,16 +49,32 @@ struct RecipeDetailView: View {
                     stepsCard
                 }
 
-                Button {
-                    isShowingCookSheet = true
-                } label: {
-                    Label("Приготовить", systemImage: "flame.fill")
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                VStack(spacing: 10) {
+                    if !currentRecipe.steps.isEmpty {
+                        Button {
+                            isShowingCookingMode = true
+                        } label: {
+                            Label("Начать готовку по шагам", systemImage: "play.fill")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(CoolinarTheme.olive)
+                    }
+
+                    Button {
+                        isShowingCookSheet = true
+                    } label: {
+                        Label("Приготовить и положить в холодильник", systemImage: "flame.fill")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(CoolinarTheme.olive)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.olive)
             }
             .padding()
         }
@@ -64,10 +82,22 @@ struct RecipeDetailView: View {
         .navigationTitle(currentRecipe.title)
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    Task { await viewModel.toggleFavorite(currentRecipe) }
+                } label: {
+                    Image(systemName: currentRecipe.isFavorite ? "heart.fill" : "heart")
+                        .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.olive : .primary)
+                }
+
                 Button("Изменить") {
                     isShowingEditor = true
                 }
+            }
+        }
+        .fullScreenCover(isPresented: $isShowingCookingMode) {
+            CookingModeView(recipe: currentRecipe) {
+                isShowingCookSheet = true
             }
         }
         .sheet(isPresented: $isShowingCookSheet) {
@@ -84,7 +114,8 @@ struct RecipeDetailView: View {
             RecipeEditorView(
                 householdID: viewModel.householdID,
                 existingRecipe: currentRecipe,
-                products: viewModel.allProducts
+                products: viewModel.allProducts,
+                fridgeProductIDs: viewModel.fridgeProductIDs
             ) { updated in
                 await viewModel.saveRecipe(updated)
             }
@@ -93,7 +124,7 @@ struct RecipeDetailView: View {
 
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            HStack(spacing: 8) {
                 Text(currentRecipe.category.localizedTitle)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(CoolinarTheme.olive)
@@ -101,9 +132,16 @@ struct RecipeDetailView: View {
                     .padding(.vertical, 4)
                     .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
 
+                Text(currentRecipe.difficulty.localizedTitle)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+
                 if let minutes = currentRecipe.prepTimeMinutes {
                     Label("\(minutes) мин", systemImage: "clock")
-                        .font(.subheadline)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
@@ -114,6 +152,26 @@ struct RecipeDetailView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                 }
+            }
+
+            if let method = currentRecipe.cookingMethod {
+                HStack(spacing: 8) {
+                    if let img = UIImage(named: method.iconAssetName) {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
+                    }
+                    Text("Способ: \(method.localizedTitle)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if !currentRecipe.descriptionText.isEmpty {
+                Text(currentRecipe.descriptionText)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
 
             Divider()

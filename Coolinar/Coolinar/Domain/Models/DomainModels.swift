@@ -167,6 +167,63 @@ public enum RecipeCategory: String, Codable, Sendable, CaseIterable, Hashable {
         case .snack: return "Перекусы"
         }
     }
+
+    public var iconAssetName: String {
+        switch self {
+        case .breakfast: return "rcat_bread_baking"
+        case .soup: return "rcat_soups"
+        case .main: return "rcat_main_meat"
+        case .salad: return "rcat_salads_and_appetizers"
+        case .dessert: return "rcat_desserts"
+        case .snack: return "rcat_other"
+        }
+    }
+}
+
+public enum RecipeDifficulty: String, Codable, Sendable, CaseIterable, Hashable {
+    case easy
+    case medium
+    case hard
+
+    public var localizedTitle: String {
+        switch self {
+        case .easy: return "Лёгкий"
+        case .medium: return "Средний"
+        case .hard: return "Сложный"
+        }
+    }
+}
+
+public enum CookingMethod: String, Codable, Sendable, CaseIterable, Hashable {
+    case stovetop = "boiling_stovetop"
+    case frying = "pan_frying"
+    case oven = "oven_baking"
+    case stewing = "stewing"
+    case steaming = "steaming"
+    case grill = "grilling"
+    case slowCooker = "slow_cooker"
+    case airFryer = "air_fryer"
+    case microwave = "microwave"
+    case noCook = "no_cooking"
+
+    public var localizedTitle: String {
+        switch self {
+        case .stovetop: return "Плита / Варка"
+        case .frying: return "Жарка"
+        case .oven: return "Духовка"
+        case .stewing: return "Тушение"
+        case .steaming: return "На пару"
+        case .grill: return "Гриль"
+        case .slowCooker: return "Мультиварка"
+        case .airFryer: return "Аэрогриль"
+        case .microwave: return "Микроволновка"
+        case .noCook: return "Без готовки"
+        }
+    }
+
+    public var iconAssetName: String {
+        "cm_\(rawValue)"
+    }
 }
 
 public struct RecipeStep: Identifiable, Codable, Sendable, Hashable {
@@ -217,9 +274,13 @@ public struct Recipe: Identifiable, Codable, Sendable, Hashable {
     public let id: UUID
     public let householdID: UUID
     public var title: String
+    public var descriptionText: String
     public var category: RecipeCategory
+    public var difficulty: RecipeDifficulty
+    public var cookingMethod: CookingMethod?
     public var prepTimeMinutes: Int?
     public var baseServings: Int
+    public var isFavorite: Bool
     public var ingredients: [RecipeIngredient]
     public var steps: [RecipeStep]
     public var imagePath: String?
@@ -230,9 +291,13 @@ public struct Recipe: Identifiable, Codable, Sendable, Hashable {
         id: UUID = UUID(),
         householdID: UUID,
         title: String,
+        descriptionText: String = "",
         category: RecipeCategory,
+        difficulty: RecipeDifficulty = .easy,
+        cookingMethod: CookingMethod? = nil,
         prepTimeMinutes: Int? = nil,
         baseServings: Int = 2,
+        isFavorite: Bool = false,
         ingredients: [RecipeIngredient] = [],
         steps: [RecipeStep] = [],
         imagePath: String? = nil,
@@ -242,9 +307,13 @@ public struct Recipe: Identifiable, Codable, Sendable, Hashable {
         self.id = id
         self.householdID = householdID
         self.title = title
+        self.descriptionText = descriptionText
         self.category = category
+        self.difficulty = difficulty
+        self.cookingMethod = cookingMethod
         self.prepTimeMinutes = prepTimeMinutes
         self.baseServings = max(1, baseServings)
+        self.isFavorite = isFavorite
         self.ingredients = ingredients
         self.steps = steps
         self.imagePath = imagePath

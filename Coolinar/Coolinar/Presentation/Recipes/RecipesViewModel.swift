@@ -37,6 +37,7 @@ final class RecipesViewModel {
     var searchText: String = ""
     var selectedCategory: RecipeCategory?
     var onlyReadyToCook: Bool = false
+    var onlyFavorites: Bool = false
 
     private(set) var items: [RecipeDisplayItem] = []
     private(set) var productsByID: [UUID: Product] = [:]
@@ -52,13 +53,18 @@ final class RecipesViewModel {
         self.preparedDishRepository = dependencies.preparedDishRepository
     }
 
+    var fridgeProductIDs: Set<UUID> {
+        Set(fridgeItems.filter { $0.deletedAt == nil && $0.quantityInBaseUnit > 0 }.map(\.productID))
+    }
+
     var filteredItems: [RecipeDisplayItem] {
         items.filter { item in
             let matchesCat = selectedCategory == nil || item.recipe.category == selectedCategory
             let matchesReady = !onlyReadyToCook || item.isReadyToCook
+            let matchesFav = !onlyFavorites || item.recipe.isFavorite
             let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             let matchesSearch = query.isEmpty || item.recipe.title.localizedCaseInsensitiveContains(query)
-            return matchesCat && matchesReady && matchesSearch
+            return matchesCat && matchesReady && matchesFav && matchesSearch
         }
     }
 
@@ -85,6 +91,13 @@ final class RecipesViewModel {
         } catch {
             errorMessage = "Не удалось загрузить рецепты: \(error.localizedDescription)"
         }
+    }
+
+    func toggleFavorite(_ recipe: Recipe) async {
+        var updated = recipe
+        updated.isFavorite.toggle()
+        updated.updatedAt = Date()
+        await saveRecipe(updated)
     }
 
     func saveRecipe(_ recipe: Recipe) async {
