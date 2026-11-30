@@ -88,44 +88,50 @@ struct ProductPickerSheet: View {
 
     private var catalogList: some View {
         List {
-            ForEach(filteredProducts) { product in
-                Button {
-                    selectedProduct = product
-                } label: {
-                    HStack(spacing: 12) {
-                        ProductIconView(iconName: product.iconName, category: product.category, size: 34)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(product.name)
-                                .font(.body)
-                                .foregroundStyle(.primary)
-                            Text(product.category.localizedTitle)
-                                .font(.caption)
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        categoryChip(title: "Все", category: nil)
+                        ForEach(ProductCategory.allCases, id: \.self) { category in
+                            categoryChip(title: category.localizedTitle, category: category)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
+            Section {
+                ForEach(filteredProducts) { product in
+                    Button {
+                        selectedProduct = product
+                    } label: {
+                        HStack(spacing: 12) {
+                            ProductIconView(iconName: product.iconName, category: product.category, size: 34)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(product.name)
+                                    .font(.body)
+                                    .foregroundStyle(.primary)
+                                Text(product.category.localizedTitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(product.baseUnit.localizedShortTitle)
+                                .font(.subheadline.weight(.medium))
                                 .foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        Text(product.baseUnit.localizedShortTitle)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(8)
         .contentMargins(.top, 4, for: .scrollContent)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    categoryChip(title: "Все", category: nil)
-                    ForEach(ProductCategory.allCases, id: \.self) { category in
-                        categoryChip(title: category.localizedTitle, category: category)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-            }
-        }
         .searchable(text: $searchText, prompt: "Поиск по каталогу")
     }
 
@@ -138,13 +144,10 @@ struct ProductPickerSheet: View {
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background {
-                    if isSelected {
-                        Capsule().fill(CoolinarTheme.olive)
-                    } else {
-                        Capsule().fill(.regularMaterial)
-                    }
-                }
+                .background(
+                    isSelected ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                    in: Capsule()
+                )
                 .foregroundStyle(isSelected ? .white : .primary)
         }
         .buttonStyle(.plain)
