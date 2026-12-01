@@ -7,9 +7,6 @@ struct CookingModeView: View {
     let onCompleteCooking: () -> Void
 
     @State private var currentIndex = 0
-    @State private var remainingSeconds: Int = 0
-    @State private var isTimerRunning = false
-    @State private var timerTask: Task<Void, Never>?
 
     private var steps: [RecipeStep] {
         recipe.steps.sorted { $0.order < $1.order }
@@ -45,14 +42,20 @@ struct CookingModeView: View {
 
                 if let step = currentStep {
                     ScrollView {
-                        VStack(spacing: 20) {
-                            Text(step.text)
-                                .font(.title3.weight(.medium))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .coolinarCardStyle()
+                        VStack(spacing: 16) {
+                            if step.kind == .timer {
+                                StepTimerCard(totalSeconds: step.timerSeconds ?? 300)
+                                    .id(step.id)
+                            } else {
+                                Text(step.text)
+                                    .font(.title3.weight(.medium))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .coolinarCardStyle()
 
-                            if let totalSec = step.timerSeconds, totalSec > 0 {
-                                timerCard(defaultSeconds: totalSec)
+                                if let totalSec = step.timerSeconds, totalSec > 0 {
+                                    StepTimerCard(totalSeconds: totalSec)
+                                        .id(step.id)
+                                }
                             }
                         }
                         .padding(.horizontal)
@@ -70,7 +73,7 @@ struct CookingModeView: View {
                 HStack(spacing: 12) {
                     if currentIndex > 0 {
                         Button {
-                            goToStep(currentIndex - 1)
+                            currentIndex -= 1
                         } label: {
                             Text("Назад")
                                 .font(.body.weight(.semibold))
@@ -83,9 +86,8 @@ struct CookingModeView: View {
 
                     Button {
                         if currentIndex + 1 < steps.count {
-                            goToStep(currentIndex + 1)
+                            currentIndex += 1
                         } else {
-                            stopTimer()
                             dismiss()
                             onCompleteCooking()
                         }
@@ -108,98 +110,11 @@ struct CookingModeView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") {
-                        stopTimer()
                         dismiss()
                     }
                     .foregroundStyle(.primary)
                 }
             }
-            .onAppear {
-                resetTimerForCurrentStep()
-            }
-            .onDisappear {
-                stopTimer()
-            }
         }
-    }
-
-    private func timerCard(defaultSeconds: Int) -> some View {
-        VStack(spacing: 14) {
-            Label("Таймер шага", systemImage: "timer")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-
-            Text(formatSeconds(remainingSeconds))
-                .font(.system(size: 44, weight: .bold, design: .monospaced))
-                .foregroundStyle(remainingSeconds == 0 ? CoolinarTheme.warmAmber : .primary)
-
-            HStack(spacing: 12) {
-                Button {
-                    if isTimerRunning {
-                        stopTimer()
-                    } else {
-                        startTimer()
-                    }
-                } label: {
-                    Label(isTimerRunning ? "Пауза" : "Старт", systemImage: isTimerRunning ? "pause.fill" : "play.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.olive)
-
-                Button {
-                    stopTimer()
-                    remainingSeconds = defaultSeconds
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                }
-                .buttonStyle(.bordered)
-                .tint(CoolinarTheme.olive)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .coolinarCardStyle()
-    }
-
-    private func goToStep(_ index: Int) {
-        stopTimer()
-        currentIndex = index
-        resetTimerForCurrentStep()
-    }
-
-    private func resetTimerForCurrentStep() {
-        remainingSeconds = currentStep?.timerSeconds ?? 0
-    }
-
-    private func startTimer() {
-        guard remainingSeconds > 0, !isTimerRunning else { return }
-        isTimerRunning = true
-        timerTask = Task {
-            while !Task.isCancelled && remainingSeconds > 0 {
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled else { break }
-                if remainingSeconds > 0 {
-                    remainingSeconds -= 1
-                }
-                if remainingSeconds == 0 {
-                    isTimerRunning = false
-                    break
-                }
-            }
-        }
-    }
-
-    private func stopTimer() {
-        isTimerRunning = false
-        timerTask?.cancel()
-        timerTask = nil
-    }
-
-    private func formatSeconds(_ total: Int) -> String {
-        let mins = total / 60
-        let secs = total % 60
-        return String(format: "%02d:%02d", mins, secs)
     }
 }

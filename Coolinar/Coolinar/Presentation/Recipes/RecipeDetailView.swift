@@ -270,30 +270,50 @@ struct RecipeDetailView: View {
     }
 
     private var stepsCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let sortedSteps = currentRecipe.steps.sorted { $0.order < $1.order }
+        let numberedSteps = Self.indexedSteps(sortedSteps)
+
+        return VStack(alignment: .leading, spacing: 14) {
             Text("Приготовление")
                 .font(.headline)
 
-            ForEach(currentRecipe.steps.sorted { $0.order < $1.order }) { step in
-                HStack(alignment: .top, spacing: 12) {
-                    Text("\(step.order)")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CoolinarTheme.olive)
-                        .frame(width: 24, height: 24)
-                        .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
+            ForEach(numberedSteps, id: \.step.id) { entry in
+                let step = entry.step
+                if step.kind == .timer {
+                    if let sec = step.timerSeconds, sec > 0 {
+                        StepTimerCard(totalSeconds: sec)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .top, spacing: 12) {
+                            Text("\(entry.displayNumber)")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(CoolinarTheme.olive)
+                                .frame(width: 24, height: 24)
+                                .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(step.text)
-                            .font(.body)
+                            Text(step.text)
+                                .font(.body)
+                        }
+
                         if let sec = step.timerSeconds, sec > 0 {
-                            Label("\(max(1, sec / 60)) мин", systemImage: "timer")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            StepTimerCard(totalSeconds: sec)
                         }
                     }
                 }
             }
         }
         .coolinarCardStyle()
+    }
+
+    private static func indexedSteps(_ steps: [RecipeStep]) -> [(step: RecipeStep, displayNumber: Int)] {
+        var counter = 0
+        return steps.map { step in
+            if step.kind == .text && !step.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                counter += 1
+                return (step, counter)
+            }
+            return (step, 0)
+        }
     }
 }

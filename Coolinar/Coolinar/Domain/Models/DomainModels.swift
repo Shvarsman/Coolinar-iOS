@@ -226,22 +226,43 @@ public enum CookingMethod: String, Codable, Sendable, CaseIterable, Hashable {
     }
 }
 
+public enum RecipeStepKind: String, Codable, Sendable, Hashable {
+    case text
+    case timer
+}
+
 public struct RecipeStep: Identifiable, Codable, Sendable, Hashable {
     public let id: UUID
     public var order: Int
+    public var kind: RecipeStepKind
     public var text: String
     public var timerSeconds: Int?
 
     public init(
         id: UUID = UUID(),
         order: Int,
-        text: String,
+        kind: RecipeStepKind = .text,
+        text: String = "",
         timerSeconds: Int? = nil
     ) {
         self.id = id
         self.order = order
+        self.kind = kind
         self.text = text
         self.timerSeconds = timerSeconds
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, order, kind, text, timerSeconds
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(UUID.self, forKey: .id)
+        self.order = try container.decode(Int.self, forKey: .order)
+        self.kind = try container.decodeIfPresent(RecipeStepKind.self, forKey: .kind) ?? .text
+        self.text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
+        self.timerSeconds = try container.decodeIfPresent(Int.self, forKey: .timerSeconds)
     }
 }
 

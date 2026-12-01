@@ -21,7 +21,9 @@ struct RecipeEditorView: View {
 
     @State private var isShowingIngredientPicker = false
     @State private var newStepText = ""
-    @State private var newStepTimerMinutesText = ""
+    @State private var isShowingTimerPicker = false
+    @State private var editingTimerStepID: UUID?
+    @State private var editingTimerMinutes = 5
 
     init(
         householdID: UUID,
@@ -109,17 +111,41 @@ struct RecipeEditorView: View {
                 }
 
                 Section("Шаги приготовления") {
-                    ForEach(steps) { step in
-                        HStack(alignment: .top, spacing: 8) {
-                            Text("\(step.order).")
-                                .foregroundStyle(CoolinarTheme.olive)
-                                .fontWeight(.semibold)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(step.text)
-                                if let sec = step.timerSeconds, sec > 0 {
-                                    Text("Таймер: \(max(1, sec / 60)) мин")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                    let indexed = indexedEditorSteps()
+                    ForEach(indexed, id: \.step.id) { entry in
+                        let step = entry.step
+                        if step.kind == .timer {
+                            let minutes = max(1, (step.timerSeconds ?? 300) / 60)
+                            Button {
+                                editingTimerStepID = step.id
+                                editingTimerMinutes = minutes
+                                isShowingTimerPicker = true
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "timer")
+                                        .foregroundStyle(CoolinarTheme.olive)
+                                    Text("Таймер")
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    Text(String(format: "%02d:00", minutes))
+                                        .font(.title3.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(CoolinarTheme.olive)
+                                }
+                                .padding(.vertical, 2)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            HStack(alignment: .top, spacing: 8) {
+                                Text("\(entry.displayNumber).")
+                                    .foregroundStyle(CoolinarTheme.olive)
+                                    .fontWeight(.semibold)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(step.text)
+                                    if let sec = step.timerSeconds, sec > 0 {
+                                        Text("Таймер: \(max(1, sec / 60)) мин")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                         }
@@ -128,29 +154,36 @@ struct RecipeEditorView: View {
                         steps.remove(atOffsets: offsets)
                         renumberSteps()
                     }
+                    .onMove { source, destination in
+                        steps.move(fromOffsets: source, toOffset: destination)
+                        renumberSteps()
+                    }
 
-                    VStack(spacing: 8) {
+                    HStack(spacing: 8) {
                         TextField("Описание шага...", text: $newStepText)
-                        HStack {
-                            TextField("Таймер, мин (необяз.)", text: $newStepTimerMinutesText)
-                                .keyboardType(.numberPad)
-                            Spacer()
-                            Button("Добавить шаг") {
-                                let trimmed = newStepText.trimmingCharacters(in: .whitespacesAndNewlines)
-                                guard !trimmed.isEmpty else { return }
-                                let timerSec = Int(newStepTimerMinutesText).map { max(0, $0) * 60 }
-                                steps.append(
-                                    RecipeStep(
-                                        order: steps.count + 1,
-                                        text: trimmed,
-                                        timerSeconds: (timerSec ?? 0) > 0 ? timerSec : nil
-                                    )
+                        Button("Добавить") {
+                            let trimmed = newStepText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !trimmed.isEmpty else { return }
+                            steps.append(
+                                RecipeStep(
+                                    order: steps.count + 1,
+                                    kind: .text,
+                                    text: trimmed
                                 )
-                                newStepText = ""
-                                newStepTimerMinutesText = ""
-                            }
-                            .disabled(newStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            )
+                            newStepText = ""
                         }
+                        .foregroundStyle(CoolinarTheme.olive)
+                        .disabled(newStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+
+                    Button {
+                        editingTimerStepID = nil
+                        editingTimerMinutes = 5
+                        isShowingTimerPicker = true
+                    } label: {
+                        Label("Добавить таймер", systemImage: "timer")
+                            .foregroundStyle(CoolinarTheme.olive)
                     }
                 }
             }
@@ -205,6 +238,34 @@ struct RecipeEditorView: View {
                     )
                 }
             }
+            .sheet(isPresented: $isShowingTimerPicker) {
+                TimerMinutesPickerSheet(initialMinutes: editingTimerMinutes) { minutes in
+                    if let targetID = editingTimerStepID,
+                       let idx = steps.firstIndex(where: { $0.id == targetID }) {
+                        steps[idx].timerSeconds = minutes * 60
+                    } else {
+                        steps.append(
+                            RecipeStep(
+                                order: steps.count + 1,
+                                kind: .timer,
+                                text: "",
+                                timerSeconds: minutes * 60
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private func indexedEditorSteps() -> [(step: RecipeStep, displayNumber: Int)] {
+        var counter = 0
+        return steps.map { step in
+            if step.kind == .text {
+                counter += 1
+                return (step, counter)
+            }
+            return (step, 0)
         }
     }
 
