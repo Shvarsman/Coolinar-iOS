@@ -85,13 +85,21 @@ public enum SmartPlannerEngine {
     private static func filterByMealType(_ recipes: [Recipe], mealType: MealType) -> [Recipe] {
         switch mealType {
         case .breakfast:
-            return recipes.filter { $0.category == .breakfast }
+            return recipes.filter {
+                $0.category == .breadBaking || $0.category == .desserts || $0.category == .drinksNonAlcohol || $0.category == .mainVegetarian || $0.category == .other
+            }
         case .lunch:
-            return recipes.filter { $0.category == .soup || $0.category == .main || $0.category == .salad }
+            return recipes.filter {
+                $0.category == .soups || $0.category == .mainMeat || $0.category == .mainPoultry || $0.category == .mainFishSeafood || $0.category == .mainVegetarian || $0.category == .saladsAndAppetizers || $0.category == .sidesSauces
+            }
         case .dinner:
-            return recipes.filter { $0.category == .main || $0.category == .salad }
+            return recipes.filter {
+                $0.category == .mainMeat || $0.category == .mainPoultry || $0.category == .mainFishSeafood || $0.category == .mainVegetarian || $0.category == .saladsAndAppetizers || $0.category == .sidesSauces
+            }
         case .snack:
-            return recipes.filter { $0.category == .snack || $0.category == .dessert || $0.category == .salad }
+            return recipes.filter {
+                $0.category == .other || $0.category == .desserts || $0.category == .saladsAndAppetizers || $0.category == .breadBaking || $0.category == .drinksNonAlcohol
+            }
         }
     }
 

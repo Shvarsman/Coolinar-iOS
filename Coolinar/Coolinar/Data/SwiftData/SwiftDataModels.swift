@@ -170,7 +170,7 @@ final class RecipeEntity {
             householdID: householdID,
             title: title,
             descriptionText: descriptionText,
-            category: RecipeCategory(rawValue: categoryRaw) ?? .main,
+            category: RecipeCategory(legacyRawValue: categoryRaw),
             difficulty: RecipeDifficulty(rawValue: difficultyRaw) ?? .easy,
             cookingMethod: cookingMethodRaw.flatMap(CookingMethod.init(rawValue:)),
             prepTimeMinutes: prepTimeMinutes,

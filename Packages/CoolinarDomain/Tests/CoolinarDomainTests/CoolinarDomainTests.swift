@@ -42,7 +42,7 @@ struct CoolinarDomainTests {
         let carbonara = Recipe(
             householdID: householdID,
             title: "Паста Карбонара",
-            category: .main,
+            category: .mainMeat,
             baseServings: 2,
             ingredients: [
                 RecipeIngredient(productID: pasta.id, quantity: 200, unit: .gram),
@@ -100,7 +100,7 @@ struct CoolinarDomainTests {
         let recipe = Recipe(
             householdID: householdID,
             title: "Курица с рисом",
-            category: .main,
+            category: .mainMeat,
             baseServings: 2,
             ingredients: [
                 RecipeIngredient(productID: chicken.id, quantity: 300, unit: .gram),
@@ -172,13 +172,13 @@ struct CoolinarDomainTests {
         let omelette = Recipe(
             householdID: householdID,
             title: "Омлет",
-            category: .breakfast,
+            category: .breadBaking,
             ingredients: [RecipeIngredient(productID: egg.id, quantity: 3, unit: .piece)]
         )
         let porridge = Recipe(
             householdID: householdID,
             title: "Овсяная каша",
-            category: .breakfast,
+            category: .breadBaking,
             ingredients: [RecipeIngredient(productID: oats.id, quantity: 100, unit: .gram)]
         )
 

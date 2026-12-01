@@ -150,32 +150,72 @@ public struct FridgeItem: Identifiable, Codable, Sendable, Hashable {
 }
 
 public enum RecipeCategory: String, Codable, Sendable, CaseIterable, Hashable {
-    case breakfast
-    case soup
-    case main
-    case salad
-    case dessert
-    case snack
+    case saladsAndAppetizers = "salads_and_appetizers"
+    case soups = "soups"
+    case mainMeat = "main_meat"
+    case mainPoultry = "main_poultry"
+    case mainFishSeafood = "main_fish_seafood"
+    case mainVegetarian = "main_vegetarian"
+    case sidesSauces = "sides_sauces"
+    case breadBaking = "bread_baking"
+    case desserts = "desserts"
+    case drinksAlcohol = "drinks_alcohol"
+    case drinksNonAlcohol = "drinks_non_alcohol"
+    case other = "other"
+
+    public init(legacyRawValue: String) {
+        if let direct = RecipeCategory(rawValue: legacyRawValue) {
+            self = direct
+            return
+        }
+        switch legacyRawValue {
+        case "breakfast": self = .breadBaking
+        case "soup": self = .soups
+        case "main": self = .mainMeat
+        case "salad": self = .saladsAndAppetizers
+        case "dessert": self = .desserts
+        case "snack": self = .other
+        default: self = .other
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        self = RecipeCategory(legacyRawValue: raw)
+    }
 
     public var localizedTitle: String {
         switch self {
-        case .breakfast: return "Завтраки"
-        case .soup: return "Супы"
-        case .main: return "Основные"
-        case .salad: return "Салаты"
-        case .dessert: return "Десерты"
-        case .snack: return "Перекусы"
+        case .saladsAndAppetizers: return "Салаты и закуски"
+        case .soups: return "Супы"
+        case .mainMeat: return "Вторые блюда. Мясо"
+        case .mainPoultry: return "Вторые блюда. Птица"
+        case .mainFishSeafood: return "Вторые блюда. Рыба"
+        case .mainVegetarian: return "Вегетарианские"
+        case .sidesSauces: return "Гарниры и соусы"
+        case .breadBaking: return "Хлеб и выпечка"
+        case .desserts: return "Десерты"
+        case .drinksAlcohol: return "Напитки. Алкоголь"
+        case .drinksNonAlcohol: return "Напитки. Без алкоголя"
+        case .other: return "Другое"
         }
     }
 
     public var iconAssetName: String {
         switch self {
-        case .breakfast: return "rcat_bread_baking"
-        case .soup: return "rcat_soups"
-        case .main: return "rcat_main_meat"
-        case .salad: return "rcat_salads_and_appetizers"
-        case .dessert: return "rcat_desserts"
-        case .snack: return "rcat_other"
+        case .saladsAndAppetizers: return "rcat_salads_and_appetizers"
+        case .soups: return "rcat_soups"
+        case .mainMeat: return "rcat_main_meat"
+        case .mainPoultry: return "rcat_main_poultry"
+        case .mainFishSeafood: return "rcat_main_fish_seafood"
+        case .mainVegetarian: return "rcat_main_vegetarian"
+        case .sidesSauces: return "rcat_sides_sauces"
+        case .breadBaking: return "rcat_bread_baking"
+        case .desserts: return "rcat_desserts"
+        case .drinksAlcohol: return "rcat_drinks_alcohol"
+        case .drinksNonAlcohol: return "rcat_drinks_non_alcohol"
+        case .other: return "rcat_other"
         }
     }
 }

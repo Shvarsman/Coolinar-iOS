@@ -22,6 +22,7 @@ struct RecipeEditorView: View {
     @State private var coverImagePath: String?
 
     @State private var isShowingIngredientPicker = false
+    @State private var isShowingCategoryPicker = false
     @State private var newStepText = ""
     @State private var isShowingTimerPicker = false
     @State private var editingTimerStepID: UUID?
@@ -44,7 +45,7 @@ struct RecipeEditorView: View {
 
         _title = State(initialValue: existingRecipe?.title ?? "")
         _descriptionText = State(initialValue: existingRecipe?.descriptionText ?? "")
-        _category = State(initialValue: existingRecipe?.category ?? .main)
+        _category = State(initialValue: existingRecipe?.category ?? .mainMeat)
         _difficulty = State(initialValue: existingRecipe?.difficulty ?? .easy)
         _cookingMethod = State(initialValue: existingRecipe?.cookingMethod)
         _prepTimeText = State(initialValue: existingRecipe?.prepTimeMinutes.map(String.init) ?? "")
@@ -100,11 +101,27 @@ struct RecipeEditorView: View {
                 Section("Основное") {
                     TextField("Название рецепта", text: $title)
                     TextField("Краткое описание (необязательно)", text: $descriptionText)
-                    Picker("Категория", selection: $category) {
-                        ForEach(RecipeCategory.allCases, id: \.self) { cat in
-                            Text(cat.localizedTitle).tag(cat)
+                    Button {
+                        isShowingCategoryPicker = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text("Категория")
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if let catImg = UIImage(named: category.iconAssetName) {
+                                Image(uiImage: catImg)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 22, height: 22)
+                            }
+                            Text(category.localizedTitle)
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
                         }
                     }
+                    .buttonStyle(.plain)
                     Picker("Сложность", selection: $difficulty) {
                         ForEach(RecipeDifficulty.allCases, id: \.self) { diff in
                             Text(diff.localizedTitle).tag(diff)
@@ -151,7 +168,7 @@ struct RecipeEditorView: View {
                     }
                 }
 
-                Section("Шаги приготовления") {
+                Section {
                     let indexed = indexedEditorSteps()
                     ForEach(indexed, id: \.step.id) { entry in
                         let step = entry.step
@@ -262,6 +279,18 @@ struct RecipeEditorView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                } header: {
+                    HStack {
+                        Text("Шаги приготовления")
+                        Spacer()
+                        if !steps.isEmpty {
+                            EditButton()
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(CoolinarTheme.olive)
+                        }
+                    }
+                } footer: {
+                    Text("Шаги, таймеры и фото добавляются в порядке очереди. Нажмите «Править», чтобы изменить порядок или удалить блок.")
                 }
             }
             .navigationTitle(existingRecipe == nil ? "Новый рецепт" : "Редактировать")
@@ -331,6 +360,9 @@ struct RecipeEditorView: View {
                         )
                     }
                 }
+            }
+            .sheet(isPresented: $isShowingCategoryPicker) {
+                RecipeCategoryPickerSheet(selected: $category)
             }
             .onChange(of: coverPickerItem) { _, newItem in
                 guard let newItem else { return }
@@ -513,5 +545,76 @@ private struct IngredientPickerSheet: View {
         case .piece: [.piece]
         }
         return exact + [.tablespoon, .teaspoon, .pinch, .toTaste]
+    }
+}
+
+private struct RecipeCategoryPickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var selected: RecipeCategory
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: 12),
+                        GridItem(.flexible(), spacing: 12)
+                    ],
+                    spacing: 12
+                ) {
+                    ForEach(RecipeCategory.allCases, id: \.self) { category in
+                        let isSelected = category == selected
+                        Button {
+                            selected = category
+                            dismiss()
+                        } label: {
+                            VStack(spacing: 10) {
+                                ZStack {
+                                    Circle()
+                                        .fill(isSelected ? CoolinarTheme.olive.opacity(0.16) : Color(uiColor: .tertiarySystemFill))
+                                        .frame(width: 56, height: 56)
+
+                                    if let img = UIImage(named: category.iconAssetName) {
+                                        Image(uiImage: img)
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 34, height: 34)
+                                    }
+                                }
+
+                                Text(category.localizedTitle)
+                                    .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                                    .foregroundStyle(isSelected ? CoolinarTheme.olive : .primary)
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                                    .frame(minHeight: 36, alignment: .top)
+                            }
+                            .padding(.vertical, 14)
+                            .padding(.horizontal, 10)
+                            .frame(maxWidth: .infinity)
+                            .background(
+                                CoolinarTheme.cardSurface,
+                                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .stroke(isSelected ? CoolinarTheme.olive : Color.clear, lineWidth: 2)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding()
+            }
+            .background(CoolinarTheme.warmBackground)
+            .navigationTitle("Категория рецепта")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                        .foregroundStyle(.primary)
+                }
+            }
+        }
     }
 }

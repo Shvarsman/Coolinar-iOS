@@ -6,8 +6,6 @@ struct RecipeDetailView: View {
     @Bindable var viewModel: RecipesViewModel
 
     @State private var selectedServings: Int
-    @State private var isShowingCookSheet = false
-    @State private var isShowingCookingMode = false
     @State private var isShowingEditor = false
 
     init(recipe: Recipe, viewModel: RecipesViewModel) {
@@ -54,33 +52,6 @@ struct RecipeDetailView: View {
                 if !currentRecipe.steps.isEmpty {
                     stepsCard
                 }
-
-                VStack(spacing: 10) {
-                    if !currentRecipe.steps.isEmpty {
-                        Button {
-                            isShowingCookingMode = true
-                        } label: {
-                            Label("Начать готовку по шагам", systemImage: "play.fill")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(CoolinarTheme.olive)
-                    }
-
-                    Button {
-                        isShowingCookSheet = true
-                    } label: {
-                        Label("Приготовить и положить в холодильник", systemImage: "flame.fill")
-                            .font(.body.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(CoolinarTheme.olive)
-                }
             }
             .padding()
         }
@@ -99,21 +70,6 @@ struct RecipeDetailView: View {
                 Button("Изменить") {
                     isShowingEditor = true
                 }
-            }
-        }
-        .fullScreenCover(isPresented: $isShowingCookingMode) {
-            CookingModeView(recipe: currentRecipe) {
-                isShowingCookSheet = true
-            }
-        }
-        .sheet(isPresented: $isShowingCookSheet) {
-            CookBatchSheet(
-                recipe: currentRecipe,
-                initialServings: selectedServings,
-                productsByID: viewModel.productsByID,
-                fridgeItems: viewModel.fridgeItems
-            ) { cookedServings in
-                await viewModel.cookBatch(recipe: currentRecipe, servings: cookedServings)
             }
         }
         .sheet(isPresented: $isShowingEditor) {
@@ -283,8 +239,11 @@ struct RecipeDetailView: View {
             Text("Приготовление")
                 .font(.headline)
 
-            ForEach(numberedSteps, id: \.step.id) { entry in
+            ForEach(Array(numberedSteps.enumerated()), id: \.element.step.id) { index, entry in
                 let step = entry.step
+                if index > 0 && step.kind == .text {
+                    Divider()
+                }
                 if step.kind == .image {
                     if let path = step.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
                         RecipeImageView(path: path, contentMode: .fill)
@@ -302,11 +261,12 @@ struct RecipeDetailView: View {
                             Text("\(entry.displayNumber)")
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(CoolinarTheme.olive)
-                                .frame(width: 24, height: 24)
-                                .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
+                                .frame(width: 26, height: 26)
+                                .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
 
                             Text(step.text)
                                 .font(.body)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
 
                         if let sec = step.timerSeconds, sec > 0 {

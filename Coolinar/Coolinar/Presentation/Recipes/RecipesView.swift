@@ -1,12 +1,22 @@
 import SwiftUI
 import UIKit
 
+private enum RecipesLayoutMode: String {
+    case list
+    case grid
+}
+
 struct RecipesView: View {
     @State private var viewModel: RecipesViewModel
     @State private var isShowingCreator = false
+    @AppStorage("recipesLayoutMode") private var layoutModeRaw: String = RecipesLayoutMode.list.rawValue
 
     init(dependencies: AppDependencies) {
         _viewModel = State(initialValue: RecipesViewModel(dependencies: dependencies))
+    }
+
+    private var layoutMode: RecipesLayoutMode {
+        RecipesLayoutMode(rawValue: layoutModeRaw) ?? .list
     }
 
     var body: some View {
@@ -20,31 +30,66 @@ struct RecipesView: View {
                     description: Text("Нажмите «+», чтобы добавить свой первый рецепт.")
                 )
             } else {
-                List {
-                    ForEach(viewModel.filteredItems) { item in
-                        NavigationLink {
-                            RecipeDetailView(recipe: item.recipe, viewModel: viewModel)
-                        } label: {
-                            RecipeRow(item: item) {
-                                Task { await viewModel.toggleFavorite(item.recipe) }
+                ScrollView {
+                    if layoutMode == .grid {
+                        LazyVGrid(
+                            columns: [
+                                GridItem(.flexible(), spacing: 12),
+                                GridItem(.flexible(), spacing: 12)
+                            ],
+                            spacing: 12
+                        ) {
+                            ForEach(viewModel.filteredItems) { item in
+                                NavigationLink {
+                                    RecipeDetailView(recipe: item.recipe, viewModel: viewModel)
+                                } label: {
+                                    RecipeGridCard(item: item) {
+                                        Task { await viewModel.toggleFavorite(item.recipe) }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    recipeContextMenu(for: item.recipe)
+                                }
                             }
                         }
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                Task { await viewModel.deleteRecipe(id: item.recipe.id) }
-                            } label: {
-                                Label("Удалить", systemImage: "trash")
+                        .padding(.horizontal)
+                        .padding(.vertical, 8)
+                    } else {
+                        LazyVStack(spacing: 12) {
+                            ForEach(viewModel.filteredItems) { item in
+                                NavigationLink {
+                                    RecipeDetailView(recipe: item.recipe, viewModel: viewModel)
+                                } label: {
+                                    RecipeListCard(item: item) {
+                                        Task { await viewModel.toggleFavorite(item.recipe) }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    recipeContextMenu(for: item.recipe)
+                                }
                             }
                         }
+                        .padding(.horizontal)
+                        .padding(.vertical, 8)
                     }
                 }
-                .listStyle(.insetGrouped)
             }
         }
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Рецепты")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    withAnimation(.snappy) {
+                        layoutModeRaw = (layoutMode == .list ? RecipesLayoutMode.grid : RecipesLayoutMode.list).rawValue
+                    }
+                } label: {
+                    Image(systemName: layoutMode == .list ? "square.grid.2x2" : "list.bullet")
+                }
+                .accessibilityLabel(layoutMode == .list ? "Вид плиткой" : "Вид списком")
+
                 Button {
                     isShowingCreator = true
                 } label: {
@@ -65,6 +110,24 @@ struct RecipesView: View {
             ) { newRecipe in
                 await viewModel.saveRecipe(newRecipe)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func recipeContextMenu(for recipe: Recipe) -> some View {
+        Button {
+            Task { await viewModel.toggleFavorite(recipe) }
+        } label: {
+            Label(
+                recipe.isFavorite ? "Убрать из избранного" : "В избранное",
+                systemImage: recipe.isFavorite ? "heart.slash" : "heart"
+            )
+        }
+
+        Button(role: .destructive) {
+            Task { await viewModel.deleteRecipe(id: recipe.id) }
+        } label: {
+            Label("Удалить", systemImage: "trash")
         }
     }
 
@@ -136,64 +199,187 @@ struct RecipesView: View {
     }
 }
 
-private struct RecipeRow: View {
+private struct RecipeListCard: View {
     let item: RecipeDisplayItem
     let onToggleFavorite: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            if let path = item.recipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
-                RecipeImageView(path: path, contentMode: .fill)
-                    .frame(width: 48, height: 48)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            } else if let catImg = UIImage(named: item.recipe.category.iconAssetName) {
-                Image(uiImage: catImg)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 34, height: 34)
-            }
+        HStack(spacing: 14) {
+            RecipeThumbnailView(
+                imagePath: item.recipe.imagePath,
+                category: item.recipe.category,
+                size: 68,
+                cornerRadius: 14
+            )
 
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top, spacing: 8) {
                     Text(item.recipe.title)
                         .font(.headline)
-                    Spacer()
-                    if let cost = item.formattedCostPerServing {
-                        Text(cost)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    Spacer(minLength: 4)
+
                     Button(action: onToggleFavorite) {
                         Image(systemName: item.recipe.isFavorite ? "heart.fill" : "heart")
-                            .font(.subheadline)
+                            .font(.body)
                             .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.olive : .secondary)
+                            .frame(width: 28, height: 28)
                     }
                     .buttonStyle(.plain)
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text(item.recipe.category.localizedTitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
 
                     if let time = item.recipe.prepTimeMinutes {
                         Text("• \(time) мин")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
 
                     Text("• \(item.recipe.difficulty.localizedTitle)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
-                    Spacer()
-
+                HStack(spacing: 8) {
                     Text(item.availabilityText)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            (item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber).opacity(0.12),
+                            in: Capsule()
+                        )
+
+                    Spacer()
+
+                    if let cost = item.formattedCostPerServing {
+                        Text(cost)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(12)
+        .background(
+            CoolinarTheme.cardSurface,
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+    }
+}
+
+private struct RecipeGridCard: View {
+    let item: RecipeDisplayItem
+    let onToggleFavorite: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                if let path = item.recipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+                    RecipeImageView(path: path, contentMode: .fill)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 118)
+                        .clipped()
+                } else {
+                    ZStack {
+                        CoolinarTheme.olive.opacity(0.10)
+                        if let catImg = UIImage(named: item.recipe.category.iconAssetName) {
+                            Image(uiImage: catImg)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 52, height: 52)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 118)
+                }
+
+                Button(action: onToggleFavorite) {
+                    Image(systemName: item.recipe.isFavorite ? "heart.fill" : "heart")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.olive : .primary)
+                        .frame(width: 32, height: 32)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(8)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(item.recipe.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .topLeading)
+
+                HStack(spacing: 4) {
+                    if let time = item.recipe.prepTimeMinutes {
+                        Label("\(time) мин", systemImage: "clock")
+                            .lineLimit(1)
+                    } else {
+                        Text(item.recipe.difficulty.localizedTitle)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    if let cost = item.formattedCostPerServing {
+                        Text(cost)
+                            .fontWeight(.medium)
+                            .lineLimit(1)
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+                Text(item.isReadyToCook ? "Можно готовить" : item.availabilityText)
+                    .font(.caption2.weight(.medium))
+                    .lineLimit(1)
+                    .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(
+                        (item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber).opacity(0.12),
+                        in: Capsule()
+                    )
+            }
+            .padding(10)
+        }
+        .background(
+            CoolinarTheme.cardSurface,
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+private struct RecipeThumbnailView: View {
+    let imagePath: String?
+    let category: RecipeCategory
+    let size: CGFloat
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        if let path = imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+            RecipeImageView(path: path, contentMode: .fill)
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        } else {
+            ZStack {
+                CoolinarTheme.olive.opacity(0.10)
+                if let catImg = UIImage(named: category.iconAssetName) {
+                    Image(uiImage: catImg)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: size * 0.58, height: size * 0.58)
+                }
+            }
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        }
     }
 }
