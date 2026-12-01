@@ -136,12 +136,9 @@ struct RecipeEditorView: View {
                                 .foregroundStyle(.primary)
                             Spacer()
                             if let method = cookingMethod {
-                                if let img = UIImage(named: method.iconAssetName) {
-                                    Image(uiImage: img)
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width: 22, height: 22)
-                                }
+                                Image(systemName: method.systemImageName)
+                                    .font(.subheadline)
+                                    .foregroundStyle(CoolinarTheme.olive)
                                 Text(method.localizedTitle)
                                     .foregroundStyle(.secondary)
                             } else {

@@ -261,8 +261,19 @@ public enum CookingMethod: String, Codable, Sendable, CaseIterable, Hashable {
         }
     }
 
-    public var iconAssetName: String {
-        "cm_\(rawValue)"
+    public var systemImageName: String {
+        switch self {
+        case .stovetop: return "flame"
+        case .frying: return "frying.pan"
+        case .oven: return "oven"
+        case .stewing: return "pot"
+        case .steaming: return "cloud"
+        case .grill: return "flame.fill"
+        case .slowCooker: return "timer"
+        case .airFryer: return "wind"
+        case .microwave: return "microwave"
+        case .noCook: return "leaf"
+        }
     }
 }
 

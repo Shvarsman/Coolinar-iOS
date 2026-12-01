@@ -109,28 +109,28 @@ private struct KitchenFlatScene: View {
     @Binding var selected: CookingMethod?
 
     private let wallColor = Color(
-        light: Color(red: 0.965, green: 0.925, blue: 0.863), // тёплый кремовый как на референсе
-        dark: Color(red: 0.145, green: 0.145, blue: 0.133)
+        light: Color(red: 0.945, green: 0.953, blue: 0.941),
+        dark: Color(red: 0.118, green: 0.125, blue: 0.118)
     )
     private let shelfColor = Color(
-        light: Color(red: 0.875, green: 0.808, blue: 0.714),
-        dark: Color(red: 0.255, green: 0.243, blue: 0.216)
+        light: Color(red: 0.855, green: 0.867, blue: 0.847),
+        dark: Color(red: 0.220, green: 0.231, blue: 0.216)
     )
     private let cabinetColor = Color(
-        light: Color(red: 0.929, green: 0.878, blue: 0.804),
-        dark: Color(red: 0.188, green: 0.188, blue: 0.173)
+        light: Color(red: 0.906, green: 0.914, blue: 0.898),
+        dark: Color(red: 0.165, green: 0.173, blue: 0.161)
     )
     private let cabinetBorder = Color(
-        light: Color(red: 0.847, green: 0.784, blue: 0.694),
-        dark: Color(red: 0.275, green: 0.271, blue: 0.247)
+        light: Color(red: 0.808, green: 0.820, blue: 0.796),
+        dark: Color(red: 0.255, green: 0.267, blue: 0.247)
     )
     private let darkBody = Color(
-        light: Color(red: 0.204, green: 0.188, blue: 0.169),
-        dark: Color(red: 0.290, green: 0.282, blue: 0.263)
+        light: Color(red: 0.180, green: 0.192, blue: 0.180),
+        dark: Color(red: 0.282, green: 0.294, blue: 0.278)
     )
     private let midBody = Color(
-        light: Color(red: 0.345, green: 0.322, blue: 0.294),
-        dark: Color(red: 0.420, green: 0.408, blue: 0.384)
+        light: Color(red: 0.322, green: 0.337, blue: 0.318),
+        dark: Color(red: 0.412, green: 0.427, blue: 0.404)
     )
 
     var body: some View {

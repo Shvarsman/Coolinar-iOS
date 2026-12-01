@@ -117,17 +117,9 @@ struct RecipeDetailView: View {
             }
 
             if let method = currentRecipe.cookingMethod {
-                HStack(spacing: 8) {
-                    if let img = UIImage(named: method.iconAssetName) {
-                        Image(uiImage: img)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 20, height: 20)
-                    }
-                    Text("Способ: \(method.localizedTitle)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Label("Способ: \(method.localizedTitle)", systemImage: method.systemImageName)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             if !currentRecipe.descriptionText.isEmpty {
