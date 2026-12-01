@@ -147,7 +147,7 @@ struct RecipeEditorView: View {
                 }
             }
             .sheet(isPresented: $isShowingCategoryPicker) {
-                RecipeCategoryPickerSheet(selected: $category)
+                DiningTableCategoryPickerSheet(selected: $category)
             }
             .sheet(isPresented: $isShowingCookingMethodPicker) {
                 KitchenCookingMethodPickerSheet(selected: $cookingMethod)
@@ -788,76 +788,5 @@ private struct IngredientPickerSheet: View {
         case .piece: [.piece]
         }
         return exact + [.tablespoon, .teaspoon, .pinch, .toTaste]
-    }
-}
-
-private struct RecipeCategoryPickerSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Binding var selected: RecipeCategory
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVGrid(
-                    columns: [
-                        GridItem(.flexible(), spacing: 12),
-                        GridItem(.flexible(), spacing: 12)
-                    ],
-                    spacing: 12
-                ) {
-                    ForEach(RecipeCategory.allCases, id: \.self) { category in
-                        let isSelected = category == selected
-                        Button {
-                            selected = category
-                            dismiss()
-                        } label: {
-                            VStack(spacing: 10) {
-                                ZStack {
-                                    Circle()
-                                        .fill(isSelected ? CoolinarTheme.olive.opacity(0.16) : Color(uiColor: .tertiarySystemFill))
-                                        .frame(width: 56, height: 56)
-
-                                    if let img = UIImage(named: category.iconAssetName) {
-                                        Image(uiImage: img)
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 34, height: 34)
-                                    }
-                                }
-
-                                Text(category.localizedTitle)
-                                    .font(.subheadline.weight(isSelected ? .semibold : .medium))
-                                    .foregroundStyle(isSelected ? CoolinarTheme.olive : .primary)
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(2)
-                                    .frame(minHeight: 36, alignment: .top)
-                            }
-                            .padding(.vertical, 14)
-                            .padding(.horizontal, 10)
-                            .frame(maxWidth: .infinity)
-                            .background(
-                                CoolinarTheme.cardSurface,
-                                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .stroke(isSelected ? CoolinarTheme.olive : Color.clear, lineWidth: 2)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding()
-            }
-            .background(CoolinarTheme.warmBackground)
-            .navigationTitle("Категория рецепта")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { dismiss() }
-                        .foregroundStyle(.primary)
-                }
-            }
-        }
     }
 }
