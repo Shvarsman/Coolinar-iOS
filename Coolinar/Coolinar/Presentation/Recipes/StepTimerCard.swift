@@ -1,8 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// Интерактивный таймер шага (по аналогии с CookingStepTimer на Android):
-/// заголовок с иконкой и MM:SS, линейный прогресс-бар, Старт/Пауза/Продолжить/Начать заново и Сброс.
+/// Интерактивный таймер шага в стиле Apple HIG (Clock / Live Activity):
+/// круговой индикатор прогресса, крупный табличный отсчёт MM:SS с numericText-переходом
+/// и круглые кнопки управления (44pt) справа.
 struct StepTimerCard: View {
     let totalSeconds: Int
 
@@ -29,28 +30,82 @@ struct StepTimerCard: View {
         isFinished ? CoolinarTheme.warmAmber : CoolinarTheme.olive
     }
 
+    private var totalMinutes: Int {
+        max(1, totalSeconds / 60)
+    }
+
+    private var statusText: String {
+        if isFinished { return "Время вышло" }
+        if isRunning { return "Идёт отсчёт" }
+        if remainingSeconds != totalSeconds { return "Пауза · \(totalMinutes) мин" }
+        return "Таймер · \(totalMinutes) мин"
+    }
+
+    private var primarySystemImage: String {
+        if isFinished { return "arrow.clockwise" }
+        return isRunning ? "pause.fill" : "play.fill"
+    }
+
+    private var primaryAccessibilityLabel: String {
+        if isFinished { return "Начать таймер заново" }
+        return isRunning ? "Пауза" : "Запустить таймер"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "timer")
-                    .font(.body.weight(.semibold))
+        HStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 3.5)
+
+                Circle()
+                    .trim(from: 0, to: progress)
+                    .stroke(
+                        accentColor,
+                        style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .animation(.linear(duration: 0.25), value: progress)
+
+                Image(systemName: isFinished ? "bell.badge.fill" : "timer")
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(accentColor)
+                    .symbolEffect(.bounce, value: isFinished)
+            }
+            .frame(width: 44, height: 44)
 
-                Text(isFinished ? "Время вышло!" : "Таймер")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
-
-                Spacer()
-
+            VStack(alignment: .leading, spacing: 2) {
                 Text(Self.formatRemaining(remainingSeconds))
-                    .font(.title2.weight(.semibold).monospacedDigit())
+                    .font(.system(.title2, design: .rounded).weight(.semibold).monospacedDigit())
                     .foregroundStyle(isFinished ? CoolinarTheme.warmAmber : .primary)
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(.snappy, value: remainingSeconds)
+
+                Text(statusText)
+                    .font(.caption.weight(isRunning || isFinished ? .medium : .regular))
+                    .foregroundStyle(isFinished ? CoolinarTheme.warmAmber : (isRunning ? CoolinarTheme.olive : .secondary))
             }
 
-            ProgressView(value: progress)
-                .tint(accentColor)
+            Spacer(minLength: 8)
 
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
+                if remainingSeconds != totalSeconds {
+                    Button {
+                        withAnimation(.snappy) {
+                            stopTimer()
+                            remainingSeconds = totalSeconds
+                        }
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 40, height: 40)
+                            .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Сбросить таймер")
+                    .transition(.scale.combined(with: .opacity))
+                }
+
                 Button {
                     if isFinished {
                         remainingSeconds = totalSeconds
@@ -61,42 +116,24 @@ struct StepTimerCard: View {
                         startTimer()
                     }
                 } label: {
-                    Label(primaryButtonTitle, systemImage: isRunning ? "pause.fill" : "play.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(accentColor)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(accentColor.opacity(0.14), in: Capsule())
+                    Image(systemName: primarySystemImage)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(accentColor, in: Circle())
+                        .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
-
-                if remainingSeconds != totalSeconds {
-                    Button {
-                        stopTimer()
-                        remainingSeconds = totalSeconds
-                    } label: {
-                        Label("Сброс", systemImage: "arrow.counterclockwise")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Spacer()
+                .accessibilityLabel(primaryAccessibilityLabel)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            Color(uiColor: .tertiarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-        )
+        .animation(.snappy, value: remainingSeconds == totalSeconds)
         .onChange(of: totalSeconds) { _, newValue in
             stopTimer()
             remainingSeconds = max(1, newValue)
@@ -104,13 +141,6 @@ struct StepTimerCard: View {
         .onDisappear {
             stopTimer()
         }
-    }
-
-    private var primaryButtonTitle: String {
-        if isFinished { return "Начать заново" }
-        if isRunning { return "Пауза" }
-        if remainingSeconds == totalSeconds { return "Старт" }
-        return "Продолжить"
     }
 
     private func startTimer() {
