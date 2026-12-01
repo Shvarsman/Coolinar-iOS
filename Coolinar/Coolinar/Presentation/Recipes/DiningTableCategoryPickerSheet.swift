@@ -95,32 +95,61 @@ private struct DiningTableFlatScene: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // 1. Буфетная полка: Выпечка, Десерты, Безалкогольные, Алкоголь
-            VStack(spacing: 0) {
-                HStack(alignment: .bottom, spacing: 10) {
+            // 1. Верхняя зона: Печь (Выпечка) + Барная стойка (Десерты, Напитки, Алкоголь)
+            HStack(alignment: .bottom, spacing: 12) {
+                // Пекарная печь слева
+                VStack(spacing: 0) {
                     dishButton(.breadBaking, label: "Выпечка") {
-                        breadIcon(isSelected: selected == .breadBaking)
+                        bakeryOvenIcon(isSelected: selected == .breadBaking)
                     }
-                    dishButton(.desserts, label: "Десерты") {
-                        dessertIcon(isSelected: selected == .desserts)
-                    }
-                    dishButton(.drinksNonAlcohol, label: "Напитки") {
-                        softDrinkIcon(isSelected: selected == .drinksNonAlcohol)
-                    }
-                    dishButton(.drinksAlcohol, label: "Алкоголь") {
-                        wineIcon(isSelected: selected == .drinksAlcohol)
-                    }
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(shelfColor)
+                        .frame(height: 8)
                 }
-                .padding(.horizontal, 12)
+                .frame(width: 96)
 
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(shelfColor)
-                    .frame(height: 8)
-                    .padding(.horizontal, 10)
+                // Барная стойка справа
+                VStack(spacing: 0) {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        dishButton(.desserts, label: "Десерты") {
+                            dessertIcon(isSelected: selected == .desserts)
+                        }
+                        dishButton(.drinksNonAlcohol, label: "Напитки") {
+                            softDrinkIcon(isSelected: selected == .drinksNonAlcohol)
+                        }
+                        dishButton(.drinksAlcohol, label: "Алкоголь") {
+                            wineIcon(isSelected: selected == .drinksAlcohol)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+
+                    // Столешница бара
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(shelfColor)
+                        .frame(height: 8)
+
+                    // Основание барной стойки
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(tableColor)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(borderColor, lineWidth: 1)
+                        )
+                        .overlay {
+                            HStack(spacing: 24) {
+                                Capsule().fill(borderColor).frame(width: 3, height: 14)
+                                Capsule().fill(borderColor).frame(width: 3, height: 14)
+                                Capsule().fill(borderColor).frame(width: 3, height: 14)
+                            }
+                        }
+                        .frame(height: 22)
+                        .padding(.horizontal, 8)
+                }
             }
+            .padding(.horizontal, 12)
             .padding(.top, 20)
 
-            Spacer(minLength: 20)
+            Spacer(minLength: 18)
 
             // 2. Обеденный стол (верхний ряд — супы и горячее)
             VStack(spacing: 14) {
@@ -227,19 +256,40 @@ private struct DiningTableFlatScene: View {
 
     // MARK: - Flat Dish Vector Shapes
 
-    private func breadIcon(isSelected: Bool) -> some View {
-        VStack(spacing: 2) {
-            ZStack {
-                Capsule()
-                    .fill(isSelected ? CoolinarTheme.warmAmber : midBody)
-                    .frame(width: 48, height: 22)
-                HStack(spacing: 6) {
-                    Capsule().fill(Color.white.opacity(0.35)).frame(width: 3, height: 10).rotationEffect(.degrees(20))
-                    Capsule().fill(Color.white.opacity(0.35)).frame(width: 3, height: 10).rotationEffect(.degrees(20))
-                    Capsule().fill(Color.white.opacity(0.35)).frame(width: 3, height: 10).rotationEffect(.degrees(20))
+    private func bakeryOvenIcon(isSelected: Bool) -> some View {
+        ZStack {
+            // Корпус печи
+            UnevenRoundedRectangle(
+                topLeadingRadius: 18,
+                bottomLeadingRadius: 6,
+                bottomTrailingRadius: 6,
+                topTrailingRadius: 18
+            )
+            .fill(isSelected ? CoolinarTheme.olive : darkBody)
+            .frame(width: 72, height: 52)
+
+            // Окно печи с румяным хлебом внутри
+            UnevenRoundedRectangle(
+                topLeadingRadius: 12,
+                bottomLeadingRadius: 4,
+                bottomTrailingRadius: 4,
+                topTrailingRadius: 12
+            )
+            .fill(isSelected ? CoolinarTheme.warmAmber.opacity(0.35) : Color.black.opacity(0.35))
+            .frame(width: 50, height: 32)
+            .overlay(alignment: .bottom) {
+                ZStack {
+                    Capsule()
+                        .fill(CoolinarTheme.warmAmber)
+                        .frame(width: 34, height: 15)
+                    HStack(spacing: 4) {
+                        Capsule().fill(Color.white.opacity(0.45)).frame(width: 2.5, height: 7).rotationEffect(.degrees(20))
+                        Capsule().fill(Color.white.opacity(0.45)).frame(width: 2.5, height: 7).rotationEffect(.degrees(20))
+                    }
                 }
+                .padding(.bottom, 4)
             }
-            RoundedRectangle(cornerRadius: 2).fill(darkBody).frame(width: 54, height: 4)
+            .padding(.top, 6)
         }
     }
 
