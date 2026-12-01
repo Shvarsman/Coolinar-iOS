@@ -556,3 +556,176 @@ private struct KitchenFlatScene: View {
         }
     }
 }
+
+/// Переиспользуемая flat-иллюстрация выбранного прибора для плашек в карточке и редакторе рецепта.
+struct KitchenApplianceIllustration: View {
+    let method: CookingMethod
+    var isAccent: Bool = true
+
+    private let darkBody = Color(
+        light: Color(red: 0.180, green: 0.192, blue: 0.180),
+        dark: Color(red: 0.282, green: 0.294, blue: 0.278)
+    )
+    private let midBody = Color(
+        light: Color(red: 0.322, green: 0.337, blue: 0.318),
+        dark: Color(red: 0.412, green: 0.427, blue: 0.404)
+    )
+
+    var body: some View {
+        switch method {
+        case .microwave:
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isAccent ? CoolinarTheme.olive : darkBody)
+                    .frame(width: 68, height: 42)
+                HStack(spacing: 5) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Color.black.opacity(0.35))
+                        .frame(width: 40, height: 28)
+                    VStack(spacing: 4) {
+                        Circle().fill(Color.white.opacity(0.85)).frame(width: 5, height: 5)
+                        Circle().fill(Color.white.opacity(0.85)).frame(width: 5, height: 5)
+                        RoundedRectangle(cornerRadius: 1.5).fill(CoolinarTheme.warmAmber).frame(width: 7, height: 3)
+                    }
+                }
+            }
+        case .airFryer:
+            ZStack(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isAccent ? CoolinarTheme.olive : darkBody)
+                    .frame(width: 44, height: 54)
+                VStack(spacing: 8) {
+                    Circle()
+                        .fill(CoolinarTheme.warmAmber)
+                        .frame(width: 6, height: 6)
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(Color.black.opacity(0.28))
+                        .frame(width: 34, height: 20)
+                        .overlay(alignment: .top) {
+                            Capsule()
+                                .fill(Color.white.opacity(0.7))
+                                .frame(width: 14, height: 2.5)
+                                .padding(.top, 4)
+                        }
+                }
+                .padding(.bottom, 5)
+            }
+        case .frying:
+            HStack(alignment: .center, spacing: -2) {
+                Capsule()
+                    .fill(darkBody)
+                    .frame(width: 20, height: 5)
+                    .rotationEffect(.degrees(-8))
+                    .offset(y: -2)
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 2,
+                    bottomLeadingRadius: 8,
+                    bottomTrailingRadius: 8,
+                    topTrailingRadius: 2
+                )
+                .fill(isAccent ? CoolinarTheme.warmAmber : midBody)
+                .frame(width: 48, height: 16)
+            }
+        case .stovetop:
+            VStack(spacing: 0) {
+                Capsule().fill(darkBody).frame(width: 12, height: 4)
+                RoundedRectangle(cornerRadius: 3).fill(isAccent ? CoolinarTheme.olive : midBody).frame(width: 48, height: 6)
+                HStack(spacing: 0) {
+                    Capsule().fill(darkBody).frame(width: 5, height: 4)
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 2,
+                        bottomLeadingRadius: 8,
+                        bottomTrailingRadius: 8,
+                        topTrailingRadius: 2
+                    )
+                    .fill(isAccent ? CoolinarTheme.olive : midBody)
+                    .frame(width: 44, height: 30)
+                    Capsule().fill(darkBody).frame(width: 5, height: 4)
+                }
+            }
+        case .oven:
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isAccent ? CoolinarTheme.olive.opacity(0.18) : Color(uiColor: .tertiarySystemFill))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(isAccent ? CoolinarTheme.olive : Color.secondary.opacity(0.3), lineWidth: 1.5)
+                )
+                .frame(width: 66, height: 50)
+                .overlay {
+                    VStack(spacing: 5) {
+                        Capsule().fill(midBody).frame(width: 46, height: 3)
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(isAccent ? CoolinarTheme.olive : darkBody)
+                            .frame(width: 50, height: 28)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(CoolinarTheme.warmAmber.opacity(0.35))
+                                    .padding(4)
+                            )
+                    }
+                }
+        case .stewing:
+            VStack(spacing: 0) {
+                Capsule().fill(CoolinarTheme.warmAmber).frame(width: 10, height: 4)
+                RoundedRectangle(cornerRadius: 4).fill(CoolinarTheme.warmAmber.opacity(0.85)).frame(width: 48, height: 6)
+                HStack(spacing: 0) {
+                    Capsule().fill(darkBody).frame(width: 5, height: 4)
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 2,
+                        bottomLeadingRadius: 10,
+                        bottomTrailingRadius: 10,
+                        topTrailingRadius: 2
+                    )
+                    .fill(isAccent ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                    .frame(width: 44, height: 24)
+                    Capsule().fill(darkBody).frame(width: 5, height: 4)
+                }
+            }
+        case .steaming:
+            VStack(spacing: 1) {
+                Capsule().fill(midBody).frame(width: 10, height: 3)
+                RoundedRectangle(cornerRadius: 3).fill(isAccent ? CoolinarTheme.olive : midBody).frame(width: 42, height: 12)
+                RoundedRectangle(cornerRadius: 3).fill(isAccent ? CoolinarTheme.olive : midBody).frame(width: 44, height: 12)
+                RoundedRectangle(cornerRadius: 4).fill(darkBody).frame(width: 46, height: 10)
+            }
+        case .grill:
+            VStack(spacing: 2) {
+                RoundedRectangle(cornerRadius: 4).fill(isAccent ? CoolinarTheme.olive : midBody).frame(width: 58, height: 11)
+                Capsule().fill(Color.white.opacity(0.5)).frame(width: 20, height: 2.5)
+                RoundedRectangle(cornerRadius: 4).fill(darkBody).frame(width: 62, height: 10)
+            }
+        case .slowCooker:
+            VStack(spacing: 0) {
+                Capsule().fill(darkBody).frame(width: 14, height: 3.5)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isAccent ? CoolinarTheme.olive : midBody)
+                    .frame(width: 50, height: 44)
+                    .overlay(alignment: .top) {
+                        RoundedRectangle(cornerRadius: 5).fill(darkBody).frame(width: 50, height: 10)
+                    }
+                    .overlay(alignment: .bottom) {
+                        HStack(spacing: 3) {
+                            Circle().fill(CoolinarTheme.warmAmber).frame(width: 4, height: 4)
+                            RoundedRectangle(cornerRadius: 1.5).fill(Color.black.opacity(0.35)).frame(width: 16, height: 7)
+                        }
+                        .padding(.bottom, 8)
+                    }
+            }
+        case .noCook:
+            VStack(spacing: 2) {
+                HStack(spacing: 4) {
+                    Circle().fill(CoolinarTheme.olive).frame(width: 10, height: 10)
+                    Circle().fill(CoolinarTheme.warmAmber).frame(width: 9, height: 9)
+                }
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 4,
+                    bottomLeadingRadius: 16,
+                    bottomTrailingRadius: 16,
+                    topTrailingRadius: 4
+                )
+                .fill(midBody)
+                .frame(width: 50, height: 22)
+            }
+        }
+    }
+}

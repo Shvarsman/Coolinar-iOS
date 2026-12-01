@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UIKit
 
 struct RecipeEditorView: View {
     @Environment(\.dismiss) private var dismiss
@@ -15,7 +16,7 @@ struct RecipeEditorView: View {
     @State private var category: RecipeCategory
     @State private var difficulty: RecipeDifficulty
     @State private var cookingMethod: CookingMethod?
-    @State private var prepTimeText: String
+    @State private var prepTimeMinutes: Int?
     @State private var baseServings: Int
     @State private var ingredients: [RecipeIngredient]
     @State private var steps: [RecipeStep]
@@ -24,6 +25,7 @@ struct RecipeEditorView: View {
     @State private var isShowingIngredientPicker = false
     @State private var isShowingCategoryPicker = false
     @State private var isShowingCookingMethodPicker = false
+    @State private var isShowingPrepTimePicker = false
     @State private var newStepText = ""
     @State private var isShowingTimerPicker = false
     @State private var editingTimerStepID: UUID?
@@ -49,7 +51,7 @@ struct RecipeEditorView: View {
         _category = State(initialValue: existingRecipe?.category ?? .mainMeat)
         _difficulty = State(initialValue: existingRecipe?.difficulty ?? .easy)
         _cookingMethod = State(initialValue: existingRecipe?.cookingMethod)
-        _prepTimeText = State(initialValue: existingRecipe?.prepTimeMinutes.map(String.init) ?? "")
+        _prepTimeMinutes = State(initialValue: existingRecipe?.prepTimeMinutes)
         _baseServings = State(initialValue: existingRecipe?.baseServings ?? 2)
         _ingredients = State(initialValue: existingRecipe?.ingredients ?? [])
         _steps = State(initialValue: existingRecipe?.steps ?? [])
@@ -62,255 +64,19 @@ struct RecipeEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Обложка") {
-                    if let coverImagePath, RecipeImageStorage.loadImage(at: coverImagePath) != nil {
-                        VStack(alignment: .leading, spacing: 10) {
-                            RecipeImageView(path: coverImagePath, contentMode: .fill)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 180)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-                            HStack {
-                                PhotosPicker(selection: $coverPickerItem, matching: .images) {
-                                    Label("Заменить фото", systemImage: "photo")
-                                        .foregroundStyle(CoolinarTheme.olive)
-                                }
-                                .buttonStyle(.plain)
-
-                                Spacer()
-
-                                Button(role: .destructive) {
-                                    RecipeImageStorage.deleteImage(at: coverImagePath)
-                                    self.coverImagePath = nil
-                                } label: {
-                                    Label("Удалить", systemImage: "trash")
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .font(.subheadline)
-                        }
-                        .padding(.vertical, 4)
-                    } else {
-                        PhotosPicker(selection: $coverPickerItem, matching: .images) {
-                            Label("Добавить обложку рецепта", systemImage: "photo.badge.plus")
-                                .foregroundStyle(CoolinarTheme.olive)
-                        }
+            ScrollView {
+                VStack(spacing: 16) {
+                    coverAndTitleCard
+                    bentoParametersGrid
+                    RecipeDifficultyCard(difficulty: difficulty) { newLevel in
+                        difficulty = newLevel
                     }
+                    ingredientsCard
+                    stepsCard
                 }
-
-                Section("Основное") {
-                    TextField("Название рецепта", text: $title)
-                    TextField("Краткое описание (необязательно)", text: $descriptionText)
-                    Button {
-                        isShowingCategoryPicker = true
-                    } label: {
-                        HStack(spacing: 10) {
-                            Text("Категория")
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            if let catImg = UIImage(named: category.iconAssetName) {
-                                Image(uiImage: catImg)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 22, height: 22)
-                            }
-                            Text(category.localizedTitle)
-                                .foregroundStyle(.secondary)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    Picker("Сложность", selection: $difficulty) {
-                        ForEach(RecipeDifficulty.allCases, id: \.self) { diff in
-                            Text(diff.localizedTitle).tag(diff)
-                        }
-                    }
-                    Button {
-                        isShowingCookingMethodPicker = true
-                    } label: {
-                        HStack(spacing: 10) {
-                            Text("Способ готовки")
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            if let method = cookingMethod {
-                                Image(systemName: method.systemImageName)
-                                    .font(.subheadline)
-                                    .foregroundStyle(CoolinarTheme.olive)
-                                Text(method.localizedTitle)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                Text("Выбрать на кухне")
-                                    .foregroundStyle(.secondary)
-                            }
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    HStack {
-                        Text("Время, мин")
-                        Spacer()
-                        TextField("30", text: $prepTimeText)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 80)
-                    }
-                    Stepper("Базовых порций: \(baseServings)", value: $baseServings, in: 1...20)
-                }
-
-                Section("Ингредиенты") {
-                    ForEach(ingredients) { ing in
-                        if let product = productsByID[ing.productID] {
-                            HStack(spacing: 10) {
-                                ProductIconView(iconName: product.iconName, category: product.category, size: 28)
-                                Text(product.name)
-                                Spacer()
-                                Text(ing.unit.isExact ? "\(formatNum(ing.quantity)) \(ing.unit.localizedShortTitle)" : ing.unit.localizedShortTitle)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .onDelete { offsets in
-                        ingredients.remove(atOffsets: offsets)
-                    }
-
-                    Button {
-                        isShowingIngredientPicker = true
-                    } label: {
-                        Label("Добавить ингредиент", systemImage: "plus.circle.fill")
-                            .foregroundStyle(CoolinarTheme.olive)
-                    }
-                }
-
-                Section {
-                    let indexed = indexedEditorSteps()
-                    ForEach(indexed, id: \.step.id) { entry in
-                        let step = entry.step
-                        if step.kind == .image {
-                            ZStack(alignment: .topTrailing) {
-                                RecipeImageView(path: step.imagePath, contentMode: .fill)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 160)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                                Button {
-                                    RecipeImageStorage.deleteImage(at: step.imagePath)
-                                    steps.removeAll { $0.id == step.id }
-                                    renumberSteps()
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(.title3)
-                                        .symbolRenderingMode(.palette)
-                                        .foregroundStyle(.white, Color.black.opacity(0.6))
-                                        .padding(8)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .padding(.vertical, 4)
-                        } else if step.kind == .timer {
-                            let minutes = max(1, (step.timerSeconds ?? 300) / 60)
-                            Button {
-                                editingTimerStepID = step.id
-                                editingTimerMinutes = minutes
-                                isShowingTimerPicker = true
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "timer")
-                                        .foregroundStyle(CoolinarTheme.olive)
-                                    Text("Таймер")
-                                        .foregroundStyle(.primary)
-                                    Spacer()
-                                    Text(String(format: "%02d:00", minutes))
-                                        .font(.title3.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(CoolinarTheme.olive)
-                                }
-                                .padding(.vertical, 2)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            HStack(alignment: .top, spacing: 8) {
-                                Text("\(entry.displayNumber).")
-                                    .foregroundStyle(CoolinarTheme.olive)
-                                    .fontWeight(.semibold)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(step.text)
-                                    if let sec = step.timerSeconds, sec > 0 {
-                                        Text("Таймер: \(max(1, sec / 60)) мин")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .onDelete { offsets in
-                        steps.remove(atOffsets: offsets)
-                        renumberSteps()
-                    }
-                    .onMove { source, destination in
-                        steps.move(fromOffsets: source, toOffset: destination)
-                        renumberSteps()
-                    }
-
-                    HStack(spacing: 8) {
-                        TextField("Описание шага...", text: $newStepText)
-                        Button("Добавить") {
-                            let trimmed = newStepText.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !trimmed.isEmpty else { return }
-                            steps.append(
-                                RecipeStep(
-                                    order: steps.count + 1,
-                                    kind: .text,
-                                    text: trimmed
-                                )
-                            )
-                            newStepText = ""
-                        }
-                        .foregroundStyle(CoolinarTheme.olive)
-                        .disabled(newStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-
-                    HStack(spacing: 16) {
-                        Button {
-                            editingTimerStepID = nil
-                            editingTimerMinutes = 5
-                            isShowingTimerPicker = true
-                        } label: {
-                            Label("Добавить таймер", systemImage: "timer")
-                                .foregroundStyle(CoolinarTheme.olive)
-                        }
-                        .buttonStyle(.plain)
-
-                        Spacer()
-
-                        PhotosPicker(
-                            selection: $stepPhotoPickerItems,
-                            maxSelectionCount: 5,
-                            matching: .images
-                        ) {
-                            Label("Добавить фото", systemImage: "photo.badge.plus")
-                                .foregroundStyle(CoolinarTheme.olive)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                } header: {
-                    HStack {
-                        Text("Шаги приготовления")
-                        Spacer()
-                        if !steps.isEmpty {
-                            EditButton()
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(CoolinarTheme.olive)
-                        }
-                    }
-                } footer: {
-                    Text("Шаги, таймеры и фото добавляются в порядке очереди. Нажмите «Править», чтобы изменить порядок или удалить блок.")
-                }
+                .padding()
             }
+            .background(CoolinarTheme.warmBackground)
             .navigationTitle(existingRecipe == nil ? "Новый рецепт" : "Редактировать")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -330,7 +96,7 @@ struct RecipeEditorView: View {
                             category: category,
                             difficulty: difficulty,
                             cookingMethod: cookingMethod,
-                            prepTimeMinutes: Int(prepTimeText),
+                            prepTimeMinutes: prepTimeMinutes,
                             baseServings: baseServings,
                             isFavorite: existingRecipe?.isFavorite ?? false,
                             ingredients: ingredients,
@@ -342,6 +108,7 @@ struct RecipeEditorView: View {
                             dismiss()
                         }
                     }
+                    .fontWeight(.semibold)
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
@@ -385,6 +152,11 @@ struct RecipeEditorView: View {
             .sheet(isPresented: $isShowingCookingMethodPicker) {
                 KitchenCookingMethodPickerSheet(selected: $cookingMethod)
             }
+            .sheet(isPresented: $isShowingPrepTimePicker) {
+                PrepTimePickerSheet(initialMinutes: prepTimeMinutes) { newMinutes in
+                    prepTimeMinutes = newMinutes
+                }
+            }
             .onChange(of: coverPickerItem) { _, newItem in
                 guard let newItem else { return }
                 Task {
@@ -419,6 +191,456 @@ struct RecipeEditorView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Bento Cards
+
+    private var coverAndTitleCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let coverImagePath, RecipeImageStorage.loadImage(at: coverImagePath) != nil {
+                ZStack(alignment: .bottomTrailing) {
+                    RecipeImageView(path: coverImagePath, contentMode: .fill)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 185)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                    HStack(spacing: 8) {
+                        PhotosPicker(selection: $coverPickerItem, matching: .images) {
+                            Image(systemName: "photo")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 34, height: 34)
+                                .background(Color.black.opacity(0.55), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            RecipeImageStorage.deleteImage(at: coverImagePath)
+                            self.coverImagePath = nil
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 34, height: 34)
+                                .background(Color.black.opacity(0.55), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(10)
+                }
+            } else {
+                PhotosPicker(selection: $coverPickerItem, matching: .images) {
+                    VStack(spacing: 6) {
+                        Image(systemName: "photo.badge.plus")
+                            .font(.title2)
+                            .foregroundStyle(CoolinarTheme.olive)
+                        Text("Добавить обложку")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(CoolinarTheme.olive)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 108)
+                    .background(
+                        CoolinarTheme.olive.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(CoolinarTheme.olive.opacity(0.28), style: StrokeStyle(lineWidth: 1.5, dash: [6]))
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("Название рецепта", text: $title)
+                    .font(.title3.weight(.semibold))
+
+                Divider()
+
+                TextField("Краткое описание (необязательно)", text: $descriptionText, axis: .vertical)
+                    .font(.subheadline)
+                    .lineLimit(1...4)
+            }
+        }
+        .coolinarCardStyle()
+    }
+
+    private var bentoParametersGrid: some View {
+        let timeParts = RecipePrepTimeFormatter.displayParts(for: prepTimeMinutes)
+
+        return LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: 12),
+                GridItem(.flexible(), spacing: 12)
+            ],
+            spacing: 12
+        ) {
+            Button {
+                isShowingCategoryPicker = true
+            } label: {
+                RecipeBentoTile(title: "Категория", subtitle: category.localizedTitle) {
+                    if let catImg = UIImage(named: category.iconAssetName) {
+                        Image(uiImage: catImg)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 46, height: 46)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                isShowingCookingMethodPicker = true
+            } label: {
+                RecipeBentoTile(
+                    title: "Способ готовки",
+                    subtitle: cookingMethod?.localizedTitle ?? "Выбрать на кухне",
+                    subtitleColor: cookingMethod == nil ? .secondary : .primary
+                ) {
+                    if let method = cookingMethod {
+                        KitchenApplianceIllustration(method: method, isAccent: true)
+                    } else {
+                        Text("Не выбран")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                isShowingPrepTimePicker = true
+            } label: {
+                RecipeBentoTile(
+                    title: "Время",
+                    subtitle: prepTimeMinutes == nil ? "Задать время" : "Изменить",
+                    subtitleColor: prepTimeMinutes == nil ? .secondary : CoolinarTheme.olive
+                ) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(timeParts.main)
+                            .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(prepTimeMinutes == nil ? .secondary : .primary)
+                        if prepTimeMinutes != nil {
+                            Text(timeParts.unit)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+
+            RecipeBentoTile(title: "Порции", subtitle: "Базовый выход") {
+                HStack(spacing: 14) {
+                    Button {
+                        baseServings = max(1, baseServings - 1)
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(width: 32, height: 32)
+                            .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
+                            .foregroundStyle(CoolinarTheme.olive)
+                    }
+                    .buttonStyle(.plain)
+
+                    Text("\(baseServings)")
+                        .font(.system(size: 26, weight: .bold, design: .rounded).monospacedDigit())
+                        .frame(minWidth: 26)
+
+                    Button {
+                        baseServings = min(20, baseServings + 1)
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(width: 32, height: 32)
+                            .background(CoolinarTheme.olive, in: Circle())
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var ingredientsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Ингредиенты")
+                    .font(.headline)
+                Spacer()
+                if !ingredients.isEmpty {
+                    Text("\(ingredients.count)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if ingredients.isEmpty {
+                Text("Добавьте продукты, которые нужны для рецепта")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(ingredients) { ing in
+                    if let product = productsByID[ing.productID] {
+                        HStack(spacing: 10) {
+                            ProductIconView(iconName: product.iconName, category: product.category, size: 30)
+                            Text(product.name)
+                                .font(.body)
+                            Spacer()
+                            Text(ing.unit.isExact ? "\(formatNum(ing.quantity)) \(ing.unit.localizedShortTitle)" : ing.unit.localizedShortTitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Button {
+                                ingredients.removeAll { $0.id == ing.id }
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if ing.id != ingredients.last?.id {
+                            Divider()
+                        }
+                    }
+                }
+            }
+
+            Button {
+                isShowingIngredientPicker = true
+            } label: {
+                Label("Добавить ингредиент", systemImage: "plus.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(CoolinarTheme.olive)
+                    .padding(.top, 4)
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .coolinarCardStyle()
+    }
+
+    private var stepsCard: some View {
+        let indexed = indexedEditorSteps()
+
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("Шаги приготовления")
+                .font(.headline)
+
+            ForEach(Array(indexed.enumerated()), id: \.element.step.id) { idx, entry in
+                let step = entry.step
+                VStack(alignment: .leading, spacing: 8) {
+                    if step.kind == .image {
+                        ZStack(alignment: .topTrailing) {
+                            RecipeImageView(path: step.imagePath, contentMode: .fill)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 160)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                            stepControlsOverlay(index: idx, stepID: step.id, imagePath: step.imagePath)
+                        }
+                    } else if step.kind == .timer {
+                        let minutes = max(1, (step.timerSeconds ?? 300) / 60)
+                        HStack(spacing: 10) {
+                            Button {
+                                editingTimerStepID = step.id
+                                editingTimerMinutes = minutes
+                                isShowingTimerPicker = true
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "timer")
+                                        .foregroundStyle(CoolinarTheme.olive)
+                                    Text("Таймер")
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    Text(String(format: "%02d:00", minutes))
+                                        .font(.title3.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(CoolinarTheme.olive)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(
+                                    Color(uiColor: .tertiarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                )
+                            }
+                            .buttonStyle(.plain)
+
+                            stepReorderAndDeleteButtons(index: idx, stepID: step.id, imagePath: nil)
+                        }
+                    } else {
+                        HStack(alignment: .top, spacing: 10) {
+                            Text("\(entry.displayNumber)")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(CoolinarTheme.olive)
+                                .frame(width: 24, height: 24)
+                                .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
+
+                            Text(step.text)
+                                .font(.body)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            stepReorderAndDeleteButtons(index: idx, stepID: step.id, imagePath: nil)
+                        }
+                    }
+                }
+
+                if idx < indexed.count - 1 {
+                    Divider()
+                }
+            }
+
+            HStack(spacing: 8) {
+                TextField("Описание шага...", text: $newStepText, axis: .vertical)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(
+                        Color(uiColor: .tertiarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+
+                Button {
+                    let trimmed = newStepText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    steps.append(
+                        RecipeStep(
+                            order: steps.count + 1,
+                            kind: .text,
+                            text: trimmed
+                        )
+                    )
+                    newStepText = ""
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(
+                            newStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                ? Color.secondary.opacity(0.4)
+                                : CoolinarTheme.olive
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(newStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    editingTimerStepID = nil
+                    editingTimerMinutes = 5
+                    isShowingTimerPicker = true
+                } label: {
+                    Label("Таймер", systemImage: "timer")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(CoolinarTheme.olive)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(CoolinarTheme.olive.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                PhotosPicker(
+                    selection: $stepPhotoPickerItems,
+                    maxSelectionCount: 5,
+                    matching: .images
+                ) {
+                    Label("Фото", systemImage: "photo.badge.plus")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(CoolinarTheme.olive)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(CoolinarTheme.olive.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .coolinarCardStyle()
+    }
+
+    private func stepReorderAndDeleteButtons(index: Int, stepID: UUID, imagePath: String?) -> some View {
+        HStack(spacing: 6) {
+            if index > 0 {
+                Button {
+                    steps.swapAt(index, index - 1)
+                    renumberSteps()
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+            }
+            if index < steps.count - 1 {
+                Button {
+                    steps.swapAt(index, index + 1)
+                    renumberSteps()
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+            }
+            Button {
+                if let imagePath {
+                    RecipeImageStorage.deleteImage(at: imagePath)
+                }
+                steps.removeAll { $0.id == stepID }
+                renumberSteps()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.tertiary)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func stepControlsOverlay(index: Int, stepID: UUID, imagePath: String?) -> some View {
+        HStack(spacing: 6) {
+            if index > 0 {
+                Button {
+                    steps.swapAt(index, index - 1)
+                    renumberSteps()
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(Color.black.opacity(0.55), in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+            if index < steps.count - 1 {
+                Button {
+                    steps.swapAt(index, index + 1)
+                    renumberSteps()
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(Color.black.opacity(0.55), in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+            Button {
+                if let imagePath {
+                    RecipeImageStorage.deleteImage(at: imagePath)
+                }
+                steps.removeAll { $0.id == stepID }
+                renumberSteps()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 28, height: 28)
+                    .background(Color.black.opacity(0.55), in: Circle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(8)
     }
 
     private func indexedEditorSteps() -> [(step: RecipeStep, displayNumber: Int)] {

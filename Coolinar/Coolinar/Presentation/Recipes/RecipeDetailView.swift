@@ -47,8 +47,17 @@ struct RecipeDetailView: View {
                         .frame(height: 220)
                         .clipShape(RoundedRectangle(cornerRadius: CoolinarTheme.cornerMedium, style: .continuous))
                 }
-                headerCard
+
+                if !currentRecipe.descriptionText.isEmpty || (estimate.totalCost ?? 0) > 0 {
+                    summaryCard
+                }
+
+                bentoGrid
+
+                RecipeDifficultyCard(difficulty: currentRecipe.difficulty)
+
                 ingredientsCard
+
                 if !currentRecipe.steps.isEmpty {
                     stepsCard
                 }
@@ -84,85 +93,108 @@ struct RecipeDetailView: View {
         }
     }
 
-    private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text(currentRecipe.category.localizedTitle)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(CoolinarTheme.olive)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
-
-                Text(currentRecipe.difficulty.localizedTitle)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
-
-                if let minutes = currentRecipe.prepTimeMinutes {
-                    Label("\(minutes) мин", systemImage: "clock")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                if let total = estimate.totalCost, total > 0 {
-                    Text("~\(Int(total.rounded())) \(CoolinarCurrency.defaultCode)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                }
-            }
-
-            if let method = currentRecipe.cookingMethod {
-                Label("Способ: \(method.localizedTitle)", systemImage: method.systemImageName)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
+    private var summaryCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
             if !currentRecipe.descriptionText.isEmpty {
                 Text(currentRecipe.descriptionText)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
 
-            Divider()
-
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Порции")
-                        .font(.subheadline.weight(.medium))
+            if let total = estimate.totalCost, total > 0 {
+                HStack {
+                    Text("Примерная стоимость")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("~\(Int(total.rounded())) \(CoolinarCurrency.defaultCode)")
+                        .font(.headline)
+                        .foregroundStyle(.primary)
                     if let perServing = estimate.costPerServing, perServing > 0 {
-                        Text("~\(Int(perServing.rounded())) \(CoolinarCurrency.defaultCode) / порция")
+                        Text("(~\(Int(perServing.rounded())) / порц.)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
-                Spacer()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .coolinarCardStyle()
+    }
+
+    private var bentoGrid: some View {
+        let timeParts = RecipePrepTimeFormatter.displayParts(for: currentRecipe.prepTimeMinutes)
+
+        return LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: 12),
+                GridItem(.flexible(), spacing: 12)
+            ],
+            spacing: 12
+        ) {
+            RecipeBentoTile(title: "Категория", subtitle: currentRecipe.category.localizedTitle) {
+                if let catImg = UIImage(named: currentRecipe.category.iconAssetName) {
+                    Image(uiImage: catImg)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 46, height: 46)
+                }
+            }
+
+            RecipeBentoTile(
+                title: "Способ готовки",
+                subtitle: currentRecipe.cookingMethod?.localizedTitle ?? "Не указан",
+                subtitleColor: currentRecipe.cookingMethod == nil ? .secondary : .primary
+            ) {
+                if let method = currentRecipe.cookingMethod {
+                    KitchenApplianceIllustration(method: method, isAccent: true)
+                } else {
+                    Text("—")
+                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            RecipeBentoTile(
+                title: "Время",
+                subtitle: currentRecipe.prepTimeMinutes == nil ? "Не указано" : "Приготовление",
+                subtitleColor: currentRecipe.prepTimeMinutes == nil ? .secondary : .primary
+            ) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(timeParts.main)
+                        .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(currentRecipe.prepTimeMinutes == nil ? .secondary : .primary)
+                    if currentRecipe.prepTimeMinutes != nil {
+                        Text(timeParts.unit)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            RecipeBentoTile(title: "Порции", subtitle: "Пересчёт рецепта") {
                 HStack(spacing: 14) {
                     Button {
                         selectedServings = max(1, selectedServings - 1)
                     } label: {
                         Image(systemName: "minus")
                             .font(.subheadline.weight(.semibold))
-                            .frame(width: 34, height: 34)
-                            .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
+                            .frame(width: 32, height: 32)
+                            .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
                             .foregroundStyle(CoolinarTheme.olive)
                     }
                     .buttonStyle(.plain)
 
                     Text("\(selectedServings)")
-                        .font(.title3.weight(.bold))
-                        .frame(minWidth: 24)
+                        .font(.system(size: 26, weight: .bold, design: .rounded).monospacedDigit())
+                        .frame(minWidth: 26)
 
                     Button {
                         selectedServings += 1
                     } label: {
                         Image(systemName: "plus")
                             .font(.subheadline.weight(.semibold))
-                            .frame(width: 34, height: 34)
+                            .frame(width: 32, height: 32)
                             .background(CoolinarTheme.olive, in: Circle())
                             .foregroundStyle(.white)
                     }
@@ -170,7 +202,6 @@ struct RecipeDetailView: View {
                 }
             }
         }
-        .coolinarCardStyle()
     }
 
     private var ingredientsCard: some View {

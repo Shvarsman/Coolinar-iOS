@@ -232,6 +232,14 @@ public enum RecipeDifficulty: String, Codable, Sendable, CaseIterable, Hashable 
         case .hard: return "Сложный"
         }
     }
+
+    public var starCount: Int {
+        switch self {
+        case .easy: return 1
+        case .medium: return 2
+        case .hard: return 3
+        }
+    }
 }
 
 public enum CookingMethod: String, Codable, Sendable, CaseIterable, Hashable {
@@ -258,21 +266,6 @@ public enum CookingMethod: String, Codable, Sendable, CaseIterable, Hashable {
         case .airFryer: return "Аэрогриль"
         case .microwave: return "Микроволновка"
         case .noCook: return "Без готовки"
-        }
-    }
-
-    public var systemImageName: String {
-        switch self {
-        case .stovetop: return "flame"
-        case .frying: return "frying.pan"
-        case .oven: return "oven"
-        case .stewing: return "pot"
-        case .steaming: return "cloud"
-        case .grill: return "flame.fill"
-        case .slowCooker: return "timer"
-        case .airFryer: return "wind"
-        case .microwave: return "microwave"
-        case .noCook: return "leaf"
         }
     }
 }
