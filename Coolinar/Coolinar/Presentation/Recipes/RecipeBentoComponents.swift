@@ -57,64 +57,52 @@ struct RecipeBentoTile<Content: View>: View {
 }
 
 /// Плашка сложности со звёздами (1 — Лёгкий, 2 — Средний, 3 — Сложный).
+/// В режиме редактирования нажатие на 1-ю, 2-ю или 3-ю звезду сразу меняет сложность.
 struct RecipeDifficultyCard: View {
     let difficulty: RecipeDifficulty
     var onSelect: ((RecipeDifficulty) -> Void)? = nil
 
+    private let levels: [RecipeDifficulty] = [.easy, .medium, .hard]
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("СЛОЖНОСТЬ")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .tracking(0.4)
-                Spacer()
-                HStack(spacing: 4) {
-                    ForEach(1...3, id: \.self) { idx in
-                        Image(systemName: idx <= difficulty.starCount ? "star.fill" : "star")
-                            .font(.subheadline)
-                            .foregroundStyle(idx <= difficulty.starCount ? CoolinarTheme.warmAmber : Color.secondary.opacity(0.35))
-                    }
-                    Text(difficulty.localizedTitle)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .padding(.leading, 4)
-                }
+
+                Text(difficulty.localizedTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
             }
 
-            if let onSelect {
-                HStack(spacing: 8) {
-                    ForEach(RecipeDifficulty.allCases, id: \.self) { level in
-                        let isSelected = level == difficulty
+            Spacer()
+
+            HStack(spacing: 8) {
+                ForEach(Array(levels.enumerated()), id: \.element) { idx, level in
+                    let starIndex = idx + 1
+                    let isFilled = starIndex <= difficulty.starCount
+
+                    if let onSelect {
                         Button {
-                            withAnimation(.snappy) {
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
                                 onSelect(level)
                             }
                         } label: {
-                            VStack(spacing: 4) {
-                                HStack(spacing: 2) {
-                                    ForEach(1...3, id: \.self) { idx in
-                                        Image(systemName: idx <= level.starCount ? "star.fill" : "star")
-                                            .font(.caption2)
-                                            .foregroundStyle(
-                                                isSelected
-                                                    ? .white
-                                                    : (idx <= level.starCount ? CoolinarTheme.warmAmber : .secondary.opacity(0.4))
-                                            )
-                                    }
-                                }
-                                Text(level.localizedTitle)
-                                    .font(.caption.weight(.semibold))
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(
-                                isSelected ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            )
-                            .foregroundStyle(isSelected ? .white : .primary)
+                            Image(systemName: isFilled ? "star.fill" : "star")
+                                .font(.title2)
+                                .foregroundStyle(isFilled ? CoolinarTheme.warmAmber : Color.secondary.opacity(0.35))
+                                .scaleEffect(isFilled ? 1.05 : 1.0)
+                                .frame(width: 36, height: 36)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(level.localizedTitle)
+                    } else {
+                        Image(systemName: isFilled ? "star.fill" : "star")
+                            .font(.title3)
+                            .foregroundStyle(isFilled ? CoolinarTheme.warmAmber : Color.secondary.opacity(0.35))
                     }
                 }
             }
