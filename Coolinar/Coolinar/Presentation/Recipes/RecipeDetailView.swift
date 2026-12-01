@@ -133,12 +133,7 @@ struct RecipeDetailView: View {
             spacing: 12
         ) {
             RecipeBentoTile(title: "Категория", subtitle: currentRecipe.category.localizedTitle) {
-                if let catImg = UIImage(named: currentRecipe.category.iconAssetName) {
-                    Image(uiImage: catImg)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 46, height: 46)
-                }
+                DishCategoryIllustration(category: currentRecipe.category, isAccent: true)
             }
 
             RecipeBentoTile(

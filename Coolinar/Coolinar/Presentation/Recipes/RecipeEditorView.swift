@@ -280,12 +280,7 @@ struct RecipeEditorView: View {
                 isShowingCategoryPicker = true
             } label: {
                 RecipeBentoTile(title: "Категория", subtitle: category.localizedTitle) {
-                    if let catImg = UIImage(named: category.iconAssetName) {
-                        Image(uiImage: catImg)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 46, height: 46)
-                    }
+                    DishCategoryIllustration(category: category, isAccent: true)
                 }
             }
             .buttonStyle(.plain)

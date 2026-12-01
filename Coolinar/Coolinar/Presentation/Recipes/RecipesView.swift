@@ -288,12 +288,7 @@ private struct RecipeGridCard: View {
                 } else {
                     ZStack {
                         CoolinarTheme.olive.opacity(0.10)
-                        if let catImg = UIImage(named: item.recipe.category.iconAssetName) {
-                            Image(uiImage: catImg)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 52, height: 52)
-                        }
+                        DishCategoryIllustration(category: item.recipe.category, isAccent: true)
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 118)
@@ -371,12 +366,8 @@ private struct RecipeThumbnailView: View {
         } else {
             ZStack {
                 CoolinarTheme.olive.opacity(0.10)
-                if let catImg = UIImage(named: category.iconAssetName) {
-                    Image(uiImage: catImg)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: size * 0.58, height: size * 0.58)
-                }
+                DishCategoryIllustration(category: category, isAccent: true)
+                    .scaleEffect(size / 76)
             }
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))

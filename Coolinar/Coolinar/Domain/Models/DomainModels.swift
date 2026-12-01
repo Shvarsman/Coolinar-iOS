@@ -201,23 +201,6 @@ public enum RecipeCategory: String, Codable, Sendable, CaseIterable, Hashable {
         case .other: return "Другое"
         }
     }
-
-    public var iconAssetName: String {
-        switch self {
-        case .saladsAndAppetizers: return "rcat_salads_and_appetizers"
-        case .soups: return "rcat_soups"
-        case .mainMeat: return "rcat_main_meat"
-        case .mainPoultry: return "rcat_main_poultry"
-        case .mainFishSeafood: return "rcat_main_fish_seafood"
-        case .mainVegetarian: return "rcat_main_vegetarian"
-        case .sidesSauces: return "rcat_sides_sauces"
-        case .breadBaking: return "rcat_bread_baking"
-        case .desserts: return "rcat_desserts"
-        case .drinksAlcohol: return "rcat_drinks_alcohol"
-        case .drinksNonAlcohol: return "rcat_drinks_non_alcohol"
-        case .other: return "rcat_other"
-        }
-    }
 }
 
 public enum RecipeDifficulty: String, Codable, Sendable, CaseIterable, Hashable {
