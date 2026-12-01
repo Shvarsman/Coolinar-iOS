@@ -23,6 +23,7 @@ struct RecipeEditorView: View {
 
     @State private var isShowingIngredientPicker = false
     @State private var isShowingCategoryPicker = false
+    @State private var isShowingCookingMethodPicker = false
     @State private var newStepText = ""
     @State private var isShowingTimerPicker = false
     @State private var editingTimerStepID: UUID?
@@ -127,12 +128,32 @@ struct RecipeEditorView: View {
                             Text(diff.localizedTitle).tag(diff)
                         }
                     }
-                    Picker("Способ готовки", selection: $cookingMethod) {
-                        Text("Не указан").tag(CookingMethod?.none)
-                        ForEach(CookingMethod.allCases, id: \.self) { method in
-                            Text(method.localizedTitle).tag(CookingMethod?.some(method))
+                    Button {
+                        isShowingCookingMethodPicker = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text("Способ готовки")
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if let method = cookingMethod {
+                                if let img = UIImage(named: method.iconAssetName) {
+                                    Image(uiImage: img)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 22, height: 22)
+                                }
+                                Text(method.localizedTitle)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("Выбрать на кухне")
+                                    .foregroundStyle(.secondary)
+                            }
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
                         }
                     }
+                    .buttonStyle(.plain)
                     HStack {
                         Text("Время, мин")
                         Spacer()
@@ -363,6 +384,9 @@ struct RecipeEditorView: View {
             }
             .sheet(isPresented: $isShowingCategoryPicker) {
                 RecipeCategoryPickerSheet(selected: $category)
+            }
+            .sheet(isPresented: $isShowingCookingMethodPicker) {
+                KitchenCookingMethodPickerSheet(selected: $cookingMethod)
             }
             .onChange(of: coverPickerItem) { _, newItem in
                 guard let newItem else { return }
