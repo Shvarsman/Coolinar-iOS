@@ -43,7 +43,11 @@ struct CookingModeView: View {
                 if let step = currentStep {
                     ScrollView {
                         VStack(spacing: 16) {
-                            if step.kind == .timer {
+                            if step.kind == .image {
+                                RecipeImageView(path: step.imagePath, contentMode: .fit)
+                                    .frame(maxWidth: .infinity, maxHeight: 360)
+                                    .clipShape(RoundedRectangle(cornerRadius: CoolinarTheme.cornerMedium, style: .continuous))
+                            } else if step.kind == .timer {
                                 StepTimerCard(totalSeconds: step.timerSeconds ?? 300)
                                     .id(step.id)
                             } else {

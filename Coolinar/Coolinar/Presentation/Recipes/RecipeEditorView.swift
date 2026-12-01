@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 struct RecipeEditorView: View {
@@ -18,12 +19,15 @@ struct RecipeEditorView: View {
     @State private var baseServings: Int
     @State private var ingredients: [RecipeIngredient]
     @State private var steps: [RecipeStep]
+    @State private var coverImagePath: String?
 
     @State private var isShowingIngredientPicker = false
     @State private var newStepText = ""
     @State private var isShowingTimerPicker = false
     @State private var editingTimerStepID: UUID?
     @State private var editingTimerMinutes = 5
+    @State private var coverPickerItem: PhotosPickerItem?
+    @State private var stepPhotoPickerItems: [PhotosPickerItem] = []
 
     init(
         householdID: UUID,
@@ -47,6 +51,7 @@ struct RecipeEditorView: View {
         _baseServings = State(initialValue: existingRecipe?.baseServings ?? 2)
         _ingredients = State(initialValue: existingRecipe?.ingredients ?? [])
         _steps = State(initialValue: existingRecipe?.steps ?? [])
+        _coverImagePath = State(initialValue: existingRecipe?.imagePath)
     }
 
     private var productsByID: [UUID: Product] {
@@ -56,6 +61,42 @@ struct RecipeEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Обложка") {
+                    if let coverImagePath, RecipeImageStorage.loadImage(at: coverImagePath) != nil {
+                        VStack(alignment: .leading, spacing: 10) {
+                            RecipeImageView(path: coverImagePath, contentMode: .fill)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 180)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                            HStack {
+                                PhotosPicker(selection: $coverPickerItem, matching: .images) {
+                                    Label("Заменить фото", systemImage: "photo")
+                                        .foregroundStyle(CoolinarTheme.olive)
+                                }
+                                .buttonStyle(.plain)
+
+                                Spacer()
+
+                                Button(role: .destructive) {
+                                    RecipeImageStorage.deleteImage(at: coverImagePath)
+                                    self.coverImagePath = nil
+                                } label: {
+                                    Label("Удалить", systemImage: "trash")
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .font(.subheadline)
+                        }
+                        .padding(.vertical, 4)
+                    } else {
+                        PhotosPicker(selection: $coverPickerItem, matching: .images) {
+                            Label("Добавить обложку рецепта", systemImage: "photo.badge.plus")
+                                .foregroundStyle(CoolinarTheme.olive)
+                        }
+                    }
+                }
+
                 Section("Основное") {
                     TextField("Название рецепта", text: $title)
                     TextField("Краткое описание (необязательно)", text: $descriptionText)
@@ -114,7 +155,28 @@ struct RecipeEditorView: View {
                     let indexed = indexedEditorSteps()
                     ForEach(indexed, id: \.step.id) { entry in
                         let step = entry.step
-                        if step.kind == .timer {
+                        if step.kind == .image {
+                            ZStack(alignment: .topTrailing) {
+                                RecipeImageView(path: step.imagePath, contentMode: .fill)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 160)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                                Button {
+                                    RecipeImageStorage.deleteImage(at: step.imagePath)
+                                    steps.removeAll { $0.id == step.id }
+                                    renumberSteps()
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.title3)
+                                        .symbolRenderingMode(.palette)
+                                        .foregroundStyle(.white, Color.black.opacity(0.6))
+                                        .padding(8)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.vertical, 4)
+                        } else if step.kind == .timer {
                             let minutes = max(1, (step.timerSeconds ?? 300) / 60)
                             Button {
                                 editingTimerStepID = step.id
@@ -177,13 +239,28 @@ struct RecipeEditorView: View {
                         .disabled(newStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
 
-                    Button {
-                        editingTimerStepID = nil
-                        editingTimerMinutes = 5
-                        isShowingTimerPicker = true
-                    } label: {
-                        Label("Добавить таймер", systemImage: "timer")
-                            .foregroundStyle(CoolinarTheme.olive)
+                    HStack(spacing: 16) {
+                        Button {
+                            editingTimerStepID = nil
+                            editingTimerMinutes = 5
+                            isShowingTimerPicker = true
+                        } label: {
+                            Label("Добавить таймер", systemImage: "timer")
+                                .foregroundStyle(CoolinarTheme.olive)
+                        }
+                        .buttonStyle(.plain)
+
+                        Spacer()
+
+                        PhotosPicker(
+                            selection: $stepPhotoPickerItems,
+                            maxSelectionCount: 5,
+                            matching: .images
+                        ) {
+                            Label("Добавить фото", systemImage: "photo.badge.plus")
+                                .foregroundStyle(CoolinarTheme.olive)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -211,7 +288,7 @@ struct RecipeEditorView: View {
                             isFavorite: existingRecipe?.isFavorite ?? false,
                             ingredients: ingredients,
                             steps: steps,
-                            imagePath: existingRecipe?.imagePath
+                            imagePath: coverImagePath
                         )
                         Task {
                             await onSave(recipe)
@@ -252,6 +329,39 @@ struct RecipeEditorView: View {
                                 timerSeconds: minutes * 60
                             )
                         )
+                    }
+                }
+            }
+            .onChange(of: coverPickerItem) { _, newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self),
+                       let savedPath = RecipeImageStorage.saveImageData(data) {
+                        if let old = coverImagePath {
+                            RecipeImageStorage.deleteImage(at: old)
+                        }
+                        coverImagePath = savedPath
+                    }
+                    coverPickerItem = nil
+                }
+            }
+            .onChange(of: stepPhotoPickerItems) { _, newItems in
+                guard !newItems.isEmpty else { return }
+                let picked = newItems
+                stepPhotoPickerItems = []
+                Task {
+                    for item in picked {
+                        if let data = try? await item.loadTransferable(type: Data.self),
+                           let savedPath = RecipeImageStorage.saveImageData(data) {
+                            steps.append(
+                                RecipeStep(
+                                    order: steps.count + 1,
+                                    kind: .image,
+                                    text: "",
+                                    imagePath: savedPath
+                                )
+                            )
+                        }
                     }
                 }
             }

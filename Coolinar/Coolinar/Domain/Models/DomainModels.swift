@@ -229,6 +229,7 @@ public enum CookingMethod: String, Codable, Sendable, CaseIterable, Hashable {
 public enum RecipeStepKind: String, Codable, Sendable, Hashable {
     case text
     case timer
+    case image
 }
 
 public struct RecipeStep: Identifiable, Codable, Sendable, Hashable {
@@ -237,23 +238,26 @@ public struct RecipeStep: Identifiable, Codable, Sendable, Hashable {
     public var kind: RecipeStepKind
     public var text: String
     public var timerSeconds: Int?
+    public var imagePath: String?
 
     public init(
         id: UUID = UUID(),
         order: Int,
         kind: RecipeStepKind = .text,
         text: String = "",
-        timerSeconds: Int? = nil
+        timerSeconds: Int? = nil,
+        imagePath: String? = nil
     ) {
         self.id = id
         self.order = order
         self.kind = kind
         self.text = text
         self.timerSeconds = timerSeconds
+        self.imagePath = imagePath
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, order, kind, text, timerSeconds
+        case id, order, kind, text, timerSeconds, imagePath
     }
 
     public init(from decoder: Decoder) throws {
@@ -263,6 +267,7 @@ public struct RecipeStep: Identifiable, Codable, Sendable, Hashable {
         self.kind = try container.decodeIfPresent(RecipeStepKind.self, forKey: .kind) ?? .text
         self.text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
         self.timerSeconds = try container.decodeIfPresent(Int.self, forKey: .timerSeconds)
+        self.imagePath = try container.decodeIfPresent(String.self, forKey: .imagePath)
     }
 }
 

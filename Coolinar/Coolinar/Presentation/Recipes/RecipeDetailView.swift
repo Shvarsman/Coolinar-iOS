@@ -43,6 +43,12 @@ struct RecipeDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let path = currentRecipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+                    RecipeImageView(path: path, contentMode: .fill)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 220)
+                        .clipShape(RoundedRectangle(cornerRadius: CoolinarTheme.cornerMedium, style: .continuous))
+                }
                 headerCard
                 ingredientsCard
                 if !currentRecipe.steps.isEmpty {
@@ -279,7 +285,14 @@ struct RecipeDetailView: View {
 
             ForEach(numberedSteps, id: \.step.id) { entry in
                 let step = entry.step
-                if step.kind == .timer {
+                if step.kind == .image {
+                    if let path = step.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+                        RecipeImageView(path: path, contentMode: .fill)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 200)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                } else if step.kind == .timer {
                     if let sec = step.timerSeconds, sec > 0 {
                         StepTimerCard(totalSeconds: sec)
                     }

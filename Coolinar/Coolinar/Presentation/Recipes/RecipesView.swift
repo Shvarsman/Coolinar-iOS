@@ -142,7 +142,11 @@ private struct RecipeRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if let catImg = UIImage(named: item.recipe.category.iconAssetName) {
+            if let path = item.recipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+                RecipeImageView(path: path, contentMode: .fill)
+                    .frame(width: 48, height: 48)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else if let catImg = UIImage(named: item.recipe.category.iconAssetName) {
                 Image(uiImage: catImg)
                     .resizable()
                     .scaledToFit()
