@@ -123,33 +123,16 @@ private struct DiningTableFlatScene: View {
                     }
                     .padding(.horizontal, 8)
 
-                    // Столешница бара
+                    // Полка бара
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(shelfColor)
                         .frame(height: 8)
-
-                    // Основание барной стойки
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(tableColor)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .stroke(borderColor, lineWidth: 1)
-                        )
-                        .overlay {
-                            HStack(spacing: 24) {
-                                Capsule().fill(borderColor).frame(width: 3, height: 14)
-                                Capsule().fill(borderColor).frame(width: 3, height: 14)
-                                Capsule().fill(borderColor).frame(width: 3, height: 14)
-                            }
-                        }
-                        .frame(height: 22)
-                        .padding(.horizontal, 8)
                 }
             }
             .padding(.horizontal, 12)
             .padding(.top, 20)
 
-            Spacer(minLength: 18)
+            Color.clear.frame(height: 14)
 
             // 2. Обеденный стол (верхний ряд — супы и горячее)
             VStack(spacing: 14) {
