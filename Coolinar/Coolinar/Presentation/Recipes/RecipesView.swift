@@ -208,7 +208,8 @@ private struct RecipeListCard: View {
             RecipeThumbnailView(
                 imagePath: item.recipe.imagePath,
                 category: item.recipe.category,
-                size: 68,
+                width: 116,
+                height: 92,
                 cornerRadius: 14
             )
 
@@ -355,21 +356,23 @@ private struct RecipeGridCard: View {
 private struct RecipeThumbnailView: View {
     let imagePath: String?
     let category: RecipeCategory
-    let size: CGFloat
+    let width: CGFloat
+    let height: CGFloat
     let cornerRadius: CGFloat
 
     var body: some View {
         if let path = imagePath, RecipeImageStorage.loadImage(at: path) != nil {
             RecipeImageView(path: path, contentMode: .fill)
-                .frame(width: size, height: size)
+                .frame(width: width, height: height)
+                .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         } else {
             ZStack {
                 CoolinarTheme.olive.opacity(0.10)
                 DishCategoryIllustration(category: category, isAccent: true)
-                    .scaleEffect(size / 76)
+                    .scaleEffect(min(width, height) / 72)
             }
-            .frame(width: size, height: size)
+            .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         }
     }
