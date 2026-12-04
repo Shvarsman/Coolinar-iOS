@@ -5,7 +5,7 @@ struct MainTabView: View {
 
     var body: some View {
         TabView {
-            Tab("Сегодня", systemImage: "flame.fill") {
+            Tab("Главная", systemImage: "house") {
                 NavigationStack {
                     TodayAndMenuView(dependencies: dependencies)
                 }

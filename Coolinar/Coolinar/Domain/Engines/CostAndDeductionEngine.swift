@@ -83,6 +83,43 @@ public enum CostAndDeductionEngine {
         )
     }
 
+    /// Атомарное списание ингредиентов для одного или нескольких блюд без создания `PreparedDish`.
+    public static func deductIngredients(
+        dishes: [(recipe: Recipe, servings: Int)],
+        productsByID: [UUID: Product],
+        fridgeItems: [FridgeItem],
+        now: Date = Date()
+    ) -> [FridgeItem] {
+        var fridgeByProduct = Dictionary(
+            fridgeItems.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
+            uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }
+        )
+
+        for entry in dishes {
+            let targetServings = max(1, entry.servings)
+            let scale = Double(targetServings) / Double(max(1, entry.recipe.baseServings))
+
+            for ingredient in entry.recipe.ingredients {
+                guard let product = productsByID[ingredient.productID],
+                      let exactNeeded = UnitConverter.toBaseUnit(
+                        quantity: ingredient.quantity * scale,
+                        from: ingredient.unit,
+                        expectedBaseUnit: product.baseUnit
+                      ),
+                      var item = fridgeByProduct[product.id]
+                else {
+                    continue
+                }
+
+                item.quantityInBaseUnit = max(0, item.quantityInBaseUnit - exactNeeded)
+                item.updatedAt = now
+                fridgeByProduct[product.id] = item
+            }
+        }
+
+        return Array(fridgeByProduct.values)
+    }
+
     /// Атомарный расчёт списания продуктов при готовке партии и создания `PreparedDish`.
     public static func cookBatch(
         recipe: Recipe,

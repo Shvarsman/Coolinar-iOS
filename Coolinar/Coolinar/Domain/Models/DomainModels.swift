@@ -393,9 +393,14 @@ public enum MealType: String, Codable, Sendable, CaseIterable, Hashable {
 
 public enum MealSlotStatus: String, Codable, Sendable, Hashable {
     case planned
+    case cooked
     case coveredByPrepared = "covered_by_prepared"
     case consumed
     case skipped
+
+    public var isCooked: Bool {
+        self == .cooked || self == .coveredByPrepared || self == .consumed
+    }
 }
 
 public struct MealSlot: Identifiable, Codable, Sendable, Hashable {

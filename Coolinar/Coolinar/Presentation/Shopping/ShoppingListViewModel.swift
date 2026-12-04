@@ -82,7 +82,7 @@ final class ShoppingListViewModel {
                 recipesByID: recipesByID,
                 productsByID: productsByID,
                 fridgeItems: fridge,
-                preparedDishes: prepared,
+                preparedDishes: [],
                 manualItems: manual
             )
         } catch {

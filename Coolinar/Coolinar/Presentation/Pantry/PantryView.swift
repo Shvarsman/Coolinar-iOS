@@ -10,34 +10,15 @@ struct PantryView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Раздел запасов", selection: $viewModel.selectedSegment) {
-                ForEach(PantrySegment.allCases) { segment in
-                    Text(segment.rawValue).tag(segment)
+        productsContent
+            .overlay(alignment: .bottom) {
+                if let removed = viewModel.lastRemovedItem {
+                    undoToast(name: removed.name)
                 }
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            .padding(.vertical, 8)
-
-            Group {
-                switch viewModel.selectedSegment {
-                case .preparedDishes:
-                    preparedDishesContent
-                case .products:
-                    productsContent
-                }
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if let removed = viewModel.lastRemovedItem, viewModel.selectedSegment == .products {
-                undoToast(name: removed.name)
-            }
-        }
-        .background(CoolinarTheme.warmBackground)
-        .navigationTitle("Запасы")
-        .toolbar {
-            if viewModel.selectedSegment == .products {
+            .background(CoolinarTheme.warmBackground)
+            .navigationTitle("Запасы")
+            .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         isShowingPicker = true
@@ -46,14 +27,10 @@ struct PantryView: View {
                     }
                 }
             }
-        }
-        .searchable(
-            text: $viewModel.searchText,
-            prompt: viewModel.selectedSegment == .products ? "Поиск продукта..." : "Поиск готовых блюд..."
-        )
-        .task {
-            await viewModel.load()
-        }
+            .searchable(text: $viewModel.searchText, prompt: "Поиск продукта...")
+            .task {
+                await viewModel.load()
+            }
         .sheet(isPresented: $isShowingPicker) {
             ProductPickerSheet(
                 products: viewModel.allProducts,
@@ -95,33 +72,6 @@ struct PantryView: View {
             Button("ОК", role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? "")
-        }
-    }
-
-    // MARK: - Готовые блюда
-
-    @ViewBuilder
-    private var preparedDishesContent: some View {
-        if viewModel.preparedDishes.isEmpty {
-            ContentUnavailableView(
-                "Нет готовых блюд",
-                systemImage: "takeoutbag.and.cup.and.straw",
-                description: Text("Когда вы приготовите блюдо из рецепта или меню, оно появится здесь с остатком порций.")
-            )
-        } else {
-            ScrollView {
-                LazyVStack(spacing: 12) {
-                    ForEach(viewModel.preparedDishes) { item in
-                        PreparedDishCard(
-                            item: item,
-                            onConsume: { await viewModel.consumeOneServing(for: item) },
-                            onAdd: { await viewModel.addOneServing(for: item) },
-                            onFinish: { await viewModel.finishPreparedDish(item) }
-                        )
-                    }
-                }
-                .padding()
-            }
         }
     }
 
@@ -268,63 +218,6 @@ struct PantryView: View {
         .padding(.horizontal)
         .padding(.bottom, 12)
         .transition(.move(edge: .bottom).combined(with: .opacity))
-    }
-}
-
-// MARK: - Карточка готового блюда
-
-private struct PreparedDishCard: View {
-    let item: PreparedDishDisplayItem
-    let onConsume: () async -> Void
-    let onAdd: () async -> Void
-    let onFinish: () async -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.recipeTitle)
-                        .font(.headline)
-                    Text("Приготовлено: \(item.dish.cookedAt.formatted(.relative(presentation: .named)))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text("\(item.dish.remainingServings) из \(item.dish.cookedServings) порц.")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(CoolinarTheme.olive)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(CoolinarTheme.olive.opacity(0.14), in: Capsule())
-            }
-
-            HStack(spacing: 10) {
-                Button {
-                    Task { await onConsume() }
-                } label: {
-                    Label("Съел 1 порцию", systemImage: "fork.knife")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.olive)
-
-                Button {
-                    Task { await onAdd() }
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .buttonStyle(.bordered)
-
-                Button(role: .destructive) {
-                    Task { await onFinish() }
-                } label: {
-                    Image(systemName: "checkmark.circle")
-                }
-                .buttonStyle(.bordered)
-            }
-        }
-        .coolinarCardStyle()
     }
 }
 

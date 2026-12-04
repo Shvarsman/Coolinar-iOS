@@ -7,36 +7,37 @@ struct TodayAndMenuView: View {
     @State private var isShowingAddSlot = false
     @State private var preselectedRecipeForSlot: Recipe?
     @State private var isShowingProfile = false
-    @State private var cookingSlotItem: MealSlotDisplayItem?
+    @State private var isShowingCookingSetup = false
 
     private let ruLocale = Locale(identifier: "ru_RU")
+    private let weekdayHeaders = ["П", "В", "С", "Ч", "П", "С", "В"]
 
     init(dependencies: AppDependencies) {
         _viewModel = State(initialValue: TodayAndMenuViewModel(dependencies: dependencies))
     }
 
+    private var canStartCooking: Bool {
+        !viewModel.pendingSlotsForCooking.isEmpty || !viewModel.readyToCookRecipes.isEmpty
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                calendarSection
+                dayPlanSection
+
                 if !viewModel.expiringSoonItems.isEmpty {
                     expiringSection
-                }
-
-                if !viewModel.preparedDishes.isEmpty {
-                    preparedSection
                 }
 
                 if !viewModel.readyToCookRecipes.isEmpty {
                     readyToCookSection
                 }
-
-                calendarSection
-                dayPlanSection
             }
             .padding()
         }
         .background(CoolinarTheme.warmBackground)
-        .navigationTitle("Сегодня и Меню")
+        .navigationTitle("Главная")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
@@ -62,6 +63,11 @@ struct TodayAndMenuView: View {
         }
         .task {
             await viewModel.load()
+        }
+        .navigationDestination(isPresented: $isShowingCookingSetup) {
+            CookingSetupView(viewModel: viewModel) {
+                isShowingCookingSetup = false
+            }
         }
         .sheet(isPresented: $isShowingProfile) {
             ProfileSettingsView(dependencies: dependencies)
@@ -98,14 +104,228 @@ struct TodayAndMenuView: View {
                 await viewModel.addSlot(date: viewModel.selectedDate, mealType: mealType, recipe: chosenRecipe, servings: servings)
             }
         }
-        .sheet(item: $cookingSlotItem) { item in
-            CookBatchSheet(
-                recipe: item.recipe,
-                initialServings: item.slot.servings,
-                productsByID: viewModel.productsByID,
-                fridgeItems: viewModel.fridgeItems
-            ) { servings in
-                await viewModel.cookSlot(item, servings: servings)
+    }
+
+    // MARK: - Раскрывающийся календарь-лента
+
+    private var calendarSection: some View {
+        let monthTitle = viewModel.selectedDate
+            .formatted(.dateTime.month(.wide).year().locale(ruLocale))
+            .capitalized
+        let isTodaySelected = Calendar.current.isDateInToday(viewModel.selectedDate)
+
+        return VStack(spacing: 12) {
+            HStack(spacing: 10) {
+                Button {
+                    withAnimation(.snappy) {
+                        viewModel.isMonthExpanded.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(monthTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Image(systemName: viewModel.isMonthExpanded ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(CoolinarTheme.olive)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                if !isTodaySelected {
+                    Button("Сегодня") {
+                        withAnimation(.snappy) {
+                            viewModel.jumpToToday()
+                        }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CoolinarTheme.olive)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                    .buttonStyle(.plain)
+                }
+
+                HStack(spacing: 4) {
+                    Button {
+                        withAnimation(.snappy) {
+                            if viewModel.isMonthExpanded {
+                                viewModel.shiftMonth(by: -1)
+                            } else {
+                                viewModel.shiftWeek(by: -1)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                            .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        withAnimation(.snappy) {
+                            if viewModel.isMonthExpanded {
+                                viewModel.shiftMonth(by: 1)
+                            } else {
+                                viewModel.shiftWeek(by: 1)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                            .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
+
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(Array(weekdayHeaders.enumerated()), id: \.offset) { _, day in
+                    Text(day)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+
+            LazyVGrid(columns: columns, spacing: 6) {
+                if viewModel.isMonthExpanded {
+                    ForEach(Array(viewModel.visibleMonthDates.enumerated()), id: \.offset) { _, date in
+                        if let date {
+                            dayCell(date)
+                        } else {
+                            Color.clear
+                                .frame(height: 38)
+                        }
+                    }
+                } else {
+                    ForEach(viewModel.visibleWeekDates, id: \.self) { date in
+                        dayCell(date)
+                    }
+                }
+            }
+        }
+        .coolinarCardStyle()
+    }
+
+    private func dayCell(_ date: Date) -> some View {
+        let calendar = Calendar.current
+        let isSelected = calendar.isDate(date, inSameDayAs: viewModel.selectedDate)
+        let isToday = calendar.isDateInToday(date)
+        let indicator = viewModel.dayIndicator(for: date)
+
+        return Button {
+            withAnimation(.snappy) {
+                viewModel.selectedDate = calendar.startOfDay(for: date)
+            }
+        } label: {
+            VStack(spacing: 4) {
+                Text("\(calendar.component(.day, from: date))")
+                    .font(.subheadline.weight(isSelected || isToday ? .bold : .regular).monospacedDigit())
+                    .foregroundStyle(isSelected ? .white : (isToday ? CoolinarTheme.olive : .primary))
+
+                Circle()
+                    .fill(dotColor(for: indicator, isSelected: isSelected))
+                    .frame(width: 5, height: 5)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 40)
+            .background(
+                isSelected
+                    ? CoolinarTheme.olive
+                    : (isToday ? CoolinarTheme.olive.opacity(0.10) : Color.clear),
+                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func dotColor(for indicator: DayMenuIndicator, isSelected: Bool) -> Color {
+        switch indicator {
+        case .none:
+            return .clear
+        case .allReady:
+            return isSelected ? .white : CoolinarTheme.olive
+        case .hasMissing:
+            return isSelected ? .white.opacity(0.9) : CoolinarTheme.warmAmber
+        }
+    }
+
+    // MARK: - Меню дня и кнопка «Готовить»
+
+    private var dayPlanSection: some View {
+        let daySlots = viewModel.slotsForSelectedDate
+        let cookedCount = daySlots.filter { $0.slot.status.isCooked }.count
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Меню на \(viewModel.selectedDate.formatted(.dateTime.day().month(.abbreviated).locale(ruLocale)))")
+                        .font(.headline)
+
+                    if !daySlots.isEmpty {
+                        Text("Готово \(cookedCount) из \(daySlots.count)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Spacer()
+
+                if canStartCooking {
+                    Button {
+                        isShowingCookingSetup = true
+                    } label: {
+                        Label("Готовить", systemImage: "flame.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(CoolinarTheme.olive, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if daySlots.isEmpty {
+                VStack(spacing: 10) {
+                    Text("На этот день ничего не запланировано")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        Button("Добавить блюдо") {
+                            isShowingAddSlot = true
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(CoolinarTheme.olive)
+
+                        Button {
+                            isShowingSmartPlanner = true
+                        } label: {
+                            Label("Помощник", systemImage: "sparkles")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(CoolinarTheme.olive)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .coolinarCardStyle()
+            } else {
+                ForEach(daySlots) { item in
+                    MealSlotCard(
+                        item: item,
+                        onToggleCooked: { Task { await viewModel.toggleSlotCooked(item) } },
+                        onDelete: { Task { await viewModel.deleteSlot(id: item.id) } }
+                    )
+                }
             }
         }
     }
@@ -235,205 +455,99 @@ struct TodayAndMenuView: View {
             }
         }
     }
-
-    // MARK: - Уже готово в холодильнике
-
-    private var preparedSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Уже готово в холодильнике")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-
-            ForEach(viewModel.preparedDishes) { item in
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(item.recipeTitle)
-                            .font(.headline)
-                        Text("Осталось \(item.dish.remainingServings) из \(item.dish.cookedServings) порц.")
-                            .font(.caption)
-                            .foregroundStyle(CoolinarTheme.olive)
-                    }
-                    Spacer()
-                    Button {
-                        Task { await viewModel.consumeOneServing(for: item) }
-                    } label: {
-                        Text("Съел 1 порц.")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.olive)
-                }
-                .coolinarCardStyle()
-            }
-        }
-    }
-
-    // MARK: - Календарь
-
-    private var calendarSection: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Picker("Горизонт", selection: $viewModel.horizon) {
-                    ForEach(PlannerHorizon.allCases) { h in
-                        Text(h.rawValue).tag(h)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 200)
-
-                Spacer()
-
-                Text(viewModel.selectedDate.formatted(.dateTime.month(.wide).year().locale(ruLocale)).capitalized)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-            }
-
-            let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
-            LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(viewModel.visibleDates, id: \.self) { date in
-                    dayCell(date)
-                }
-            }
-        }
-        .coolinarCardStyle()
-    }
-
-    private func dayCell(_ date: Date) -> some View {
-        let calendar = Calendar.current
-        let isSelected = calendar.isDate(date, inSameDayAs: viewModel.selectedDate)
-        let isToday = calendar.isDateInToday(date)
-        let hasMeals = viewModel.datesWithMeals.contains(calendar.startOfDay(for: date))
-
-        return Button {
-            viewModel.selectedDate = calendar.startOfDay(for: date)
-        } label: {
-            VStack(spacing: 4) {
-                if viewModel.horizon == .week {
-                    Text(date.formatted(.dateTime.weekday(.narrow).locale(ruLocale)).uppercased())
-                        .font(.caption2)
-                        .foregroundStyle(isSelected ? .white.opacity(0.9) : .secondary)
-                }
-                Text("\(calendar.component(.day, from: date))")
-                    .font(.subheadline.weight(isSelected || isToday ? .bold : .regular))
-                    .foregroundStyle(isSelected ? .white : (isToday ? CoolinarTheme.olive : .primary))
-
-                Circle()
-                    .fill(hasMeals ? (isSelected ? Color.white : CoolinarTheme.olive) : Color.clear)
-                    .frame(width: 5, height: 5)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-            .background(
-                isSelected ? CoolinarTheme.olive : Color.clear,
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - План на выбранный день
-
-    private var dayPlanSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("План на \(viewModel.selectedDate.formatted(.dateTime.day().month(.abbreviated).locale(ruLocale)))")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-
-            if viewModel.slotsForSelectedDate.isEmpty {
-                VStack(spacing: 10) {
-                    Text("На этот день ничего не запланировано")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 12) {
-                        Button("Добавить блюдо") {
-                            isShowingAddSlot = true
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(CoolinarTheme.olive)
-
-                        Button {
-                            isShowingSmartPlanner = true
-                        } label: {
-                            Label("Помощник", systemImage: "sparkles")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(CoolinarTheme.olive)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .coolinarCardStyle()
-            } else {
-                ForEach(viewModel.slotsForSelectedDate) { item in
-                    MealSlotCard(
-                        item: item,
-                        onCook: { cookingSlotItem = item },
-                        onDelete: { Task { await viewModel.deleteSlot(id: item.id) } }
-                    )
-                }
-            }
-        }
-    }
 }
 
 private struct MealSlotCard: View {
     let item: MealSlotDisplayItem
-    let onCook: () -> Void
+    let onToggleCooked: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("\(item.slot.mealType.localizedTitle) • \(item.slot.servings) порц.")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if let cost = item.estimatedCost, cost > 0 {
-                    Text("~\(Int(cost.rounded())) \(CoolinarCurrency.defaultCode)")
+        HStack(spacing: 12) {
+            if let path = item.recipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+                RecipeImageView(path: path, contentMode: .fill)
+                    .frame(width: 56, height: 56)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                ZStack {
+                    CoolinarTheme.olive.opacity(0.10)
+                    DishCategoryIllustration(category: item.recipe.category, isAccent: true)
+                        .scaleEffect(0.72)
+                }
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("\(item.slot.mealType.localizedTitle) • \(item.slot.servings) порц.")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
-                }
-            }
 
-            HStack {
+                    Spacer()
+
+                    if let cost = item.estimatedCost, cost > 0 {
+                        Text("~\(Int(cost.rounded())) \(CoolinarCurrency.defaultCode)")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Text(item.recipe.title)
                     .font(.headline)
-                Spacer()
-                Button(role: .destructive, action: onDelete) {
-                    Image(systemName: "trash")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    .foregroundStyle(item.availability == .cooked ? .secondary : .primary)
+                    .strikethrough(item.availability == .cooked)
+                    .lineLimit(2)
+
+                HStack {
+                    statusBadge
+                    Spacer()
                 }
-                .buttonStyle(.plain)
             }
 
-            HStack {
-                Text(item.availability.title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(statusColor)
-
-                Spacer()
-
-                if case .readyInFridge = item.availability {
-                    Text("Можно разогреть")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.olive)
-                } else {
-                    Button("Приготовить", action: onCook)
-                        .font(.caption.weight(.semibold))
-                        .buttonStyle(.bordered)
-                        .tint(CoolinarTheme.olive)
+            Menu {
+                Button(action: onToggleCooked) {
+                    Label(
+                        item.slot.status.isCooked ? "Вернуть в план" : "Отметить приготовленным",
+                        systemImage: item.slot.status.isCooked ? "arrow.uturn.backward" : "checkmark.circle"
+                    )
                 }
+
+                Button(role: .destructive, action: onDelete) {
+                    Label("Удалить из меню", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
             }
         }
-        .coolinarCardStyle()
+        .padding(12)
+        .background(
+            CoolinarTheme.cardSurface,
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+    }
+
+    private var statusBadge: some View {
+        HStack(spacing: 4) {
+            if item.availability == .cooked {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.caption2)
+            }
+            Text(item.availability.title)
+                .font(.caption.weight(.medium))
+        }
+        .foregroundStyle(statusColor)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(statusColor.opacity(0.12), in: Capsule())
     }
 
     private var statusColor: Color {
         switch item.availability {
-        case .readyInFridge: return CoolinarTheme.olive
+        case .cooked: return CoolinarTheme.olive
         case .readyToCook: return CoolinarTheme.sage
         case .missingIngredients: return CoolinarTheme.warmAmber
         }
