@@ -5,8 +5,11 @@ struct TodayAndMenuView: View {
     @State private var viewModel: TodayAndMenuViewModel
     @State private var isShowingSmartPlanner = false
     @State private var isShowingAddSlot = false
+    @State private var preselectedRecipeForSlot: Recipe?
     @State private var isShowingProfile = false
     @State private var cookingSlotItem: MealSlotDisplayItem?
+
+    private let ruLocale = Locale(identifier: "ru_RU")
 
     init(dependencies: AppDependencies) {
         _viewModel = State(initialValue: TodayAndMenuViewModel(dependencies: dependencies))
@@ -15,8 +18,16 @@ struct TodayAndMenuView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if !viewModel.expiringSoonItems.isEmpty {
+                    expiringSection
+                }
+
                 if !viewModel.preparedDishes.isEmpty {
                     preparedSection
+                }
+
+                if !viewModel.readyToCookRecipes.isEmpty {
+                    readyToCookSection
                 }
 
                 calendarSection
@@ -77,6 +88,16 @@ struct TodayAndMenuView: View {
                 await viewModel.addSlot(date: viewModel.selectedDate, mealType: mealType, recipe: recipe, servings: servings)
             }
         }
+        .sheet(item: $preselectedRecipeForSlot) { recipe in
+            AddMealSlotSheet(
+                date: viewModel.selectedDate,
+                recipes: viewModel.allRecipes,
+                initialRecipe: recipe,
+                defaultServings: viewModel.settings.defaultServings
+            ) { mealType, chosenRecipe, servings in
+                await viewModel.addSlot(date: viewModel.selectedDate, mealType: mealType, recipe: chosenRecipe, servings: servings)
+            }
+        }
         .sheet(item: $cookingSlotItem) { item in
             CookBatchSheet(
                 recipe: item.recipe,
@@ -85,6 +106,132 @@ struct TodayAndMenuView: View {
                 fridgeItems: viewModel.fridgeItems
             ) { servings in
                 await viewModel.cookSlot(item, servings: servings)
+            }
+        }
+    }
+
+    // MARK: - Скоро истекает срок
+
+    private var expiringSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Скоро истекает срок")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(viewModel.expiringSoonItems) { item in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                ProductIconView(
+                                    iconName: item.product.iconName,
+                                    category: item.product.category,
+                                    size: 32
+                                )
+                                Spacer()
+                                Text(expiryBadgeText(daysLeft: item.daysLeft))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(item.isExpired ? .red : CoolinarTheme.warmAmber)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(
+                                        (item.isExpired ? Color.red : CoolinarTheme.warmAmber).opacity(0.14),
+                                        in: Capsule()
+                                    )
+                            }
+
+                            Text(item.product.name)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+
+                            Text(UnitConverter.formatBaseQuantity(item.fridgeItem.quantityInBaseUnit, baseUnit: item.product.baseUnit))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(12)
+                        .frame(width: 148, alignment: .leading)
+                        .background(
+                            CoolinarTheme.cardSurface,
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private func expiryBadgeText(daysLeft: Int) -> String {
+        if daysLeft < 0 { return "Просрочено" }
+        if daysLeft == 0 { return "Сегодня" }
+        return "\(daysLeft) дн."
+    }
+
+    // MARK: - Можно приготовить сейчас
+
+    private var readyToCookSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Можно приготовить сейчас")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(viewModel.readyToCookRecipes) { recipe in
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let path = recipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+                                RecipeImageView(path: path, contentMode: .fill)
+                                    .frame(width: 172, height: 92)
+                                    .clipped()
+                            } else {
+                                ZStack {
+                                    CoolinarTheme.olive.opacity(0.10)
+                                    DishCategoryIllustration(category: recipe.category, isAccent: true)
+                                }
+                                .frame(width: 172, height: 92)
+                            }
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(recipe.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(2)
+                                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .topLeading)
+
+                                HStack {
+                                    if let minutes = recipe.prepTimeMinutes {
+                                        Text("\(minutes) мин")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    } else {
+                                        Text(recipe.difficulty.localizedTitle)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+
+                                    Spacer()
+
+                                    Button {
+                                        preselectedRecipeForSlot = recipe
+                                    } label: {
+                                        Text("В меню")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 5)
+                                            .background(CoolinarTheme.olive, in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(10)
+                        }
+                        .frame(width: 172)
+                        .background(
+                            CoolinarTheme.cardSurface,
+                            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
+                }
             }
         }
     }
@@ -136,7 +283,7 @@ struct TodayAndMenuView: View {
 
                 Spacer()
 
-                Text(viewModel.selectedDate.formatted(.dateTime.month(.wide).year()))
+                Text(viewModel.selectedDate.formatted(.dateTime.month(.wide).year().locale(ruLocale)).capitalized)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
             }
@@ -162,7 +309,7 @@ struct TodayAndMenuView: View {
         } label: {
             VStack(spacing: 4) {
                 if viewModel.horizon == .week {
-                    Text(date.formatted(.dateTime.weekday(.narrow)))
+                    Text(date.formatted(.dateTime.weekday(.narrow).locale(ruLocale)).uppercased())
                         .font(.caption2)
                         .foregroundStyle(isSelected ? .white.opacity(0.9) : .secondary)
                 }
@@ -189,7 +336,7 @@ struct TodayAndMenuView: View {
     private var dayPlanSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("План на \(viewModel.selectedDate.formatted(.dateTime.day().month()))")
+                Text("План на \(viewModel.selectedDate.formatted(.dateTime.day().month(.abbreviated).locale(ruLocale)))")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -298,18 +445,28 @@ private struct AddMealSlotSheet: View {
 
     let date: Date
     let recipes: [Recipe]
+    let initialRecipe: Recipe?
     let defaultServings: Int
     let onAdd: (MealType, Recipe, Int) async -> Void
 
     @State private var mealType: MealType = .dinner
     @State private var servings: Int
 
-    init(date: Date, recipes: [Recipe], defaultServings: Int, onAdd: @escaping (MealType, Recipe, Int) async -> Void) {
+    private let ruLocale = Locale(identifier: "ru_RU")
+
+    init(
+        date: Date,
+        recipes: [Recipe],
+        initialRecipe: Recipe? = nil,
+        defaultServings: Int,
+        onAdd: @escaping (MealType, Recipe, Int) async -> Void
+    ) {
         self.date = date
         self.recipes = recipes
+        self.initialRecipe = initialRecipe
         self.defaultServings = defaultServings
         self.onAdd = onAdd
-        _servings = State(initialValue: defaultServings)
+        _servings = State(initialValue: initialRecipe?.baseServings ?? defaultServings)
     }
 
     var body: some View {
@@ -332,7 +489,25 @@ private struct AddMealSlotSheet: View {
                             Stepper("Порций: \(servings)", value: $servings, in: 1...20)
                         }
 
-                        Section("Выберите рецепт") {
+                        if let initialRecipe {
+                            Section("Выбранный рецепт") {
+                                Button {
+                                    Task {
+                                        await onAdd(mealType, initialRecipe, servings)
+                                        dismiss()
+                                    }
+                                } label: {
+                                    Text("Добавить «\(initialRecipe.title)» в меню")
+                                        .frame(maxWidth: .infinity)
+                                        .fontWeight(.semibold)
+                                        .foregroundStyle(.white)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(CoolinarTheme.olive)
+                            }
+                        }
+
+                        Section(initialRecipe == nil ? "Выберите рецепт" : "Или выберите другой") {
                             ForEach(recipes) { recipe in
                                 Button {
                                     Task {
@@ -354,7 +529,7 @@ private struct AddMealSlotSheet: View {
                     }
                 }
             }
-            .navigationTitle(date.formatted(.dateTime.day().month()))
+            .navigationTitle(date.formatted(.dateTime.day().month(.abbreviated).locale(ruLocale)))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -20,6 +20,7 @@ final class ShoppingListViewModel {
 
     private(set) var calculation = ShoppingCalculationResult(requirements: [], tasteReminders: [], manualItems: [])
     private(set) var allProducts: [Product] = []
+    private(set) var productsByID: [UUID: Product] = [:]
     private(set) var fridgeByProductID: [UUID: FridgeItem] = [:]
     var checkedRequirements: [UUID: PendingPurchase] = [:]
     var errorMessage: String?
@@ -61,6 +62,7 @@ final class ShoppingListViewModel {
 
             self.allProducts = products
             let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
+            self.productsByID = productsByID
             let recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
             self.fridgeByProductID = Dictionary(
                 fridge.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
@@ -122,6 +124,29 @@ final class ShoppingListViewModel {
             await load()
         } catch {
             errorMessage = "Ошибка переноса покупок: \(error.localizedDescription)"
+        }
+    }
+
+    func addManualProduct(product: Product, quantity: Double, unit: MeasurementUnit) async {
+        let baseQty = UnitConverter.toBaseUnit(
+            quantity: quantity,
+            from: unit,
+            expectedBaseUnit: product.baseUnit
+        ) ?? quantity
+
+        let item = ShoppingListItem(
+            householdID: householdID,
+            productID: product.id,
+            customName: product.name,
+            quantityInBaseUnit: baseQty,
+            displayUnit: unit,
+            isManual: true
+        )
+        do {
+            try await shoppingRepository.save(item)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 

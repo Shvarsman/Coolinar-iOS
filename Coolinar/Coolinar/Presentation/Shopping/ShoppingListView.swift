@@ -4,7 +4,6 @@ struct ShoppingListView: View {
     @State private var viewModel: ShoppingListViewModel
     @State private var activeRequirement: ShoppingRequirement?
     @State private var isShowingAddManual = false
-    @State private var manualItemName = ""
 
     init(dependencies: AppDependencies) {
         _viewModel = State(initialValue: ShoppingListViewModel(dependencies: dependencies))
@@ -78,7 +77,6 @@ struct ShoppingListView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
-                    manualItemName = ""
                     isShowingAddManual = true
                 } label: {
                     Image(systemName: "plus")
@@ -100,12 +98,16 @@ struct ShoppingListView: View {
                 )
             }
         }
-        .alert("Добавить в список", isPresented: $isShowingAddManual) {
-            TextField("Например: Губки для посуды", text: $manualItemName)
-            Button("Отмена", role: .cancel) {}
-            Button("Добавить") {
-                Task { await viewModel.addManualItem(name: manualItemName) }
-            }
+        .sheet(isPresented: $isShowingAddManual) {
+            ShoppingProductPickerSheet(
+                products: viewModel.allProducts,
+                onAddProduct: { product, qty, unit in
+                    await viewModel.addManualProduct(product: product, quantity: qty, unit: unit)
+                },
+                onAddCustomText: { name in
+                    await viewModel.addManualItem(name: name)
+                }
+            )
         }
     }
 
@@ -172,7 +174,9 @@ struct ShoppingListView: View {
     }
 
     private func manualRow(_ item: ShoppingListItem) -> some View {
-        HStack(spacing: 12) {
+        let product = item.productID.flatMap { viewModel.productsByID[$0] }
+
+        return HStack(spacing: 12) {
             Button {
                 Task { await viewModel.toggleManualItem(item) }
             } label: {
@@ -182,11 +186,21 @@ struct ShoppingListView: View {
             }
             .buttonStyle(.plain)
 
-            Text(item.customName ?? "Позиция")
+            if let product {
+                ProductIconView(iconName: product.iconName, category: product.category, size: 32)
+            }
+
+            Text(product?.name ?? item.customName ?? "Позиция")
                 .strikethrough(item.isPurchased)
                 .foregroundStyle(item.isPurchased ? .secondary : .primary)
 
             Spacer()
+
+            if let product, let qty = item.quantityInBaseUnit {
+                Text(UnitConverter.formatBaseQuantity(qty, baseUnit: product.baseUnit))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
@@ -213,5 +227,286 @@ struct ShoppingListView: View {
             .padding(.vertical, 10)
         }
         .background(.ultraThinMaterial)
+    }
+}
+
+private struct ShoppingProductPickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let products: [Product]
+    let onAddProduct: (Product, Double, MeasurementUnit) async -> Void
+    let onAddCustomText: (String) async -> Void
+
+    @State private var searchText = ""
+    @State private var selectedCategory: ProductCategory?
+    @State private var selectedProduct: Product?
+    @State private var quantityValue: Double = 500
+    @State private var selectedUnit: MeasurementUnit = .gram
+
+    @State private var isCreatingCustomText = false
+    @State private var customName = ""
+
+    private var filteredProducts: [Product] {
+        products.filter { product in
+            let matchesCat = selectedCategory == nil || product.category == selectedCategory
+            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matchesSearch = q.isEmpty || product.name.localizedCaseInsensitiveContains(q)
+            return matchesCat && matchesSearch
+        }
+    }
+
+    private var stepAmount: Double {
+        switch selectedUnit {
+        case .gram, .milliliter: return 50
+        case .kilogram, .liter: return 0.25
+        case .piece: return 1
+        default: return 1
+        }
+    }
+
+    private var navigationTitle: String {
+        if selectedProduct != nil { return "" }
+        if isCreatingCustomText { return "Своя позиция" }
+        return "Добавить в покупки"
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let product = selectedProduct {
+                    productQuantityCard(for: product)
+                } else if isCreatingCustomText {
+                    customTextForm
+                } else {
+                    catalogList
+                }
+            }
+            .navigationTitle(navigationTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(selectedProduct != nil || isCreatingCustomText ? "Назад" : "Закрыть") {
+                        if selectedProduct != nil {
+                            selectedProduct = nil
+                        } else if isCreatingCustomText {
+                            isCreatingCustomText = false
+                        } else {
+                            dismiss()
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                }
+
+                if selectedProduct == nil && !isCreatingCustomText {
+                    DefaultToolbarItem(kind: .search, placement: .bottomBar)
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) {
+                        Button {
+                            customName = searchText
+                            isCreatingCustomText = true
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .accessibilityLabel("Добавить свою позицию текстом")
+                    }
+                }
+            }
+        }
+    }
+
+    private var catalogList: some View {
+        List {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        categoryChip(title: "Все", category: nil)
+                        ForEach(ProductCategory.allCases, id: \.self) { category in
+                            categoryChip(title: category.localizedTitle, category: category)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
+            Section {
+                ForEach(filteredProducts) { product in
+                    Button {
+                        selectedUnit = product.defaultDisplayUnit
+                        quantityValue = product.baseUnit == .piece ? 1 : (selectedUnit == .kilogram || selectedUnit == .liter ? 0.5 : 500)
+                        selectedProduct = product
+                    } label: {
+                        HStack(spacing: 12) {
+                            ProductIconView(iconName: product.iconName, category: product.category, size: 34)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(product.name)
+                                    .font(.body)
+                                    .foregroundStyle(.primary)
+                                Text(product.category.localizedTitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(product.baseUnit.localizedShortTitle)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(8)
+        .contentMargins(.top, 4, for: .scrollContent)
+        .searchable(text: $searchText, prompt: "Поиск по каталогу")
+    }
+
+    private func categoryChip(title: String, category: ProductCategory?) -> some View {
+        let isSelected = selectedCategory == category
+        return Button {
+            selectedCategory = category
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    isSelected ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                    in: Capsule()
+                )
+                .foregroundStyle(isSelected ? .white : .primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func productQuantityCard(for product: Product) -> some View {
+        let availableUnits: [MeasurementUnit] = switch product.baseUnit {
+        case .gram: [.gram, .kilogram]
+        case .milliliter: [.milliliter, .liter]
+        case .piece: [.piece]
+        }
+
+        return ScrollView {
+            VStack(spacing: 16) {
+                VStack(spacing: 12) {
+                    ProductIconView(iconName: product.iconName, category: product.category, size: 96)
+
+                    Text(product.name)
+                        .font(.title2.weight(.semibold))
+                        .multilineTextAlignment(.center)
+
+                    Text(product.category.localizedTitle)
+                        .font(.subheadline)
+                        .foregroundStyle(CoolinarTheme.olive)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                }
+                .padding(.top, 8)
+
+                VStack(spacing: 16) {
+                    Text("Нужно купить")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 20) {
+                        Button {
+                            quantityValue = max(0, quantityValue - stepAmount)
+                        } label: {
+                            Image(systemName: "minus")
+                                .font(.title3.weight(.semibold))
+                                .frame(width: 48, height: 48)
+                                .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
+                                .foregroundStyle(CoolinarTheme.olive)
+                        }
+                        .buttonStyle(.plain)
+
+                        VStack(spacing: 2) {
+                            TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
+                                .font(.system(size: 34, weight: .bold))
+                                .multilineTextAlignment(.center)
+                                .keyboardType(.decimalPad)
+                                .frame(minWidth: 90)
+                            Text(selectedUnit.localizedShortTitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Button {
+                            quantityValue += stepAmount
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.title3.weight(.semibold))
+                                .frame(width: 48, height: 48)
+                                .background(CoolinarTheme.olive, in: Circle())
+                                .foregroundStyle(.white)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if availableUnits.count > 1 {
+                        Picker("Единица", selection: $selectedUnit) {
+                            ForEach(availableUnits, id: \.self) { unit in
+                                Text(unit.localizedShortTitle).tag(unit)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: selectedUnit) { oldUnit, newUnit in
+                            if (oldUnit == .gram && newUnit == .kilogram) || (oldUnit == .milliliter && newUnit == .liter) {
+                                quantityValue = quantityValue / 1000
+                            } else if (oldUnit == .kilogram && newUnit == .gram) || (oldUnit == .liter && newUnit == .milliliter) {
+                                quantityValue = quantityValue * 1000
+                            }
+                        }
+                    }
+                }
+                .coolinarCardStyle()
+
+                Button {
+                    Task {
+                        await onAddProduct(product, max(0.01, quantityValue), selectedUnit)
+                        dismiss()
+                    }
+                } label: {
+                    Text("Добавить в список покупок")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(CoolinarTheme.olive, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding()
+        }
+        .background(CoolinarTheme.warmBackground)
+    }
+
+    private var customTextForm: some View {
+        Form {
+            Section("Название позиции") {
+                TextField("Например: Губки для посуды", text: $customName)
+            }
+            Section {
+                Button {
+                    Task {
+                        await onAddCustomText(customName)
+                        dismiss()
+                    }
+                } label: {
+                    Text("Добавить")
+                        .frame(maxWidth: .infinity)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                }
+                .disabled(customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .buttonStyle(.borderedProminent)
+                .tint(CoolinarTheme.olive)
+            }
+        }
     }
 }

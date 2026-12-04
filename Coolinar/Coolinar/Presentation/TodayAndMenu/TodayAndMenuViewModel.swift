@@ -34,6 +34,15 @@ struct MealSlotDisplayItem: Identifiable, Equatable {
     var id: UUID { slot.id }
 }
 
+struct ExpiringFridgeDisplayItem: Identifiable, Equatable {
+    let fridgeItem: FridgeItem
+    let product: Product
+    let daysLeft: Int
+
+    var id: UUID { fridgeItem.id }
+    var isExpired: Bool { daysLeft < 0 }
+}
+
 @Observable
 final class TodayAndMenuViewModel {
     let householdID: UUID
@@ -90,6 +99,38 @@ final class TodayAndMenuViewModel {
     var datesWithMeals: Set<Date> {
         let calendar = Calendar.current
         return Set(allSlots.filter { $0.deletedAt == nil }.map { calendar.startOfDay(for: $0.date) })
+    }
+
+    var expiringSoonItems: [ExpiringFridgeDisplayItem] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        return fridgeItems
+            .filter { $0.deletedAt == nil && $0.quantityInBaseUnit > 0 }
+            .compactMap { item -> ExpiringFridgeDisplayItem? in
+                guard let expiresAt = item.expiresAt,
+                      let product = productsByID[item.productID] else { return nil }
+                let expDay = calendar.startOfDay(for: expiresAt)
+                let daysLeft = calendar.dateComponents([.day], from: today, to: expDay).day ?? 0
+                guard daysLeft <= 3 else { return nil }
+                return ExpiringFridgeDisplayItem(fridgeItem: item, product: product, daysLeft: daysLeft)
+            }
+            .sorted { $0.daysLeft < $1.daysLeft }
+    }
+
+    var readyToCookRecipes: [Recipe] {
+        allRecipes.filter { recipe in
+            guard recipe.deletedAt == nil && !recipe.ingredients.isEmpty else { return false }
+            let estimate = CostAndDeductionEngine.estimateRecipeCost(
+                recipe: recipe,
+                servings: recipe.baseServings,
+                productsByID: productsByID,
+                fridgeItems: fridgeItems
+            )
+            if case .readyToCook = estimate.availability {
+                return true
+            }
+            return false
+        }
     }
 
     var slotsForSelectedDate: [MealSlotDisplayItem] {
