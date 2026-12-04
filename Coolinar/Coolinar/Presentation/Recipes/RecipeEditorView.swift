@@ -668,98 +668,42 @@ private struct IngredientPickerSheet: View {
     let onAdd: (Product, Double, MeasurementUnit, Bool) -> Void
 
     @State private var searchText = ""
+    @State private var selectedCategory: ProductCategory?
     @State private var onlyInFridge = false
     @State private var selectedProduct: Product?
-    @State private var quantityText = "100"
+    @State private var quantityValue: Double = 100
     @State private var selectedUnit: MeasurementUnit = .gram
     @State private var isOptional = false
 
     private var filtered: [Product] {
-        let base = onlyInFridge ? products.filter { fridgeProductIDs.contains($0.id) } : products
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return base }
-        return base.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        products.filter { product in
+            let matchesFridge = !onlyInFridge || fridgeProductIDs.contains(product.id)
+            let matchesCat = selectedCategory == nil || product.category == selectedCategory
+            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matchesSearch = q.isEmpty || product.name.localizedCaseInsensitiveContains(q)
+            return matchesFridge && matchesCat && matchesSearch
+        }
+    }
+
+    private var stepAmount: Double {
+        switch selectedUnit {
+        case .gram, .milliliter: return 50
+        case .kilogram, .liter: return 0.25
+        case .piece: return 1
+        default: return 1
+        }
     }
 
     var body: some View {
         NavigationStack {
             Group {
                 if let product = selectedProduct {
-                    Form {
-                        Section("Количество") {
-                            HStack {
-                                TextField("100", text: $quantityText)
-                                    .keyboardType(.decimalPad)
-                                    .disabled(!selectedUnit.isExact)
-                                Picker("Единица", selection: $selectedUnit) {
-                                    ForEach(unitsForProduct(product), id: \.self) { u in
-                                        Text(u.localizedShortTitle).tag(u)
-                                    }
-                                }
-                                .frame(maxWidth: 160)
-                            }
-                            Toggle("Опциональный ингредиент", isOn: $isOptional)
-                        }
-                        Section {
-                            Button {
-                                let qty = selectedUnit.isExact
-                                    ? max(0.01, Double(quantityText.replacingOccurrences(of: ",", with: ".")) ?? 1)
-                                    : 1
-                                onAdd(product, qty, selectedUnit, isOptional)
-                                dismiss()
-                            } label: {
-                                Text("Добавить в рецепт")
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(CoolinarTheme.olive)
-                        }
-                    }
+                    ingredientDetailEditor(for: product)
                 } else {
-                    List {
-                        if !fridgeProductIDs.isEmpty {
-                            Section {
-                                Picker("Фильтр", selection: $onlyInFridge) {
-                                    Text("Все").tag(false)
-                                    Text("В холодильнике").tag(true)
-                                }
-                                .pickerStyle(.segmented)
-                            }
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                        }
-
-                        Section {
-                            ForEach(filtered) { product in
-                                Button {
-                                    selectedUnit = product.isDefaultToTaste ? .toTaste : product.defaultDisplayUnit
-                                    quantityText = product.baseUnit == .piece ? "1" : "100"
-                                    selectedProduct = product
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        ProductIconView(iconName: product.iconName, category: product.category, size: 30)
-                                        Text(product.name)
-                                            .foregroundStyle(.primary)
-                                        Spacer()
-                                        if fridgeProductIDs.contains(product.id) {
-                                            Text("Дома")
-                                                .font(.caption)
-                                                .foregroundStyle(CoolinarTheme.olive)
-                                        }
-                                    }
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .listStyle(.insetGrouped)
-                    .searchable(text: $searchText, prompt: "Поиск продукта...")
+                    catalogList
                 }
             }
-            .navigationTitle(selectedProduct?.name ?? "Выбрать ингредиент")
+            .navigationTitle(selectedProduct != nil ? "" : "Выбрать ингредиент")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -772,8 +716,232 @@ private struct IngredientPickerSheet: View {
                     }
                     .foregroundStyle(.primary)
                 }
+
+                if selectedProduct == nil {
+                    DefaultToolbarItem(kind: .search, placement: .bottomBar)
+                }
             }
         }
+    }
+
+    private var catalogList: some View {
+        List {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        if !fridgeProductIDs.isEmpty {
+                            Button {
+                                onlyInFridge.toggle()
+                            } label: {
+                                Label(
+                                    "В холодильнике",
+                                    systemImage: onlyInFridge ? "checkmark.circle.fill" : "circle"
+                                )
+                                .font(.subheadline.weight(onlyInFridge ? .semibold : .regular))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(
+                                    onlyInFridge ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(onlyInFridge ? .white : .primary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        categoryChip(title: "Все", category: nil)
+                        ForEach(ProductCategory.allCases, id: \.self) { category in
+                            categoryChip(title: category.localizedTitle, category: category)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
+            Section {
+                ForEach(filtered) { product in
+                    Button {
+                        selectedUnit = product.isDefaultToTaste ? .toTaste : product.defaultDisplayUnit
+                        quantityValue = product.baseUnit == .piece ? 1 : (selectedUnit == .kilogram || selectedUnit == .liter ? 0.5 : 100)
+                        isOptional = false
+                        selectedProduct = product
+                    } label: {
+                        HStack(spacing: 12) {
+                            ProductIconView(iconName: product.iconName, category: product.category, size: 34)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(product.name)
+                                    .font(.body)
+                                    .foregroundStyle(.primary)
+                                Text(product.category.localizedTitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if fridgeProductIDs.contains(product.id) {
+                                Text("Дома")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(CoolinarTheme.olive)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                            }
+                            Text(product.baseUnit.localizedShortTitle)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(8)
+        .contentMargins(.top, 4, for: .scrollContent)
+        .searchable(text: $searchText, prompt: "Поиск по каталогу")
+    }
+
+    private func categoryChip(title: String, category: ProductCategory?) -> some View {
+        let isSelected = selectedCategory == category
+        return Button {
+            selectedCategory = category
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    isSelected ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                    in: Capsule()
+                )
+                .foregroundStyle(isSelected ? .white : .primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func ingredientDetailEditor(for product: Product) -> some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                VStack(spacing: 12) {
+                    ProductIconView(
+                        iconName: product.iconName,
+                        category: product.category,
+                        size: 96
+                    )
+
+                    Text(product.name)
+                        .font(.title2.weight(.semibold))
+                        .multilineTextAlignment(.center)
+
+                    Text(product.category.localizedTitle)
+                        .font(.subheadline)
+                        .foregroundStyle(CoolinarTheme.olive)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                }
+                .padding(.top, 8)
+
+                VStack(spacing: 16) {
+                    Text("Количество в рецепте")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+
+                    if selectedUnit.isExact {
+                        HStack(spacing: 20) {
+                            Button {
+                                quantityValue = max(0, quantityValue - stepAmount)
+                            } label: {
+                                Image(systemName: "minus")
+                                    .font(.title3.weight(.semibold))
+                                    .frame(width: 48, height: 48)
+                                    .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
+                                    .foregroundStyle(CoolinarTheme.olive)
+                            }
+                            .buttonStyle(.plain)
+
+                            VStack(spacing: 2) {
+                                TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
+                                    .font(.system(size: 34, weight: .bold))
+                                    .multilineTextAlignment(.center)
+                                    .keyboardType(.decimalPad)
+                                    .frame(minWidth: 90)
+                                Text(selectedUnit.localizedShortTitle)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Button {
+                                quantityValue += stepAmount
+                            } label: {
+                                Image(systemName: "plus")
+                                    .font(.title3.weight(.semibold))
+                                    .frame(width: 48, height: 48)
+                                    .background(CoolinarTheme.olive, in: Circle())
+                                    .foregroundStyle(.white)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } else {
+                        Text(selectedUnit.localizedShortTitle)
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .padding(.vertical, 8)
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(unitsForProduct(product), id: \.self) { unit in
+                                let isSelected = unit == selectedUnit
+                                Button {
+                                    selectedUnit = unit
+                                    if unit == .kilogram || unit == .liter {
+                                        if quantityValue >= 10 { quantityValue = (quantityValue / 1000).rounded() == 0 ? 0.5 : quantityValue / 1000 }
+                                    } else if unit == .gram || unit == .milliliter {
+                                        if quantityValue < 10 { quantityValue = max(50, quantityValue * 1000) }
+                                    }
+                                } label: {
+                                    Text(unit.localizedShortTitle)
+                                        .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .background(
+                                            isSelected ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                                            in: Capsule()
+                                        )
+                                        .foregroundStyle(isSelected ? .white : .primary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .coolinarCardStyle()
+
+                Toggle("Опциональный ингредиент", isOn: $isOptional)
+                    .tint(CoolinarTheme.olive)
+                    .coolinarCardStyle()
+
+                Button {
+                    let qty = selectedUnit.isExact ? max(0.01, quantityValue) : 1
+                    onAdd(product, qty, selectedUnit, isOptional)
+                    dismiss()
+                } label: {
+                    Text("Добавить в рецепт")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(CoolinarTheme.olive, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding()
+        }
+        .background(CoolinarTheme.warmBackground)
     }
 
     private func unitsForProduct(_ product: Product) -> [MeasurementUnit] {
