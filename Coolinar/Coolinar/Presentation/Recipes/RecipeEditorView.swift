@@ -63,22 +63,23 @@ struct RecipeEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    coverAndTitleCard
-                    bentoParametersGrid
-                    RecipeDifficultyCard(difficulty: difficulty) { newLevel in
-                        difficulty = newLevel
-                    }
-                    ingredientsCard
-                    stepsCard
+        ScrollView {
+            VStack(spacing: 16) {
+                coverAndTitleCard
+                bentoParametersGrid
+                RecipeDifficultyCard(difficulty: difficulty) { newLevel in
+                    difficulty = newLevel
                 }
-                .padding()
+                ingredientsCard
+                stepsCard
             }
-            .background(CoolinarTheme.warmBackground)
-            .navigationTitle(existingRecipe == nil ? "Новый рецепт" : "Редактировать")
-            .navigationBarTitleDisplayMode(.inline)
+            .padding()
+        }
+        .background(CoolinarTheme.warmBackground)
+        .navigationTitle(existingRecipe == nil ? "Новый рецепт" : "Редактировать")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Отмена") { dismiss() }
@@ -190,7 +191,6 @@ struct RecipeEditorView: View {
                     }
                 }
             }
-        }
     }
 
     // MARK: - Bento Cards

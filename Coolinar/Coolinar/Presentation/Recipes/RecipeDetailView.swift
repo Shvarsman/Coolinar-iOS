@@ -81,7 +81,7 @@ struct RecipeDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $isShowingEditor) {
+        .navigationDestination(isPresented: $isShowingEditor) {
             RecipeEditorView(
                 householdID: viewModel.householdID,
                 existingRecipe: currentRecipe,

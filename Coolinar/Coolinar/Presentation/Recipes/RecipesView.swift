@@ -101,7 +101,7 @@ struct RecipesView: View {
         .task {
             await viewModel.load()
         }
-        .sheet(isPresented: $isShowingCreator) {
+        .navigationDestination(isPresented: $isShowingCreator) {
             RecipeEditorView(
                 householdID: viewModel.householdID,
                 existingRecipe: nil,
