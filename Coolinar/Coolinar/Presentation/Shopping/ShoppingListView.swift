@@ -202,6 +202,10 @@ struct ShoppingListView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            Task { await viewModel.toggleManualItem(item) }
+        }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
                 Task { await viewModel.deleteManualItem(id: item.id) }
@@ -216,10 +220,15 @@ struct ShoppingListView: View {
             Button {
                 Task { await viewModel.commitCheckedPurchases() }
             } label: {
-                Text("Перенести купленное в холодильник (\(viewModel.checkedCount))")
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                Text(
+                    viewModel.hasCheckedCatalogProducts
+                        ? "Перенести в запасы (\(viewModel.checkedCount))"
+                        : "Убрать купленное (\(viewModel.checkedCount))"
+                )
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
             .tint(CoolinarTheme.olive)

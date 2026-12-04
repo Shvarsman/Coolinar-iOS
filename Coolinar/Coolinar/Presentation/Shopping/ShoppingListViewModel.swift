@@ -36,8 +36,16 @@ final class ShoppingListViewModel {
         self.purchaseHistoryRepository = dependencies.purchaseHistoryRepository
     }
 
+    var checkedManualItems: [ShoppingListItem] {
+        calculation.manualItems.filter { $0.isPurchased }
+    }
+
     var checkedCount: Int {
-        checkedRequirements.count
+        checkedRequirements.count + checkedManualItems.count
+    }
+
+    var hasCheckedCatalogProducts: Bool {
+        !checkedRequirements.isEmpty || checkedManualItems.contains { $0.productID != nil }
     }
 
     var totalItemsCount: Int {
@@ -95,14 +103,15 @@ final class ShoppingListViewModel {
     }
 
     func commitCheckedPurchases() async {
-        guard !checkedRequirements.isEmpty else { return }
+        let purchasedManual = checkedManualItems
+        guard checkedCount > 0 else { return }
 
-        var updatedFridgeItems: [FridgeItem] = []
+        var fridgeUpdatesByProductID: [UUID: FridgeItem] = [:]
         var records: [PurchaseRecord] = []
         let now = Date()
 
         for pending in checkedRequirements.values {
-            let existing = fridgeByProductID[pending.product.id]
+            let existing = fridgeUpdatesByProductID[pending.product.id] ?? fridgeByProductID[pending.product.id]
             let result = CostAndDeductionEngine.completePurchase(
                 householdID: householdID,
                 product: pending.product,
@@ -111,14 +120,37 @@ final class ShoppingListViewModel {
                 existingFridgeItem: existing,
                 purchasedAt: now
             )
-            updatedFridgeItems.append(result.updatedFridgeItem)
+            fridgeUpdatesByProductID[pending.product.id] = result.updatedFridgeItem
             records.append(result.purchaseRecord)
         }
 
+        for item in purchasedManual {
+            if let productID = item.productID, let product = productsByID[productID] {
+                let qty = item.quantityInBaseUnit ?? (product.baseUnit == .piece ? 1 : 500)
+                let price = item.purchasedPriceTotal ?? 0
+                let existing = fridgeUpdatesByProductID[product.id] ?? fridgeByProductID[product.id]
+                let result = CostAndDeductionEngine.completePurchase(
+                    householdID: householdID,
+                    product: product,
+                    purchasedQuantityInBaseUnit: qty,
+                    totalPrice: price,
+                    existingFridgeItem: existing,
+                    purchasedAt: now
+                )
+                fridgeUpdatesByProductID[product.id] = result.updatedFridgeItem
+                records.append(result.purchaseRecord)
+            }
+        }
+
         do {
-            try await fridgeRepository.upsertBatch(updatedFridgeItems)
+            if !fridgeUpdatesByProductID.isEmpty {
+                try await fridgeRepository.upsertBatch(Array(fridgeUpdatesByProductID.values))
+            }
             for record in records {
                 try await purchaseHistoryRepository.recordPurchase(record)
+            }
+            for item in purchasedManual {
+                try await shoppingRepository.delete(id: item.id)
             }
             checkedRequirements.removeAll()
             await load()
