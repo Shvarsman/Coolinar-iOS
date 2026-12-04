@@ -67,6 +67,7 @@ struct RecipeDetailView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle(currentRecipe.title)
         .navigationBarTitleDisplayMode(.large)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
