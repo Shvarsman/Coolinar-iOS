@@ -81,14 +81,17 @@ struct ShoppingListView: View {
                                     Task { await viewModel.commitCheckedPurchases() }
                                 } label: {
                                     Label(
-                                        viewModel.hasCheckedCatalogProducts ? "В запасы" : "Очистить",
+                                        viewModel.hasCheckedCatalogProducts ? "В запасы" : "Убрать",
                                         systemImage: viewModel.hasCheckedCatalogProducts ? "arrow.right.circle.fill" : "trash"
                                     )
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(CoolinarTheme.olive)
-                                    .textCase(nil)
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(CoolinarTheme.olive, in: Capsule())
                                 }
                                 .buttonStyle(.plain)
+                                .textCase(nil)
                             }
                         }
                     }
