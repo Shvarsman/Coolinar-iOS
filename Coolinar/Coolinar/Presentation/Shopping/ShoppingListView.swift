@@ -10,7 +10,7 @@ struct ShoppingListView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
             if isCompletelyEmpty {
                 ContentUnavailableView(
                     "Список покупок пуст",
@@ -19,9 +19,9 @@ struct ShoppingListView: View {
                 )
             } else {
                 List {
-                    if !viewModel.calculation.requirements.isEmpty {
+                    if !uncheckedRequirements.isEmpty {
                         Section {
-                            ForEach(viewModel.calculation.requirements) { req in
+                            ForEach(uncheckedRequirements) { req in
                                 requirementRow(req)
                             }
                         } header: {
@@ -37,9 +37,9 @@ struct ShoppingListView: View {
                         }
                     }
 
-                    if !viewModel.calculation.manualItems.isEmpty {
+                    if !uncheckedManualItems.isEmpty {
                         Section("Добавлено вручную") {
-                            ForEach(viewModel.calculation.manualItems) { item in
+                            ForEach(uncheckedManualItems) { item in
                                 manualRow(item)
                             }
                         }
@@ -64,12 +64,25 @@ struct ShoppingListView: View {
                             }
                         }
                     }
+
+                    if !checkedRequirementsList.isEmpty || !checkedManualItemsList.isEmpty {
+                        Section("Куплено (\(viewModel.checkedCount))") {
+                            ForEach(checkedRequirementsList) { req in
+                                requirementRow(req)
+                            }
+                            ForEach(checkedManualItemsList) { item in
+                                manualRow(item)
+                            }
+                        }
+                    }
                 }
                 .listStyle(.insetGrouped)
+                .animation(.snappy, value: viewModel.checkedCount)
             }
-
+        }
+        .safeAreaInset(edge: .bottom) {
             if viewModel.checkedCount > 0 {
-                commitBar
+                commitFloatingButton
             }
         }
         .background(CoolinarTheme.warmBackground)
@@ -115,6 +128,22 @@ struct ShoppingListView: View {
         viewModel.calculation.requirements.isEmpty &&
         viewModel.calculation.manualItems.isEmpty &&
         viewModel.calculation.tasteReminders.isEmpty
+    }
+
+    private var uncheckedRequirements: [ShoppingRequirement] {
+        viewModel.calculation.requirements.filter { viewModel.checkedRequirements[$0.product.id] == nil }
+    }
+
+    private var checkedRequirementsList: [ShoppingRequirement] {
+        viewModel.calculation.requirements.filter { viewModel.checkedRequirements[$0.product.id] != nil }
+    }
+
+    private var uncheckedManualItems: [ShoppingListItem] {
+        viewModel.calculation.manualItems.filter { !$0.isPurchased }
+    }
+
+    private var checkedManualItemsList: [ShoppingListItem] {
+        viewModel.calculation.manualItems.filter { $0.isPurchased }
     }
 
     private func requirementRow(_ req: ShoppingRequirement) -> some View {
@@ -215,27 +244,27 @@ struct ShoppingListView: View {
         }
     }
 
-    private var commitBar: some View {
-        VStack(spacing: 0) {
-            Button {
-                Task { await viewModel.commitCheckedPurchases() }
-            } label: {
-                Text(
-                    viewModel.hasCheckedCatalogProducts
-                        ? "Перенести в запасы (\(viewModel.checkedCount))"
-                        : "Убрать купленное (\(viewModel.checkedCount))"
-                )
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(CoolinarTheme.olive)
-            .padding(.horizontal)
-            .padding(.vertical, 10)
+    private var commitFloatingButton: some View {
+        Button {
+            Task { await viewModel.commitCheckedPurchases() }
+        } label: {
+            Label(
+                viewModel.hasCheckedCatalogProducts
+                    ? "В запасы (\(viewModel.checkedCount))"
+                    : "Убрать купленное (\(viewModel.checkedCount))",
+                systemImage: viewModel.hasCheckedCatalogProducts ? "arrow.right.circle.fill" : "trash"
+            )
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 13)
+            .background(CoolinarTheme.olive, in: Capsule())
+            .shadow(color: Color.black.opacity(0.16), radius: 10, y: 4)
         }
-        .background(.ultraThinMaterial)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 8)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 
