@@ -66,23 +66,35 @@ struct ShoppingListView: View {
                     }
 
                     if !checkedRequirementsList.isEmpty || !checkedManualItemsList.isEmpty {
-                        Section("Куплено (\(viewModel.checkedCount))") {
+                        Section {
                             ForEach(checkedRequirementsList) { req in
                                 requirementRow(req)
                             }
                             ForEach(checkedManualItemsList) { item in
                                 manualRow(item)
                             }
+                        } header: {
+                            HStack {
+                                Text("Куплено (\(viewModel.checkedCount))")
+                                Spacer()
+                                Button {
+                                    Task { await viewModel.commitCheckedPurchases() }
+                                } label: {
+                                    Label(
+                                        viewModel.hasCheckedCatalogProducts ? "В запасы" : "Очистить",
+                                        systemImage: viewModel.hasCheckedCatalogProducts ? "arrow.right.circle.fill" : "trash"
+                                    )
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(CoolinarTheme.olive)
+                                    .textCase(nil)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
                 }
                 .listStyle(.insetGrouped)
                 .animation(.snappy, value: viewModel.checkedCount)
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            if viewModel.checkedCount > 0 {
-                commitFloatingButton
             }
         }
         .background(CoolinarTheme.warmBackground)
@@ -242,29 +254,6 @@ struct ShoppingListView: View {
                 Label("Удалить", systemImage: "trash")
             }
         }
-    }
-
-    private var commitFloatingButton: some View {
-        Button {
-            Task { await viewModel.commitCheckedPurchases() }
-        } label: {
-            Label(
-                viewModel.hasCheckedCatalogProducts
-                    ? "В запасы (\(viewModel.checkedCount))"
-                    : "Убрать купленное (\(viewModel.checkedCount))",
-                systemImage: viewModel.hasCheckedCatalogProducts ? "arrow.right.circle.fill" : "trash"
-            )
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 22)
-            .padding(.vertical, 13)
-            .background(CoolinarTheme.olive, in: Capsule())
-            .shadow(color: Color.black.opacity(0.16), radius: 10, y: 4)
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 8)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 
