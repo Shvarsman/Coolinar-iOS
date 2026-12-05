@@ -66,6 +66,7 @@ final class ProfileAndBudgetViewModel {
             )
 
             self.settings = loadedSettings
+            CoolinarCurrency.currentCode = loadedSettings.currency
             self.recentPurchases = records
 
             let recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
@@ -115,6 +116,7 @@ final class ProfileAndBudgetViewModel {
 
     func saveSettings() async {
         settings.updatedAt = Date()
+        CoolinarCurrency.currentCode = settings.currency
         do {
             try await plannerSettingsRepository.save(settings)
         } catch {

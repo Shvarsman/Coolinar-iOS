@@ -29,7 +29,7 @@ struct ShoppingListView: View {
                                 Text("Нужно купить")
                                 Spacer()
                                 if viewModel.calculation.estimatedTotalCost > 0 {
-                                    Text("План: ~\(Int(viewModel.calculation.estimatedTotalCost.rounded())) \(CoolinarCurrency.defaultCode)")
+                                    Text("План: ~\(Int(viewModel.calculation.estimatedTotalCost.rounded())) \(CoolinarCurrency.currentSymbol)")
                                         .font(.caption.weight(.medium))
                                         .foregroundStyle(CoolinarTheme.olive)
                                 }
@@ -188,7 +188,7 @@ struct ShoppingListView: View {
                     .foregroundStyle(isChecked ? .secondary : .primary)
 
                 if let pending, pending.totalPrice > 0 {
-                    Text("Куплено за \(Int(pending.totalPrice.rounded())) \(CoolinarCurrency.defaultCode)")
+                    Text("Куплено за \(Int(pending.totalPrice.rounded())) \(CoolinarCurrency.currentSymbol)")
                         .font(.caption)
                         .foregroundStyle(CoolinarTheme.olive)
                 }

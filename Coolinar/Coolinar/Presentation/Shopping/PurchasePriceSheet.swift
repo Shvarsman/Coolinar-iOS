@@ -63,7 +63,7 @@ struct PurchasePriceSheet: View {
     private var calculatedUnitPriceText: String? {
         guard parsedTotalPrice > 0, quantityInBaseUnit > 0 else { return nil }
         let perBase = parsedTotalPrice / quantityInBaseUnit
-        let code = CoolinarCurrency.defaultCode
+        let code = CoolinarCurrency.currentSymbol
         switch requirement.product.baseUnit {
         case .gram: return "~\(Int((perBase * 1000).rounded())) \(code)/кг"
         case .milliliter: return "~\(Int((perBase * 1000).rounded())) \(code)/л"
@@ -139,7 +139,7 @@ struct PurchasePriceSheet: View {
                             TextField("0", text: $totalPriceText)
                                 .keyboardType(.decimalPad)
                                 .font(.title2.weight(.semibold))
-                            Text(CoolinarCurrency.defaultCode)
+                            Text(CoolinarCurrency.currentSymbol)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.secondary)
                         }

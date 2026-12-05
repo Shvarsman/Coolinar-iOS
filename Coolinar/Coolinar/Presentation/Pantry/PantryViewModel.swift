@@ -30,11 +30,11 @@ struct FridgeProductDisplayItem: Identifiable, Equatable {
         guard let pricePerBase = fridgeItem.lastPricePerBaseUnit, pricePerBase > 0 else { return nil }
         switch product.baseUnit {
         case .gram:
-            return "\(Int((pricePerBase * 1000).rounded())) \(CoolinarCurrency.defaultCode)/кг"
+            return "\(Int((pricePerBase * 1000).rounded())) \(CoolinarCurrency.currentSymbol)/кг"
         case .milliliter:
-            return "\(Int((pricePerBase * 1000).rounded())) \(CoolinarCurrency.defaultCode)/л"
+            return "\(Int((pricePerBase * 1000).rounded())) \(CoolinarCurrency.currentSymbol)/л"
         case .piece:
-            return "\(Int(pricePerBase.rounded())) \(CoolinarCurrency.defaultCode)/шт"
+            return "\(Int(pricePerBase.rounded())) \(CoolinarCurrency.currentSymbol)/шт"
         }
     }
 

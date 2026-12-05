@@ -553,6 +553,16 @@ public struct PurchaseRecord: Identifiable, Codable, Sendable, Hashable {
 
 public enum CoolinarCurrency {
     public static let defaultCode = "BYN"
+    private static let storageKey = "coolinarCurrencyCode"
+
+    public static var currentCode: String {
+        get { UserDefaults.standard.string(forKey: storageKey) ?? defaultCode }
+        set { UserDefaults.standard.set(newValue, forKey: storageKey) }
+    }
+
+    public static var currentSymbol: String {
+        symbol(for: currentCode)
+    }
 
     public static func symbol(for code: String) -> String {
         switch code {

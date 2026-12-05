@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BudgetAnalyticsView: View {
     @Bindable var viewModel: ProfileAndBudgetViewModel
+    private let ruLocale = Locale(identifier: "ru_RU")
 
     var body: some View {
         ScrollView {
@@ -53,8 +54,24 @@ struct BudgetAnalyticsView: View {
 
     private var monthlyComparisonCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Месяц")
-                .font(.headline)
+            HStack {
+                Text("Месяц")
+                    .font(.headline)
+                Spacer()
+                if viewModel.previousMonthSpent > 0 {
+                    let delta = viewModel.actualMonthlySpent - viewModel.previousMonthSpent
+                    let percent = Int(((delta / viewModel.previousMonthSpent) * 100).rounded())
+                    Text(percent >= 0 ? "+\(percent)%" : "\(percent)%")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(percent > 0 ? CoolinarTheme.warmAmber : CoolinarTheme.olive)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            (percent > 0 ? CoolinarTheme.warmAmber : CoolinarTheme.olive).opacity(0.14),
+                            in: Capsule()
+                        )
+                }
+            }
 
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -123,7 +140,7 @@ struct BudgetAnalyticsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(record.itemName)
                                 .font(.subheadline.weight(.medium))
-                            Text(record.purchasedAt.formatted(.dateTime.day().month().hour().minute()))
+                            Text(record.purchasedAt.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(ruLocale)))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

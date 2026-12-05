@@ -191,7 +191,7 @@ struct ProductCardEditorView: View {
                         TextField("Не указана", text: $standardUnitPriceText)
                             .keyboardType(.decimalPad)
                             .font(.title3.weight(.medium))
-                        Text(CoolinarCurrency.defaultCode)
+                        Text(CoolinarCurrency.currentSymbol)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }

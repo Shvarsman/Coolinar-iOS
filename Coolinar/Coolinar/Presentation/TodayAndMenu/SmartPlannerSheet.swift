@@ -6,28 +6,34 @@ struct SmartPlannerSheet: View {
     let recipes: [Recipe]
     let recipesByID: [UUID: Recipe]
     let defaultServings: Int
+    let initialMealTypes: [MealType]
     let onGenerate: (Int, [MealType], Int, SmartPlannerMode) -> [MealSlot]
     let onApply: ([MealSlot]) async -> Void
 
     @State private var daysCount = 7
-    @State private var selectedMealTypes: Set<MealType> = [.breakfast, .lunch, .dinner]
+    @State private var selectedMealTypes: Set<MealType>
     @State private var servings: Int
     @State private var mode: SmartPlannerMode = .maxFromFridge
     @State private var draftSlots: [MealSlot] = []
+
+    private let ruLocale = Locale(identifier: "ru_RU")
 
     init(
         recipes: [Recipe],
         recipesByID: [UUID: Recipe],
         defaultServings: Int,
+        initialMealTypes: [MealType] = [.breakfast, .lunch, .dinner],
         onGenerate: @escaping (Int, [MealType], Int, SmartPlannerMode) -> [MealSlot],
         onApply: @escaping ([MealSlot]) async -> Void
     ) {
         self.recipes = recipes
         self.recipesByID = recipesByID
         self.defaultServings = defaultServings
+        self.initialMealTypes = initialMealTypes.isEmpty ? [.breakfast, .lunch, .dinner] : initialMealTypes
         self.onGenerate = onGenerate
         self.onApply = onApply
         _servings = State(initialValue: defaultServings)
+        _selectedMealTypes = State(initialValue: Set(self.initialMealTypes))
     }
 
     var body: some View {
@@ -55,6 +61,16 @@ struct SmartPlannerSheet: View {
                         } else {
                             dismiss()
                         }
+                    }
+                    .foregroundStyle(.primary)
+                }
+
+                if !draftSlots.isEmpty {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Заново") {
+                            generateDraft()
+                        }
+                        .foregroundStyle(CoolinarTheme.olive)
                     }
                 }
             }
@@ -84,6 +100,7 @@ struct SmartPlannerSheet: View {
                             }
                         }
                     ))
+                    .tint(CoolinarTheme.olive)
                 }
             }
 
@@ -98,12 +115,13 @@ struct SmartPlannerSheet: View {
 
             Section {
                 Button {
-                    let orderedTypes = MealType.allCases.filter { selectedMealTypes.contains($0) }
-                    draftSlots = onGenerate(daysCount, orderedTypes, servings, mode)
+                    generateDraft()
                 } label: {
                     Label("Подобрать меню", systemImage: "sparkles")
                         .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(CoolinarTheme.olive)
@@ -112,36 +130,59 @@ struct SmartPlannerSheet: View {
     }
 
     private var previewList: some View {
-        VStack(spacing: 0) {
-            List {
-                ForEach(groupedDraft, id: \.date) { group in
-                    Section(group.date.formatted(.dateTime.weekday(.abbreviated).day().month())) {
-                        ForEach(group.slots) { slot in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(slot.mealType.localizedTitle)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    Text(recipesByID[slot.recipeID]?.title ?? "Блюдо")
-                                        .font(.body.weight(.medium))
-                                }
-                                Spacer()
-                                if recipes.count > 1 {
-                                    Button {
-                                        swapSlot(slot)
-                                    } label: {
-                                        Image(systemName: "arrow.triangle.2.circlepath")
-                                            .foregroundStyle(CoolinarTheme.olive)
+        List {
+            ForEach(groupedDraft, id: \.date) { group in
+                Section(group.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(ruLocale)).capitalized) {
+                    ForEach(group.slots) { slot in
+                        let recipe = recipesByID[slot.recipeID]
+                        HStack(spacing: 12) {
+                            if let recipe {
+                                if let path = recipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+                                    RecipeImageView(path: path, contentMode: .fill)
+                                        .frame(width: 38, height: 38)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                } else {
+                                    ZStack {
+                                        CoolinarTheme.olive.opacity(0.10)
+                                        DishCategoryIllustration(category: recipe.category, isAccent: true)
+                                            .scaleEffect(0.5)
                                     }
-                                    .buttonStyle(.plain)
+                                    .frame(width: 38, height: 38)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 }
+                            }
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(slot.mealType.localizedTitle) • \(slot.servings) порц.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(recipe?.title ?? "Блюдо")
+                                    .font(.body.weight(.medium))
+                                    .lineLimit(1)
+                            }
+
+                            Spacer()
+
+                            if recipes.count > 1 {
+                                Button {
+                                    swapSlot(slot)
+                                } label: {
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                        .font(.subheadline)
+                                        .foregroundStyle(CoolinarTheme.olive)
+                                        .frame(width: 32, height: 32)
+                                        .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Заменить блюдо")
                             }
                         }
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-
+        }
+        .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
             Button {
                 Task {
                     await onApply(draftSlots)
@@ -150,14 +191,21 @@ struct SmartPlannerSheet: View {
             } label: {
                 Text("Применить к меню (\(draftSlots.count))")
                     .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 14)
+                    .background(CoolinarTheme.olive, in: Capsule())
+                    .shadow(color: Color.black.opacity(0.14), radius: 8, y: 4)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(CoolinarTheme.olive)
-            .padding()
-            .background(.ultraThinMaterial)
+            .buttonStyle(.plain)
+            .padding(.horizontal)
+            .padding(.bottom, 8)
         }
+    }
+
+    private func generateDraft() {
+        let orderedTypes = MealType.allCases.filter { selectedMealTypes.contains($0) }
+        draftSlots = onGenerate(daysCount, orderedTypes, servings, mode)
     }
 
     private var groupedDraft: [(date: Date, slots: [MealSlot])] {

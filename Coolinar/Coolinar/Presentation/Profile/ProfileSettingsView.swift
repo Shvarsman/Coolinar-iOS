@@ -2,14 +2,17 @@ import SwiftUI
 
 struct ProfileSettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @State private var viewModel: ProfileAndBudgetViewModel
+    let onDidUpdateSettings: (() async -> Void)?
 
     private let weekdays: [(id: Int, short: String)] = [
         (1, "Пн"), (2, "Вт"), (3, "Ср"), (4, "Чт"), (5, "Пт"), (6, "Сб"), (7, "Вс")
     ]
 
-    init(dependencies: AppDependencies) {
+    init(dependencies: AppDependencies, onDidUpdateSettings: (() async -> Void)? = nil) {
         _viewModel = State(initialValue: ProfileAndBudgetViewModel(dependencies: dependencies))
+        self.onDidUpdateSettings = onDidUpdateSettings
     }
 
     var body: some View {
@@ -54,7 +57,10 @@ struct ProfileSettingsView: View {
                             get: { viewModel.settings.defaultServings },
                             set: { newValue in
                                 viewModel.settings.defaultServings = newValue
-                                Task { await viewModel.saveSettings() }
+                                Task {
+                                    await viewModel.saveSettings()
+                                    await onDidUpdateSettings?()
+                                }
                             }
                         ),
                         in: 1...12
@@ -67,7 +73,10 @@ struct ProfileSettingsView: View {
                             ForEach(weekdays, id: \.id) { day in
                                 let active = viewModel.settings.cookingWeekdays.contains(day.id)
                                 Button {
-                                    Task { await viewModel.toggleCookingWeekday(day.id) }
+                                    Task {
+                                        await viewModel.toggleCookingWeekday(day.id)
+                                        await onDidUpdateSettings?()
+                                    }
                                 } label: {
                                     Text(day.short)
                                         .font(.caption.weight(.semibold))
@@ -89,7 +98,10 @@ struct ProfileSettingsView: View {
                         get: { viewModel.settings.currency },
                         set: { newValue in
                             viewModel.settings.currency = newValue
-                            Task { await viewModel.saveSettings() }
+                            Task {
+                                await viewModel.saveSettings()
+                                await onDidUpdateSettings?()
+                            }
                         }
                     )) {
                         Text("BYN").tag("BYN")
@@ -105,9 +117,24 @@ struct ProfileSettingsView: View {
                             type.localizedTitle,
                             isOn: Binding(
                                 get: { viewModel.settings.enabledMealTypes.contains(type) },
-                                set: { _ in Task { await viewModel.toggleMealType(type) } }
+                                set: { _ in
+                                    Task {
+                                        await viewModel.toggleMealType(type)
+                                        await onDidUpdateSettings?()
+                                    }
+                                }
                             )
                         )
+                    }
+                }
+
+                Section {
+                    Button {
+                        hasCompletedOnboarding = false
+                        dismiss()
+                    } label: {
+                        Label("Пройти онбординг заново", systemImage: "sparkles.rectangle.stack")
+                            .foregroundStyle(CoolinarTheme.olive)
                     }
                 }
             }
@@ -115,7 +142,10 @@ struct ProfileSettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Готово") { dismiss() }
+                    Button("Готово") {
+                        Task { await onDidUpdateSettings?() }
+                        dismiss()
+                    }
                 }
             }
             .task {

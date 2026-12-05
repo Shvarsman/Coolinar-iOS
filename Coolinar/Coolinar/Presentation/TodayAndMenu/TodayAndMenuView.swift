@@ -124,13 +124,16 @@ struct TodayAndMenuView: View {
             }
         }
         .sheet(isPresented: $isShowingProfile) {
-            ProfileSettingsView(dependencies: dependencies)
+            ProfileSettingsView(dependencies: dependencies) {
+                await viewModel.load()
+            }
         }
         .sheet(isPresented: $isShowingSmartPlanner) {
             SmartPlannerSheet(
                 recipes: viewModel.allRecipes,
                 recipesByID: viewModel.recipesByID,
                 defaultServings: viewModel.settings.defaultServings,
+                initialMealTypes: viewModel.settings.enabledMealTypes,
                 onGenerate: { days, types, servings, mode in
                     viewModel.generateDraftPlan(daysCount: days, mealTypes: types, servings: servings, mode: mode)
                 },
@@ -442,7 +445,7 @@ struct TodayAndMenuView: View {
                         HStack(spacing: 6) {
                             Text("\(item.slot.servings) порц.")
                             if let cost = item.estimatedCost, cost > 0 {
-                                Text("• ~\(Int(cost.rounded())) \(CoolinarCurrency.defaultCode)")
+                                Text("• ~\(Int(cost.rounded())) \(CoolinarCurrency.currentSymbol)")
                             }
                         }
                         .font(.caption)

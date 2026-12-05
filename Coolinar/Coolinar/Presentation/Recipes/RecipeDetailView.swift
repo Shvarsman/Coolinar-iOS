@@ -123,7 +123,7 @@ struct RecipeDetailView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("~\(Int(total.rounded())) \(CoolinarCurrency.defaultCode)")
+                    Text("~\(Int(total.rounded())) \(CoolinarCurrency.currentSymbol)")
                         .font(.headline)
                         .foregroundStyle(.primary)
                     if let perServing = estimate.costPerServing, perServing > 0 {
