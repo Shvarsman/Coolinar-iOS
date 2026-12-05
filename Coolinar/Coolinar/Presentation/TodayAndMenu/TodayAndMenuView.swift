@@ -105,16 +105,12 @@ struct TodayAndMenuView: View {
         .task {
             await viewModel.load()
         }
-        .onChange(of: selectedDetailSlot) { _, newValue in
-            if newValue == nil {
-                Task { await viewModel.load() }
-            }
-        }
         .navigationDestination(item: $selectedDetailSlot) { slotItem in
             RecipeDetailView(
                 recipe: slotItem.recipe,
                 viewModel: recipesViewModel,
-                initialServings: slotItem.slot.servings
+                initialServings: slotItem.slot.servings,
+                onDidMutate: { await viewModel.load() }
             )
         }
         .navigationDestination(isPresented: $isShowingCookingSetup) {

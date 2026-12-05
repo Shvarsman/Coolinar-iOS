@@ -9,6 +9,7 @@ private enum RecipesLayoutMode: String {
 struct RecipesView: View {
     @State private var viewModel: RecipesViewModel
     @State private var isShowingCreator = false
+    @State private var selectedRecipe: Recipe?
     @AppStorage("recipesLayoutMode") private var layoutModeRaw: String = RecipesLayoutMode.list.rawValue
 
     init(dependencies: AppDependencies) {
@@ -40,8 +41,8 @@ struct RecipesView: View {
                             spacing: 12
                         ) {
                             ForEach(viewModel.filteredItems) { item in
-                                NavigationLink {
-                                    RecipeDetailView(recipe: item.recipe, viewModel: viewModel)
+                                Button {
+                                    selectedRecipe = item.recipe
                                 } label: {
                                     RecipeGridCard(item: item) {
                                         Task { await viewModel.toggleFavorite(item.recipe) }
@@ -58,8 +59,8 @@ struct RecipesView: View {
                     } else {
                         LazyVStack(spacing: 12) {
                             ForEach(viewModel.filteredItems) { item in
-                                NavigationLink {
-                                    RecipeDetailView(recipe: item.recipe, viewModel: viewModel)
+                                Button {
+                                    selectedRecipe = item.recipe
                                 } label: {
                                     RecipeListCard(item: item) {
                                         Task { await viewModel.toggleFavorite(item.recipe) }
@@ -110,6 +111,9 @@ struct RecipesView: View {
             ) { newRecipe in
                 await viewModel.saveRecipe(newRecipe)
             }
+        }
+        .navigationDestination(item: $selectedRecipe) { recipe in
+            RecipeDetailView(recipe: recipe, viewModel: viewModel)
         }
     }
 

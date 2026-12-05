@@ -56,7 +56,7 @@ struct CookingSetupView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Выбор блюд")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
+        .toolbarVisibility(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
             if !selectedSelections.isEmpty {
                 Button {

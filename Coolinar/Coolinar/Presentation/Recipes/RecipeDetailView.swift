@@ -4,13 +4,20 @@ import UIKit
 struct RecipeDetailView: View {
     let recipe: Recipe
     @Bindable var viewModel: RecipesViewModel
+    let onDidMutate: (() async -> Void)?
 
     @State private var selectedServings: Int
     @State private var isShowingEditor = false
 
-    init(recipe: Recipe, viewModel: RecipesViewModel, initialServings: Int? = nil) {
+    init(
+        recipe: Recipe,
+        viewModel: RecipesViewModel,
+        initialServings: Int? = nil,
+        onDidMutate: (() async -> Void)? = nil
+    ) {
         self.recipe = recipe
         self.viewModel = viewModel
+        self.onDidMutate = onDidMutate
         _selectedServings = State(initialValue: initialServings ?? recipe.baseServings)
     }
 
@@ -66,8 +73,8 @@ struct RecipeDetailView: View {
         }
         .background(CoolinarTheme.warmBackground)
         .navigationTitle(currentRecipe.title)
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar(.hidden, for: .tabBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
         .task {
             if viewModel.items.isEmpty {
                 await viewModel.load()
@@ -76,7 +83,10 @@ struct RecipeDetailView: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
-                    Task { await viewModel.toggleFavorite(currentRecipe) }
+                    Task {
+                        await viewModel.toggleFavorite(currentRecipe)
+                        await onDidMutate?()
+                    }
                 } label: {
                     Image(systemName: currentRecipe.isFavorite ? "heart.fill" : "heart")
                         .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.olive : .primary)
@@ -95,6 +105,7 @@ struct RecipeDetailView: View {
                 fridgeProductIDs: viewModel.fridgeProductIDs
             ) { updated in
                 await viewModel.saveRecipe(updated)
+                await onDidMutate?()
             }
         }
     }

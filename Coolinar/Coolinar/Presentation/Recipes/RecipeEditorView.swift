@@ -79,7 +79,7 @@ struct RecipeEditorView: View {
         .navigationTitle(existingRecipe == nil ? "Новый рецепт" : "Редактировать")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .tabBar)
+        .toolbarVisibility(.hidden, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Отмена") { dismiss() }
