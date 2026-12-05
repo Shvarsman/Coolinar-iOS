@@ -200,4 +200,58 @@ struct CoolinarDomainTests {
         let uniqueRecipeIDs = Set(plan.map(\.recipeID))
         #expect(uniqueRecipeIDs.count == 2)
     }
+
+    @Test("Deducts shared ingredients atomically across multiple dishes and clamps at zero")
+    func multiDishDeduction() {
+        let householdID = UUID()
+        let flour = Product(householdID: householdID, name: "Мука", category: .grains, baseUnit: .gram)
+        let milk = Product(householdID: householdID, name: "Молоко", category: .dairy, baseUnit: .milliliter)
+
+        let pancakes = Recipe(
+            householdID: householdID,
+            title: "Блины",
+            category: .breadBaking,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: flour.id, quantity: 200, unit: .gram),
+                RecipeIngredient(productID: milk.id, quantity: 300, unit: .milliliter)
+            ]
+        )
+        let sauce = Recipe(
+            householdID: householdID,
+            title: "Бешамель",
+            category: .sidesSauces,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: flour.id, quantity: 100, unit: .gram),
+                RecipeIngredient(productID: milk.id, quantity: 500, unit: .milliliter)
+            ]
+        )
+
+        let fridge = [
+            FridgeItem(householdID: householdID, productID: flour.id, quantityInBaseUnit: 500),
+            FridgeItem(householdID: householdID, productID: milk.id, quantityInBaseUnit: 600)
+        ]
+
+        let updated = CostAndDeductionEngine.deductIngredients(
+            dishes: [(recipe: pancakes, servings: 2), (recipe: sauce, servings: 2)],
+            productsByID: [flour.id: flour, milk.id: milk],
+            fridgeItems: fridge
+        )
+
+        let updatedByID = Dictionary(uniqueKeysWithValues: updated.map { ($0.productID, $0) })
+        #expect(updatedByID[flour.id]?.quantityInBaseUnit == 200)
+        #expect(updatedByID[milk.id]?.quantityInBaseUnit == 0)
+    }
+
+    @Test("Maps legacy RecipeCategory raw values to the 12 current categories")
+    func legacyRecipeCategoryMapping() {
+        #expect(RecipeCategory(legacyRawValue: "breakfast") == .breadBaking)
+        #expect(RecipeCategory(legacyRawValue: "soup") == .soups)
+        #expect(RecipeCategory(legacyRawValue: "main") == .mainMeat)
+        #expect(RecipeCategory(legacyRawValue: "salad") == .saladsAndAppetizers)
+        #expect(RecipeCategory(legacyRawValue: "dessert") == .desserts)
+        #expect(RecipeCategory(legacyRawValue: "snack") == .other)
+        #expect(RecipeCategory(legacyRawValue: "main_fish_seafood") == .mainFishSeafood)
+    }
 }

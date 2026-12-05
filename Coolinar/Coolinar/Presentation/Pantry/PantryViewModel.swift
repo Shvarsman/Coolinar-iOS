@@ -1,21 +1,6 @@
 import Foundation
 import Observation
 
-enum PantrySegment: String, CaseIterable, Identifiable {
-    case preparedDishes = "Готовые блюда"
-    case products = "Продукты"
-
-    var id: String { rawValue }
-}
-
-struct PreparedDishDisplayItem: Identifiable, Equatable {
-    let dish: PreparedDish
-    let recipeTitle: String
-    let recipeCategory: RecipeCategory
-
-    var id: UUID { dish.id }
-}
-
 struct FridgeProductDisplayItem: Identifiable, Equatable {
     let fridgeItem: FridgeItem
     let product: Product
@@ -70,15 +55,11 @@ final class PantryViewModel {
     private let householdID: UUID
     private let productRepository: ProductRepository
     private let fridgeRepository: FridgeRepository
-    private let preparedDishRepository: PreparedDishRepository
-    private let recipeRepository: RecipeRepository
 
-    var selectedSegment: PantrySegment = .products
     var searchText: String = ""
     var selectedCategory: ProductCategory?
     var onlyExpiringSoon: Bool = false
 
-    private(set) var preparedDishes: [PreparedDishDisplayItem] = []
     private(set) var fridgeProducts: [FridgeProductDisplayItem] = []
     private(set) var allProducts: [Product] = []
     private(set) var isLoading = false
@@ -89,8 +70,6 @@ final class PantryViewModel {
         self.householdID = dependencies.currentHouseholdID
         self.productRepository = dependencies.productRepository
         self.fridgeRepository = dependencies.fridgeRepository
-        self.preparedDishRepository = dependencies.preparedDishRepository
-        self.recipeRepository = dependencies.recipeRepository
     }
 
     /// Только те категории, продукты которых реально есть в холодильнике.
@@ -128,14 +107,11 @@ final class PantryViewModel {
         do {
             async let productsTask = productRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
-            async let dishesTask = preparedDishRepository.fetchActive(householdID: householdID)
-            async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
 
-            let (products, fridge, dishes, recipes) = try await (productsTask, fridgeTask, dishesTask, recipesTask)
+            let (products, fridge) = try await (productsTask, fridgeTask)
             self.allProducts = products
 
             let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
-            let recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
 
             self.fridgeProducts = fridge.compactMap { item in
                 guard item.quantityInBaseUnit > 0, let product = productsByID[item.productID] else { return nil }
@@ -148,52 +124,8 @@ final class PantryViewModel {
             if onlyExpiringSoon && expiringCount == 0 {
                 self.onlyExpiringSoon = false
             }
-
-            self.preparedDishes = dishes.compactMap { dish in
-                guard let recipe = recipesByID[dish.recipeID] else { return nil }
-                return PreparedDishDisplayItem(
-                    dish: dish,
-                    recipeTitle: recipe.title,
-                    recipeCategory: recipe.category
-                )
-            }
         } catch {
             errorMessage = "Не удалось загрузить запасы: \(error.localizedDescription)"
-        }
-    }
-
-    func consumeOneServing(for item: PreparedDishDisplayItem) async {
-        let updated = CostAndDeductionEngine.consumePreparedDish(item.dish, servings: 1)
-        do {
-            try await preparedDishRepository.save(updated)
-            await load()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func addOneServing(for item: PreparedDishDisplayItem) async {
-        var updated = item.dish
-        updated.remainingServings += 1
-        updated.cookedServings = max(updated.cookedServings, updated.remainingServings)
-        updated.updatedAt = Date()
-        do {
-            try await preparedDishRepository.save(updated)
-            await load()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func finishPreparedDish(_ item: PreparedDishDisplayItem) async {
-        var updated = item.dish
-        updated.remainingServings = 0
-        updated.updatedAt = Date()
-        do {
-            try await preparedDishRepository.save(updated)
-            await load()
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 

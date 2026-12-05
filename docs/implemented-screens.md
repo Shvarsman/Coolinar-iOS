@@ -1,134 +1,77 @@
 # Реализованные экраны, шторки и алерты Coolinar (iOS)
 
-**Актуально на:** 2026-11-30  
-**Всего UI-единиц в коде:** 22 (1 корневой TabView + 6 основных экранов + 12 шторок/подэкранов + 3 алерта/тоста)
+**Актуально на:** 2026-12-06  
+**Корневые вкладки:** `Главная` · `Запасы` · `Покупки` · `Рецепты`
 
 ---
 
-## 0. Корневая навигация
+## 0. Корневая навигация и Онбординг
 
-### 1. `MainTabView`
+### 1. `OnboardingView`
+- **Файл:** [OnboardingView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Onboarding/OnboardingView.swift)
+- **Что делает:** 3-шаговый онбординг при первом запуске (приветствие в едином flat-стиле, настройка порций по умолчанию, валюты, активных приёмов пищи и привычных дней готовки с сохранением в `PlannerSettings`).
+
+### 2. `MainTabView`
 - **Файл:** [MainTabView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Navigation/MainTabView.swift)
-- **Тип:** Системный плавающий Liquid Glass `TabView` (iOS 27+)
-- **Вкладки:** `Сегодня` · `Запасы` · `Покупки` · `Рецепты`
+- **Тип:** Плавающий Liquid Glass `TabView` (iOS 27+) с 4 основными вкладками и реактивным скрытием дока на дочерних экранах (`isAtRoot`).
 
 ---
 
-## 1. Раздел «Сегодня и Меню»
+## 1. Раздел «Главная» (Меню и Календарь)
 
-![Главный экран Сегодня и Меню в симуляторе](screenshots/today_and_menu.png)
-
-### 2. `TodayAndMenuView` (Главный экран)
+### 3. `TodayAndMenuView`
 - **Файл:** [TodayAndMenuView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/TodayAndMenu/TodayAndMenuView.swift)
 - **Что делает:**
-  - Показывает блок **«Уже готово в холодильнике»** (активные `PreparedDish` с кнопкой `Съел 1 порц.`).
-  - Календарь с переключателем **«Неделя» / «Месяц»** и точками-индикаторами на днях с запланированными блюдами.
-  - Список блюд на выбранный день с цветовой индикацией статуса (`Готово в холодильнике`, `Можно приготовить сейчас`, `Не хватает продуктов: N`).
-  - Кнопки в тулбаре: **Профиль** (слева), **Умный помощник (`✨`)** и **Добавить блюдо (`+`)** (справа).
+  - Топбар без лишнего крупного заголовка: **Профиль** слева, кликабельный **«Месяц Год ⌄»** по центру (раскрывает/сворачивает сетку месяца), кнопка **«Сегодня»** (если выбрана не сегодняшняя дата) и **Умный помощник (`✨`)** справа.
+  - Компактная полоса календаря с переключением недель/месяцев горизонтальным свайпом и цветными индикаторами (`olive` — продукты есть / всё готово, `warmAmber` — есть дефицит продуктов).
+  - Информационная строка дня (`4 дек. · Готово X из Y`) и кнопка **`🔥 Готовить`**.
+  - Единая компактная карточка меню дня (`Завтрак`, `Обед`, `Ужин`, `Перекус` из `PlannerSettings.enabledMealTypes`): пустые слоты открывают добавление рецепта, заполненные строки показывают миниатюру, порции, цену и статус (`✓` / `Есть` / `−N`), тап по строке открывает `RecipeDetailView`, а меню действий — смену статуса, порций, замену блюда и удаление.
+  - Компактная лента **«Скоро истекает срок»** (показывается только при наличии скоропортящихся продуктов ≤ 3 дней).
 
-### 3. `SmartPlannerSheet` (Шторка)
-- **Файл:** [SmartPlannerSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/TodayAndMenu/SmartPlannerSheet.swift)
-- **Что делает:**
-  - Шаг 1: выбор горизонта (`3 / 7 / 14 дней`), приёмов пищи, числа порций и режима подбора (`Максимум из остатков`, `Минимальный бюджет`, `Разнообразие`).
-  - Шаг 2: предпросмотр сгенерированного меню по дням, кнопка быстрой замены (`↻`) для любого слота и кнопка **«Применить к меню (N)»**.
-
-### 4. `AddMealSlotSheet` (Шторка)
-- **Файл:** [TodayAndMenuView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/TodayAndMenu/TodayAndMenuView.swift)
-- **Что делает:** ручное добавление рецепта в выбранный день с выбором приёма пищи (`Завтрак`, `Обед`, `Ужин`, `Перекус`) и числа порций.
+### 4. `SmartPlannerSheet`, `AddMealSlotSheet` и `EditSlotServingsSheet`
+- **Файлы:** [SmartPlannerSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/TodayAndMenu/SmartPlannerSheet.swift), [TodayAndMenuView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/TodayAndMenu/TodayAndMenuView.swift)
+- **Что делают:** автоподбор меню (с учётом активных приёмов пищи из профиля, предпросмотром с миниатюрами и быстрой заменой любого слота), добавление/замена блюда с поиском и фильтрами (`Могу сейчас`, `Избранное`), изменение числа порций слота.
 
 ---
 
-## 2. Раздел «Запасы»
+## 2. Отдельный модуль «Готовка»
 
-![Макеты Запасов, шторок и алерта в Figma](screenshots/figma_pantry_kit.png)
+### 5. `CookingSetupView`
+- **Файл:** [CookingSetupView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Cooking/CookingSetupView.swift)
+- **Что делает:** выбор одного или нескольких блюд из меню (или «Можно приготовить сейчас») с настройкой количества порций перед стартом готовки.
 
-### 5. `PantryView` — вкладка «Продукты»
-- **Файл:** [PantryView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Pantry/PantryView.swift)
-- **Что делает:**
-  - Компактный сгруппированный список продуктов дома: парящая SVG-иконка (`32×32`) + название + бейдж срока годности (если истекает/истёк) + количество.
-  - Поиск по названию и умные фильтр-чипы: показываются **только категории, которые реально есть дома** + чип `Скоро испортится (N)`.
-  - Свайп влево для удаления.
-
-### 6. `PantryView` — вкладка «Готовые блюда»
-- **Файл:** [PantryView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Pantry/PantryView.swift)
-- **Что делает:** карточки приготовленных впрок блюд с датой готовки, остатком (`N из M порц.`), кнопкой `Съел 1 порцию`, `+1` и «Доели».
-
-### 7. `ProductDetailSheet` (Шторка карточки товара)
-- **Файл:** [PantryView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Pantry/PantryView.swift)
-- **Что делает:** открывается по тапу на продукт. Большая парящая SVG-иконка (`96×96`), категория, крупный степпер **`−` / `+`** + ручной ввод числа, переключатель единиц (`г ↔ кг`, `мл ↔ л`), переключатель и выбор **срока годности**, поле **цены за 1 единицу**, кнопки **«Сохранить»** и **«Убрать из запасов»**.
-
-### 8. Алерт подтверждения удаления продукта
-- **Файл:** [PantryView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Pantry/PantryView.swift)
-- **Что делает:** в `ProductDetailSheet` перед удалением запрашивает подтверждение: `«Убрать "<название>"?»` (`Отмена` / `Убрать`).
-
-### 9. Undo-плашка удаления (Toast)
-- **Файл:** [PantryView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Pantry/PantryView.swift)
-- **Что делает:** появляется внизу экрана при удалении продукта свайпом (`«Удалено: <название> [Отменить]»`) и позволяет мгновенно вернуть остаток.
-
-### 10. `ProductPickerSheet` — каталог (Шторка)
-- **Файл:** [ProductPickerSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Pantry/ProductPickerSheet.swift)
-- **Что делает:** поиск по 466 продуктам с SVG-иконками, фильтр по категориям, кнопка **«Создать свой продукт»**.
-
-### 11. `ProductPickerSheet` — ввод количества и срока (Подэкран шторки)
-- **Файл:** [ProductPickerSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Pantry/ProductPickerSheet.swift)
-- **Что делает:** ввод количества и единицы, необязательной суммы покупки (`₽`) и срока годности.
-
-### 12. `ProductPickerSheet` — создание своего продукта (Подэкран шторки)
-- **Файл:** [ProductPickerSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Pantry/ProductPickerSheet.swift)
-- **Что делает:** создание пользовательского продукта (название, категория, базовая единица `г / мл / шт`).
-
-### 13. Алерт ошибки в `PantryView`
-- **Файл:** [PantryView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Pantry/PantryView.swift)
-- **Что делает:** системный алерт при ошибке чтения/сохранения данных.
+### 6. `MultiRecipeCookingView`
+- **Файл:** [MultiRecipeCookingView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Cooking/MultiRecipeCookingView.swift)
+- **Что делает:** параллельная готовка 1+ блюд с верхними вкладками-переключателями (таймеры `StepTimerCard` не сбрасываются при переключении вкладок), сворачиваемым списком ингредиентов, фото шагов и финальным списанием использованных продуктов из «Запасов» + отметкой слотов меню как `cooked`.
 
 ---
 
-## 3. Раздел «Покупки»
+## 3. Раздел «Запасы»
 
-### 14. `ShoppingListView`
-- **Файл:** [ShoppingListView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Shopping/ShoppingListView.swift)
-- **Что делает:**
-  - Секция **«Нужно купить»** (авторассчитанный дефицит по меню с вычетом холодильника и уже готовых блюд + плановая сумма).
-  - Секция **«Добавлено вручную»** (чекбокс + свайп-удаление).
-  - Секция **«Проверить дома (по вкусу)»** для специй и оценочных единиц.
-  - Нижняя панель **«Перенести купленное в холодильник (N)»**.
-
-### 15. `PurchasePriceSheet` (Шторка ввода цены)
-- **Файл:** [PurchasePriceSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Shopping/PurchasePriceSheet.swift)
-- **Что делает:** открывается при отметке товара в списке покупок; позволяет скорректировать купленный вес/количество, ввести сумму по чеку (`₽`) и сразу увидеть расчётную цену за `кг / л / шт`.
-
-### 16. Алерт «Добавить в список»
-- **Файл:** [ShoppingListView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Shopping/ShoppingListView.swift)
-- **Что делает:** диалог с текстовым полем для быстрого добавления произвольной ручной позиции вне меню.
+### 7. `PantryView`, `ProductDetailSheet` и `ProductPickerSheet`
+- **Файлы:** [PantryView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Pantry/PantryView.swift), [ProductPickerSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Pantry/ProductPickerSheet.swift), [ProductCardEditorView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Pantry/ProductCardEditorView.swift)
+- **Что делает:** список продуктов дома с парящими SVG-иконками, умными чипами категорий и «Скоро испортится», свайп-удалением с Undo-тостом, карточкой редактирования количества/цены/срока и каталогом добавления с нижним Liquid Glass поиском.
 
 ---
 
-## 4. Раздел «Рецепты»
+## 4. Раздел «Покупки»
 
-### 17. `RecipesView`
-- **Файл:** [RecipesView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/RecipesView.swift)
-- **Что делает:** список рецептов с поиском, фильтром **«Могу сейчас»**, категориями, временем готовки, ценой за 1 порцию и индикацией наличия продуктов.
-
-### 18. `RecipeDetailView`
-- **Файл:** [RecipeDetailView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/RecipeDetailView.swift)
-- **Что делает:** просмотр рецепта, степпер порций (`− / +`) с живым пересчётом ингредиентов и себестоимости, индикация нехватки продуктов, пошаговая инструкция, кнопка **«Приготовить»** и кнопка **«Изменить»**.
-
-### 19. `CookBatchSheet` (Шторка готовки партии)
-- **Файл:** [CookBatchSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/CookBatchSheet.swift)
-- **Что делает:** выбор количества порций для готовки впрок, превью списываемых продуктов и атомарный перенос: списание остатков из холодильника + создание `PreparedDish`.
-
-### 20. `RecipeEditorView` и `IngredientPickerSheet` (Шторки)
-- **Файл:** [RecipeEditorView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/RecipeEditorView.swift)
-- **Что делает:** создание/редактирование рецепта (название, категория, время, базовые порции, ингредиенты с точными и оценочными единицами, шаги приготовления).
+### 8. `ShoppingListView`, `ShoppingProductPickerSheet` и `PurchasePriceSheet`
+- **Файлы:** [ShoppingListView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Shopping/ShoppingListView.swift), [PurchasePriceSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Shopping/PurchasePriceSheet.swift)
+- **Что делает:** авторасчёт дефицита по меню, ручное добавление продуктов из каталога (или текстом), ввод суммы по чеку, автоматический перенос отмеченных позиций в нижнюю секцию **«Куплено»** и кнопка-капсула **«В запасы»** прямо в её заголовке.
 
 ---
 
-## 5. Раздел «Профиль и Бюджет»
+## 5. Раздел «Рецепты»
 
-### 21. `ProfileSettingsView` (Шторка)
-- **Файл:** [ProfileSettingsView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Profile/ProfileSettingsView.swift)
-- **Что делает:** статус аккаунта, переход к бюджету, настройки планировщика (порции по умолчанию, дни готовки `Пн–Вс`, валюта `RUB/USD/EUR`, активные приёмы пищи).
+### 9. `RecipesView`, `RecipeDetailView` и `RecipeEditorView`
+- **Файлы:** [RecipesView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/RecipesView.swift), [RecipeDetailView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/RecipeDetailView.swift), [RecipeEditorView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/RecipeEditorView.swift)
+- **Что делают:** список рецептов с переключением **Список / Плитка**, избранным и фильтром «Могу сейчас»; просмотр рецепта в Bento-стиле (обложка, категория, прибор готовки, время, порции, звёзды сложности, интерактивные `StepTimerCard` и фото шагов); полноэкранный Bento-редактор с интерактивной flat-кухней ([KitchenCookingMethodPickerSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/KitchenCookingMethodPickerSheet.swift)) и интерактивным flat-столом ([DiningTableCategoryPickerSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/DiningTableCategoryPickerSheet.swift)).
 
-### 22. `BudgetAnalyticsView`
-- **Файл:** [BudgetAnalyticsView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Profile/BudgetAnalyticsView.swift)
-- **Что делает:** сравнение «План на неделю vs Факт за 7 дней», «Текущий месяц vs Прошлый месяц», шкалы расходов по категориям продуктов и журнал покупок (`PurchaseRecord`).
+---
+
+## 6. Раздел «Профиль и Бюджет»
+
+### 10. `ProfileSettingsView` и `BudgetAnalyticsView`
+- **Файлы:** [ProfileSettingsView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Profile/ProfileSettingsView.swift), [BudgetAnalyticsView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Profile/BudgetAnalyticsView.swift)
+- **Что делает:** настройка порций, дней готовки, глобальной валюты, активных приёмов пищи, повторный запуск онбординга, а также аналитика бюджета (неделя, месяц с динамикой к прошлому месяцу, траты по категориям и история покупок).
