@@ -36,6 +36,10 @@ struct TodayAndMenuView: View {
         !viewModel.pendingSlotsForCooking.isEmpty || !viewModel.readyToCookRecipes.isEmpty
     }
 
+    private var isAtRoot: Bool {
+        selectedDetailSlot == nil && !isShowingCookingSetup
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -54,6 +58,7 @@ struct TodayAndMenuView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(isAtRoot ? .visible : .hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button {

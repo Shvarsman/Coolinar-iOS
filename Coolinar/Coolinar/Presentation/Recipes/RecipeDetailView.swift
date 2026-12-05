@@ -74,7 +74,6 @@ struct RecipeDetailView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle(currentRecipe.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .task {
             if viewModel.items.isEmpty {
                 await viewModel.load()

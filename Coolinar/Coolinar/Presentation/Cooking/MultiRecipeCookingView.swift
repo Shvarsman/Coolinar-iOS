@@ -60,7 +60,6 @@ struct MultiRecipeCookingView: View {
         .navigationTitle("Идёт готовка")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Отмена") {

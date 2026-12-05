@@ -20,6 +20,10 @@ struct RecipesView: View {
         RecipesLayoutMode(rawValue: layoutModeRaw) ?? .list
     }
 
+    private var isAtRoot: Bool {
+        selectedRecipe == nil && !isShowingCreator
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             filterBar
@@ -80,6 +84,7 @@ struct RecipesView: View {
         }
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Рецепты")
+        .toolbarVisibility(isAtRoot ? .visible : .hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
