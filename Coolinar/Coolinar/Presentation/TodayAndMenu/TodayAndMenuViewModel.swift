@@ -7,7 +7,7 @@ enum DayMenuIndicator: Equatable {
     case hasMissing
 }
 
-enum MealSlotAvailabilityState: Equatable {
+enum MealSlotAvailabilityState: Equatable, Hashable {
     case cooked
     case readyToCook
     case missingIngredients(count: Int)
@@ -24,7 +24,7 @@ enum MealSlotAvailabilityState: Equatable {
     }
 }
 
-struct MealSlotDisplayItem: Identifiable, Equatable {
+struct MealSlotDisplayItem: Identifiable, Equatable, Hashable {
     let slot: MealSlot
     let recipe: Recipe
     let availability: MealSlotAvailabilityState
@@ -185,6 +185,20 @@ final class TodayAndMenuViewModel {
         }
     }
 
+    func displayedMealTypes(for date: Date) -> [MealType] {
+        let base = settings.enabledMealTypes.isEmpty
+            ? [.breakfast, .lunch, .dinner]
+            : settings.enabledMealTypes
+        let existingTypes = slots(on: date).map(\.slot.mealType)
+        let combined = Set(base).union(existingTypes)
+        let order: [MealType: Int] = [.breakfast: 0, .lunch: 1, .dinner: 2, .snack: 3]
+        return combined.sorted { (order[$0] ?? 9) < (order[$1] ?? 9) }
+    }
+
+    func slots(for mealType: MealType, on date: Date) -> [MealSlotDisplayItem] {
+        slots(on: date).filter { $0.slot.mealType == mealType }
+    }
+
     private func slots(on date: Date) -> [MealSlotDisplayItem] {
         let calendar = Calendar.current
         let targetDay = calendar.startOfDay(for: date)
@@ -272,6 +286,36 @@ final class TodayAndMenuViewModel {
     func deleteSlot(id: UUID) async {
         do {
             try await mealPlanRepository.delete(id: id)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func updateSlotServings(_ slot: MealSlot, servings: Int) async {
+        var updated = slot
+        updated.servings = max(1, min(20, servings))
+        updated.updatedAt = Date()
+        do {
+            try await mealPlanRepository.save(updated)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func replaceSlot(_ slot: MealSlot, with recipe: Recipe, mealType: MealType, servings: Int) async {
+        let newSlot = MealSlot(
+            householdID: householdID,
+            date: Calendar.current.startOfDay(for: slot.date),
+            mealType: mealType,
+            recipeID: recipe.id,
+            servings: max(1, min(20, servings)),
+            status: .planned
+        )
+        do {
+            try await mealPlanRepository.delete(id: slot.id)
+            try await mealPlanRepository.save(newSlot)
             await load()
         } catch {
             errorMessage = error.localizedDescription

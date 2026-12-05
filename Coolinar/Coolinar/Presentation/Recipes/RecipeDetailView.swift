@@ -8,10 +8,10 @@ struct RecipeDetailView: View {
     @State private var selectedServings: Int
     @State private var isShowingEditor = false
 
-    init(recipe: Recipe, viewModel: RecipesViewModel) {
+    init(recipe: Recipe, viewModel: RecipesViewModel, initialServings: Int? = nil) {
         self.recipe = recipe
         self.viewModel = viewModel
-        _selectedServings = State(initialValue: recipe.baseServings)
+        _selectedServings = State(initialValue: initialServings ?? recipe.baseServings)
     }
 
     private var currentRecipe: Recipe {
@@ -68,6 +68,11 @@ struct RecipeDetailView: View {
         .navigationTitle(currentRecipe.title)
         .navigationBarTitleDisplayMode(.large)
         .toolbar(.hidden, for: .tabBar)
+        .task {
+            if viewModel.items.isEmpty {
+                await viewModel.load()
+            }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
