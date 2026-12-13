@@ -322,6 +322,25 @@ ALTER TABLE public.meal_slots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.shopping_list_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.purchase_records ENABLE ROW LEVEL SECURITY;
 
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;
+GRANT USAGE ON SCHEMA public TO authenticated;
+
+GRANT SELECT, UPDATE ON public.profiles TO authenticated;
+GRANT SELECT, UPDATE ON public.households TO authenticated;
+GRANT SELECT ON public.household_members TO authenticated;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+    public.planner_settings,
+    public.products,
+    public.fridge_items,
+    public.recipes,
+    public.recipe_ingredients,
+    public.prepared_dishes,
+    public.meal_slots,
+    public.shopping_list_items,
+    public.purchase_records
+TO authenticated;
+
 -- Profiles: user can read/update own profile
 CREATE POLICY "profiles_select_own" ON public.profiles
     FOR SELECT TO authenticated
