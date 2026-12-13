@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ShoppingListView: View {
+    @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: ShoppingListViewModel
     @State private var activeRequirement: ShoppingRequirement?
     @State private var isShowingAddManual = false
@@ -113,6 +114,9 @@ struct ShoppingListView: View {
         }
         .task {
             await viewModel.load()
+        }
+        .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
+            Task { await viewModel.load() }
         }
         .sheet(item: $activeRequirement) { req in
             PurchasePriceSheet(

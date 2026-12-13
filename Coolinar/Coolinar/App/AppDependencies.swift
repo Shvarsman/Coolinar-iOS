@@ -13,6 +13,7 @@ final class AppDependencies {
     private(set) var currentHouseholdID: UUID
 
     let authManager: AuthManager
+    let syncEngine: SyncEngine
 
     let productRepository: ProductRepository
     let fridgeRepository: FridgeRepository
@@ -51,14 +52,20 @@ final class AppDependencies {
         let context = modelContainer.mainContext
         CatalogSeeder.seedIfNeeded(context: context)
 
-        self.productRepository = LocalProductRepository(context: context)
-        self.fridgeRepository = LocalFridgeRepository(context: context)
-        self.recipeRepository = LocalRecipeRepository(context: context)
-        self.preparedDishRepository = LocalPreparedDishRepository(context: context)
-        self.mealPlanRepository = LocalMealPlanRepository(context: context)
-        self.shoppingRepository = LocalShoppingRepository(context: context)
-        self.purchaseHistoryRepository = LocalPurchaseHistoryRepository(context: context)
-        self.plannerSettingsRepository = LocalPlannerSettingsRepository(context: context)
+        let engine = SyncEngine(modelContainer: modelContainer, authManager: auth)
+        self.syncEngine = engine
+        let mutationHook: () -> Void = { [weak engine] in
+            engine?.scheduleDebouncedSync()
+        }
+
+        self.productRepository = LocalProductRepository(context: context, onLocalMutation: mutationHook)
+        self.fridgeRepository = LocalFridgeRepository(context: context, onLocalMutation: mutationHook)
+        self.recipeRepository = LocalRecipeRepository(context: context, onLocalMutation: mutationHook)
+        self.preparedDishRepository = LocalPreparedDishRepository(context: context, onLocalMutation: mutationHook)
+        self.mealPlanRepository = LocalMealPlanRepository(context: context, onLocalMutation: mutationHook)
+        self.shoppingRepository = LocalShoppingRepository(context: context, onLocalMutation: mutationHook)
+        self.purchaseHistoryRepository = LocalPurchaseHistoryRepository(context: context, onLocalMutation: mutationHook)
+        self.plannerSettingsRepository = LocalPlannerSettingsRepository(context: context, onLocalMutation: mutationHook)
 
         auth.onHouseholdChanged = { [weak self] newHouseholdID, migrateLocalData in
             self?.switchHousehold(to: newHouseholdID, migrateLocalData: migrateLocalData)
@@ -76,9 +83,14 @@ final class AppDependencies {
 
         currentHouseholdID = newHouseholdID
         UserDefaults.standard.set(newHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
+
+        Task {
+            await syncEngine.syncNow(force: true)
+        }
     }
 
     func switchToOfflineHousehold() {
+        syncEngine.resetForOffline()
         currentHouseholdID = localOfflineHouseholdID
         UserDefaults.standard.set(localOfflineHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
     }

@@ -3,9 +3,11 @@ import SwiftData
 
 final class LocalProductRepository: ProductRepository {
     private let context: ModelContext
+    private let onLocalMutation: (() -> Void)?
 
-    init(context: ModelContext) {
+    init(context: ModelContext, onLocalMutation: (() -> Void)? = nil) {
         self.context = context
+        self.onLocalMutation = onLocalMutation
     }
 
     func fetchAll(householdID: UUID) async throws -> [Product] {
@@ -25,6 +27,7 @@ final class LocalProductRepository: ProductRepository {
             context.insert(ProductEntity(from: product))
         }
         try context.save()
+        onLocalMutation?()
     }
 
     func delete(id: UUID) async throws {
@@ -33,15 +36,18 @@ final class LocalProductRepository: ProductRepository {
             existing.deletedAt = Date()
             existing.updatedAt = Date()
             try context.save()
+            onLocalMutation?()
         }
     }
 }
 
 final class LocalFridgeRepository: FridgeRepository {
     private let context: ModelContext
+    private let onLocalMutation: (() -> Void)?
 
-    init(context: ModelContext) {
+    init(context: ModelContext, onLocalMutation: (() -> Void)? = nil) {
         self.context = context
+        self.onLocalMutation = onLocalMutation
     }
 
     func fetchAll(householdID: UUID) async throws -> [FridgeItem] {
@@ -54,13 +60,16 @@ final class LocalFridgeRepository: FridgeRepository {
     func upsert(_ item: FridgeItem) async throws {
         try upsertWithoutSaving(item)
         try context.save()
+        onLocalMutation?()
     }
 
     func upsertBatch(_ items: [FridgeItem]) async throws {
+        guard !items.isEmpty else { return }
         for item in items {
             try upsertWithoutSaving(item)
         }
         try context.save()
+        onLocalMutation?()
     }
 
     private func upsertWithoutSaving(_ item: FridgeItem) throws {
@@ -76,9 +85,11 @@ final class LocalFridgeRepository: FridgeRepository {
 
 final class LocalRecipeRepository: RecipeRepository {
     private let context: ModelContext
+    private let onLocalMutation: (() -> Void)?
 
-    init(context: ModelContext) {
+    init(context: ModelContext, onLocalMutation: (() -> Void)? = nil) {
         self.context = context
+        self.onLocalMutation = onLocalMutation
     }
 
     func fetchAll(householdID: UUID) async throws -> [Recipe] {
@@ -98,6 +109,7 @@ final class LocalRecipeRepository: RecipeRepository {
             context.insert(RecipeEntity(from: recipe))
         }
         try context.save()
+        onLocalMutation?()
     }
 
     func delete(id: UUID) async throws {
@@ -106,15 +118,18 @@ final class LocalRecipeRepository: RecipeRepository {
             existing.deletedAt = Date()
             existing.updatedAt = Date()
             try context.save()
+            onLocalMutation?()
         }
     }
 }
 
 final class LocalPreparedDishRepository: PreparedDishRepository {
     private let context: ModelContext
+    private let onLocalMutation: (() -> Void)?
 
-    init(context: ModelContext) {
+    init(context: ModelContext, onLocalMutation: (() -> Void)? = nil) {
         self.context = context
+        self.onLocalMutation = onLocalMutation
     }
 
     func fetchActive(householdID: UUID) async throws -> [PreparedDish] {
@@ -136,6 +151,7 @@ final class LocalPreparedDishRepository: PreparedDishRepository {
             context.insert(PreparedDishEntity(from: dish))
         }
         try context.save()
+        onLocalMutation?()
     }
 
     func delete(id: UUID) async throws {
@@ -144,15 +160,18 @@ final class LocalPreparedDishRepository: PreparedDishRepository {
             existing.deletedAt = Date()
             existing.updatedAt = Date()
             try context.save()
+            onLocalMutation?()
         }
     }
 }
 
 final class LocalMealPlanRepository: MealPlanRepository {
     private let context: ModelContext
+    private let onLocalMutation: (() -> Void)?
 
-    init(context: ModelContext) {
+    init(context: ModelContext, onLocalMutation: (() -> Void)? = nil) {
         self.context = context
+        self.onLocalMutation = onLocalMutation
     }
 
     func fetchSlots(householdID: UUID, from startDate: Date, to endDate: Date) async throws -> [MealSlot] {
@@ -168,13 +187,16 @@ final class LocalMealPlanRepository: MealPlanRepository {
     func save(_ slot: MealSlot) async throws {
         try saveWithoutSaving(slot)
         try context.save()
+        onLocalMutation?()
     }
 
     func saveBatch(_ slots: [MealSlot]) async throws {
+        guard !slots.isEmpty else { return }
         for slot in slots {
             try saveWithoutSaving(slot)
         }
         try context.save()
+        onLocalMutation?()
     }
 
     func delete(id: UUID) async throws {
@@ -183,6 +205,7 @@ final class LocalMealPlanRepository: MealPlanRepository {
             existing.deletedAt = Date()
             existing.updatedAt = Date()
             try context.save()
+            onLocalMutation?()
         }
     }
 
@@ -199,9 +222,11 @@ final class LocalMealPlanRepository: MealPlanRepository {
 
 final class LocalShoppingRepository: ShoppingRepository {
     private let context: ModelContext
+    private let onLocalMutation: (() -> Void)?
 
-    init(context: ModelContext) {
+    init(context: ModelContext, onLocalMutation: (() -> Void)? = nil) {
         self.context = context
+        self.onLocalMutation = onLocalMutation
     }
 
     func fetchManualItems(householdID: UUID) async throws -> [ShoppingListItem] {
@@ -220,6 +245,7 @@ final class LocalShoppingRepository: ShoppingRepository {
             context.insert(ShoppingListItemEntity(from: item))
         }
         try context.save()
+        onLocalMutation?()
     }
 
     func delete(id: UUID) async throws {
@@ -228,15 +254,18 @@ final class LocalShoppingRepository: ShoppingRepository {
             existing.deletedAt = Date()
             existing.updatedAt = Date()
             try context.save()
+            onLocalMutation?()
         }
     }
 }
 
 final class LocalPurchaseHistoryRepository: PurchaseHistoryRepository {
     private let context: ModelContext
+    private let onLocalMutation: (() -> Void)?
 
-    init(context: ModelContext) {
+    init(context: ModelContext, onLocalMutation: (() -> Void)? = nil) {
         self.context = context
+        self.onLocalMutation = onLocalMutation
     }
 
     func fetchRecords(householdID: UUID, from startDate: Date, to endDate: Date) async throws -> [PurchaseRecord] {
@@ -252,14 +281,17 @@ final class LocalPurchaseHistoryRepository: PurchaseHistoryRepository {
     func recordPurchase(_ record: PurchaseRecord) async throws {
         context.insert(PurchaseRecordEntity(from: record))
         try context.save()
+        onLocalMutation?()
     }
 }
 
 final class LocalPlannerSettingsRepository: PlannerSettingsRepository {
     private let context: ModelContext
+    private let onLocalMutation: (() -> Void)?
 
-    init(context: ModelContext) {
+    init(context: ModelContext, onLocalMutation: (() -> Void)? = nil) {
         self.context = context
+        self.onLocalMutation = onLocalMutation
     }
 
     func fetch(householdID: UUID) async throws -> PlannerSettings {
@@ -269,7 +301,10 @@ final class LocalPlannerSettingsRepository: PlannerSettingsRepository {
         if let existing = try context.fetch(descriptor).first {
             return existing.toDomain()
         }
-        let defaults = PlannerSettings(householdID: householdID)
+        let defaults = PlannerSettings(
+            householdID: householdID,
+            updatedAt: Date(timeIntervalSince1970: 0)
+        )
         context.insert(PlannerSettingsEntity(from: defaults))
         try context.save()
         return defaults
@@ -286,5 +321,6 @@ final class LocalPlannerSettingsRepository: PlannerSettingsRepository {
             context.insert(PlannerSettingsEntity(from: settings))
         }
         try context.save()
+        onLocalMutation?()
     }
 }

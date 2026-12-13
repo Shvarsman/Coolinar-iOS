@@ -7,6 +7,7 @@ private enum RecipesLayoutMode: String {
 }
 
 struct RecipesView: View {
+    @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: RecipesViewModel
     @State private var isShowingCreator = false
     @State private var selectedRecipe: Recipe?
@@ -106,6 +107,9 @@ struct RecipesView: View {
         .searchable(text: $viewModel.searchText, prompt: "Поиск рецепта...")
         .task {
             await viewModel.load()
+        }
+        .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
+            Task { await viewModel.load() }
         }
         .navigationDestination(isPresented: $isShowingCreator) {
             RecipeEditorView(

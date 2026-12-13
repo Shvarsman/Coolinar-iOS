@@ -1,6 +1,6 @@
 import Foundation
 
-struct SupabaseConfig: Sendable {
+nonisolated struct SupabaseConfig: Sendable {
     let url: URL
     let publishableKey: String
 

@@ -110,6 +110,12 @@ struct TodayAndMenuView: View {
         .task {
             await viewModel.load()
         }
+        .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
+            Task {
+                await viewModel.load()
+                await recipesViewModel.load()
+            }
+        }
         .navigationDestination(item: $selectedDetailSlot) { slotItem in
             RecipeDetailView(
                 recipe: slotItem.recipe,

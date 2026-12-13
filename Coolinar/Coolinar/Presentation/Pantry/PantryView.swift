@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PantryView: View {
+    @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: PantryViewModel
     @State private var isShowingPicker = false
     @State private var selectedItem: FridgeProductDisplayItem?
@@ -30,6 +31,9 @@ struct PantryView: View {
             .searchable(text: $viewModel.searchText, prompt: "Поиск продукта...")
             .task {
                 await viewModel.load()
+            }
+            .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
+                Task { await viewModel.load() }
             }
         .sheet(isPresented: $isShowingPicker) {
             ProductPickerSheet(

@@ -143,7 +143,7 @@ CREATE TABLE public.recipe_ingredients (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     recipe_id UUID NOT NULL REFERENCES public.recipes(id) ON DELETE CASCADE,
     product_id UUID NOT NULL REFERENCES public.products(id) ON DELETE RESTRICT,
-    quantity NUMERIC(12, 3) NOT NULL CHECK (quantity > 0),
+    quantity NUMERIC(12, 3) NOT NULL CHECK (quantity >= 0),
     unit TEXT NOT NULL CHECK (unit IN ('g', 'kg', 'ml', 'l', 'pcs', 'tbsp', 'tsp', 'pinch', 'to_taste')),
     is_optional BOOLEAN NOT NULL DEFAULT FALSE,
     sort_order INT NOT NULL DEFAULT 0

@@ -74,7 +74,7 @@
 
 ### 10. `ProfileSettingsView` и `BudgetAnalyticsView`
 - **Файлы:** [ProfileSettingsView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Profile/ProfileSettingsView.swift), [BudgetAnalyticsView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Profile/BudgetAnalyticsView.swift)
-- **Что делает:** секция «Аккаунт и облако» (вход в Supabase, управление названием дома, код приглашения для семьи, присоединение к дому по коду, выход в офлайн-режим), настройка порций, дней готовки, глобальной валюты, активных приёмов пищи, повторный запуск онбординга, а также аналитика бюджета (неделя, месяц с динамикой к прошлому месяцу, траты по категориям и история покупок).
+- **Что делает:** секция «Аккаунт и облако» (вход в Supabase, статус и кнопка ручной синхронизации `SyncEngine`, управление названием дома, код приглашения для семьи, присоединение к дому по коду, выход в офлайн-режим), настройка порций, дней готовки, глобальной валюты, активных приёмов пищи, повторный запуск онбординга, а также аналитика бюджета (неделя, месяц с динамикой к прошлому месяцу, траты по категориям и история покупок).
 
 ### 11. `AuthView`
 - **Файл:** [AuthView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Auth/AuthView.swift)

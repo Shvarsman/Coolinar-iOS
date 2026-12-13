@@ -203,6 +203,12 @@ struct ProfileSettingsView: View {
                     await onDidUpdateSettings?()
                 }
             }
+            .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
+                Task {
+                    await viewModel.load()
+                    await onDidUpdateSettings?()
+                }
+            }
         }
     }
 
@@ -251,6 +257,28 @@ struct ProfileSettingsView: View {
                     }
                 }
                 .padding(.vertical, 4)
+
+                HStack(spacing: 10) {
+                    syncStatusView
+                    Spacer()
+                    Button {
+                        Task {
+                            await dependencies.syncEngine.syncNow(force: true)
+                            await viewModel.load()
+                            await onDidUpdateSettings?()
+                        }
+                    } label: {
+                        if dependencies.syncEngine.status == .syncing {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Text("Синхронизировать")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(CoolinarTheme.olive)
+                        }
+                    }
+                    .disabled(dependencies.syncEngine.status == .syncing)
+                }
 
                 HStack {
                     Label("Дом: \(householdName)", systemImage: "house.fill")
@@ -307,6 +335,39 @@ struct ProfileSettingsView: View {
             }
         } header: {
             Text("Аккаунт и облако")
+        }
+    }
+
+    @ViewBuilder
+    private var syncStatusView: some View {
+        switch dependencies.syncEngine.status {
+        case .idle:
+            if dependencies.syncEngine.hasPendingChanges {
+                Label("Есть несинхронизированные изменения", systemImage: "icloud.and.arrow.up")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Label("Ожидает синхронизации", systemImage: "icloud")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .syncing:
+            Label("Синхронизация…", systemImage: "arrow.triangle.2.circlepath")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .synced(let date):
+            Label("Синхронизировано в \(date.formatted(date: .omitted, time: .shortened))", systemImage: "checkmark.icloud.fill")
+                .font(.caption)
+                .foregroundStyle(CoolinarTheme.olive)
+        case .offlinePending:
+            Label("Ожидает сети для синхронизации", systemImage: "icloud.slash")
+                .font(.caption)
+                .foregroundStyle(CoolinarTheme.warmAmber)
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.icloud")
+                .font(.caption)
+                .foregroundStyle(.red)
+                .lineLimit(2)
         }
     }
 }

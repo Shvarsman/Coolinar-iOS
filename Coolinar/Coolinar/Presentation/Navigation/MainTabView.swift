@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MainTabView: View {
     @Environment(AppDependencies.self) private var dependencies
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
     var body: some View {
@@ -43,6 +44,14 @@ struct MainTabView: View {
         }
         .task {
             await dependencies.authManager.restoreSession()
+            await dependencies.syncEngine.syncNow()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                Task {
+                    await dependencies.syncEngine.syncIfNeededOnForeground()
+                }
+            }
         }
     }
 }
