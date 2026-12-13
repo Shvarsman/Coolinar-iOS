@@ -1,6 +1,6 @@
 # Реализованные экраны, шторки и алерты Coolinar (iOS)
 
-**Актуально на:** 2026-12-06  
+**Актуально на:** 2026-12-13  
 **Корневые вкладки:** `Главная` · `Запасы` · `Покупки` · `Рецепты`
 
 ---
@@ -9,7 +9,7 @@
 
 ### 1. `OnboardingView`
 - **Файл:** [OnboardingView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Onboarding/OnboardingView.swift)
-- **Что делает:** 3-шаговый онбординг при первом запуске (приветствие в едином flat-стиле, настройка порций по умолчанию, валюты, активных приёмов пищи и привычных дней готовки с сохранением в `PlannerSettings`).
+- **Что делает:** 3-шаговый онбординг при первом запуске (приветствие в едином flat-стиле с кнопкой входа в существующий аккаунт «Уже есть аккаунт? Войти», настройка порций по умолчанию, валюты, активных приёмов пищи и привычных дней готовки с сохранением в `PlannerSettings`).
 
 ### 2. `MainTabView`
 - **Файл:** [MainTabView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Navigation/MainTabView.swift)
@@ -74,4 +74,9 @@
 
 ### 10. `ProfileSettingsView` и `BudgetAnalyticsView`
 - **Файлы:** [ProfileSettingsView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Profile/ProfileSettingsView.swift), [BudgetAnalyticsView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Profile/BudgetAnalyticsView.swift)
-- **Что делает:** настройка порций, дней готовки, глобальной валюты, активных приёмов пищи, повторный запуск онбординга, а также аналитика бюджета (неделя, месяц с динамикой к прошлому месяцу, траты по категориям и история покупок).
+- **Что делает:** секция «Аккаунт и облако» (вход в Supabase, управление названием дома, код приглашения для семьи, присоединение к дому по коду, выход в офлайн-режим), настройка порций, дней готовки, глобальной валюты, активных приёмов пищи, повторный запуск онбординга, а также аналитика бюджета (неделя, месяц с динамикой к прошлому месяцу, траты по категориям и история покупок).
+
+### 11. `AuthView`
+- **Файл:** [AuthView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Auth/AuthView.swift)
+- **Тип:** Модальная шторка авторизации Supabase Auth
+- **Что делает:** вход по Email + паролю, регистрация с именем, восстановление пароля и кнопка **«Продолжить офлайн»** для работы без аккаунта. Сессия хранится в iOS Keychain.

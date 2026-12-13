@@ -10,6 +10,7 @@ struct OnboardingView: View {
     @State private var enabledMealTypes: Set<MealType> = [.breakfast, .lunch, .dinner]
     @State private var cookingWeekdays: Set<Int> = [1, 3, 6]
     @State private var isSaving = false
+    @State private var showAuthSheet = false
 
     private let currencies: [(code: String, label: String)] = [
         ("BYN", "BYN"),
@@ -47,16 +48,13 @@ struct OnboardingView: View {
         }
         .background(CoolinarTheme.warmBackground.ignoresSafeArea())
         .task {
-            if let existing = try? await dependencies.plannerSettingsRepository.fetch(householdID: dependencies.currentHouseholdID) {
-                defaultServings = existing.defaultServings
-                currency = existing.currency
-                if !existing.enabledMealTypes.isEmpty {
-                    enabledMealTypes = Set(existing.enabledMealTypes)
-                }
-                if !existing.cookingWeekdays.isEmpty {
-                    cookingWeekdays = Set(existing.cookingWeekdays)
-                }
-            }
+            await loadSettings()
+        }
+        .sheet(isPresented: $showAuthSheet) {
+            AuthView(authManager: dependencies.authManager)
+        }
+        .onChange(of: dependencies.authManager.state) { _, _ in
+            Task { await loadSettings() }
         }
     }
 
@@ -350,26 +348,56 @@ struct OnboardingView: View {
     // MARK: - Кнопка действия внизу
 
     private var bottomActionButton: some View {
-        Button {
-            if step < 2 {
-                withAnimation(.snappy) {
-                    step += 1
+        VStack(spacing: 8) {
+            Button {
+                if step < 2 {
+                    withAnimation(.snappy) {
+                        step += 1
+                    }
+                } else {
+                    Task { await finishOnboarding() }
                 }
-            } else {
-                Task { await finishOnboarding() }
+            } label: {
+                Text(step < 2 ? "Далее" : "Начать пользоваться")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(CoolinarTheme.olive, in: Capsule())
             }
-        } label: {
-            Text(step < 2 ? "Далее" : "Начать пользоваться")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(CoolinarTheme.olive, in: Capsule())
+            .buttonStyle(.plain)
+            .disabled(isSaving)
+
+            if step == 0 {
+                if case .authenticated(_, let email, _, _, _, _) = dependencies.authManager.state {
+                    Text("Аккаунт подключён: \(email)")
+                        .font(.caption)
+                        .foregroundStyle(CoolinarTheme.olive)
+                } else {
+                    Button("Уже есть аккаунт? Войти") {
+                        showAuthSheet = true
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(CoolinarTheme.olive)
+                    .padding(.top, 2)
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(isSaving)
         .padding(.horizontal)
         .padding(.vertical, 12)
+    }
+
+    private func loadSettings() async {
+        if let existing = try? await dependencies.plannerSettingsRepository.fetch(householdID: dependencies.currentHouseholdID) {
+            defaultServings = existing.defaultServings
+            currency = existing.currency
+            if !existing.enabledMealTypes.isEmpty {
+                enabledMealTypes = Set(existing.enabledMealTypes)
+            }
+            if !existing.cookingWeekdays.isEmpty {
+                cookingWeekdays = Set(existing.cookingWeekdays)
+            }
+        }
     }
 
     private func finishOnboarding() async {

@@ -1,9 +1,18 @@
 import SwiftUI
+import UIKit
 
 struct ProfileSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    let dependencies: AppDependencies
     @State private var viewModel: ProfileAndBudgetViewModel
+    @State private var showAuthSheet = false
+    @State private var showRenameHouseholdAlert = false
+    @State private var householdNameDraft = ""
+    @State private var showJoinHouseholdAlert = false
+    @State private var inviteCodeDraft = ""
+    @State private var showSignOutConfirm = false
+    @State private var copiedInviteCode = false
     let onDidUpdateSettings: (() async -> Void)?
 
     private let weekdays: [(id: Int, short: String)] = [
@@ -11,28 +20,17 @@ struct ProfileSettingsView: View {
     ]
 
     init(dependencies: AppDependencies, onDidUpdateSettings: (() async -> Void)? = nil) {
+        self.dependencies = dependencies
         _viewModel = State(initialValue: ProfileAndBudgetViewModel(dependencies: dependencies))
         self.onDidUpdateSettings = onDidUpdateSettings
     }
 
+    private var authManager: AuthManager { dependencies.authManager }
+
     var body: some View {
         NavigationStack {
             Form {
-                Section("Аккаунт и облако") {
-                    HStack(spacing: 12) {
-                        Image(systemName: "person.crop.circle.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(CoolinarTheme.olive)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Локальное пространство")
-                                .font(.headline)
-                            Text("Офлайн-режим (Supabase синхронизация готовится)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
+                accountSection
 
                 Section("Финансы") {
                     NavigationLink {
@@ -148,9 +146,167 @@ struct ProfileSettingsView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showAuthSheet) {
+                AuthView(authManager: authManager)
+            }
+            .alert("Название дома", isPresented: $showRenameHouseholdAlert) {
+                TextField("Например, Дом на Немиге", text: $householdNameDraft)
+                Button("Сохранить") {
+                    let targetName = householdNameDraft
+                    Task {
+                        _ = await authManager.updateHouseholdName(targetName)
+                    }
+                }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("Название видят все участники этого дома.")
+            }
+            .alert("Присоединиться к дому", isPresented: $showJoinHouseholdAlert) {
+                TextField("Код приглашения (8 символов)", text: $inviteCodeDraft)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                Button("Присоединиться") {
+                    let code = inviteCodeDraft
+                    Task {
+                        if await authManager.joinHousehold(code: code) {
+                            await viewModel.load()
+                            await onDidUpdateSettings?()
+                        }
+                    }
+                }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("Введите код приглашения, который создал владелец дома.")
+            }
+            .confirmationDialog(
+                "Выйти в офлайн-режим?",
+                isPresented: $showSignOutConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Выйти из аккаунта", role: .destructive) {
+                    Task {
+                        await authManager.signOut()
+                        await viewModel.load()
+                        await onDidUpdateSettings?()
+                    }
+                }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("Локальные данные останутся на этом устройстве. Вы всегда сможете войти снова.")
+            }
             .task {
                 await viewModel.load()
             }
+            .onChange(of: authManager.state) { _, _ in
+                Task {
+                    await viewModel.load()
+                    await onDidUpdateSettings?()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var accountSection: some View {
+        Section {
+            switch authManager.state {
+            case .offline:
+                HStack(spacing: 12) {
+                    Image(systemName: "person.crop.circle.fill")
+                        .font(.largeTitle)
+                        .foregroundStyle(CoolinarTheme.olive)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Локальное пространство")
+                            .font(.headline)
+                        Text("Офлайн-режим: данные только на этом устройстве")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+
+                Button {
+                    showAuthSheet = true
+                } label: {
+                    Label("Войти или создать аккаунт", systemImage: "icloud.and.arrow.up")
+                        .foregroundStyle(CoolinarTheme.olive)
+                }
+
+            case .authenticated(_, let email, let displayName, _, let householdName, let inviteCode):
+                HStack(spacing: 12) {
+                    Image(systemName: "person.crop.circle.badge.checkmark")
+                        .font(.largeTitle)
+                        .foregroundStyle(CoolinarTheme.olive)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(displayName.isEmpty ? email : displayName)
+                            .font(.headline)
+                        if !email.isEmpty && displayName != email {
+                            Text(email)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("Облако Supabase подключено")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(CoolinarTheme.olive)
+                    }
+                }
+                .padding(.vertical, 4)
+
+                HStack {
+                    Label("Дом: \(householdName)", systemImage: "house.fill")
+                    Spacer()
+                    Button("Изменить") {
+                        householdNameDraft = householdName
+                        showRenameHouseholdAlert = true
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(CoolinarTheme.olive)
+                }
+
+                if let inviteCode, !inviteCode.isEmpty {
+                    HStack {
+                        Label("Код семьи: \(inviteCode)", systemImage: "key.fill")
+                            .font(.subheadline)
+                        Spacer()
+                        Button(copiedInviteCode ? "Скопировано" : "Копировать") {
+                            UIPasteboard.general.string = inviteCode
+                            copiedInviteCode = true
+                            Task {
+                                try? await Task.sleep(for: .seconds(2))
+                                copiedInviteCode = false
+                            }
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(CoolinarTheme.olive)
+                    }
+                }
+
+                Button {
+                    inviteCodeDraft = ""
+                    showJoinHouseholdAlert = true
+                } label: {
+                    Label("Присоединиться к дому по коду", systemImage: "person.2.badge.key")
+                        .foregroundStyle(CoolinarTheme.olive)
+                }
+
+                Button(role: .destructive) {
+                    showSignOutConfirm = true
+                } label: {
+                    Label("Выйти из аккаунта", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            }
+
+            if let error = authManager.errorMessage {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            } else if let info = authManager.infoMessage {
+                Text(info)
+                    .font(.caption)
+                    .foregroundStyle(CoolinarTheme.olive)
+            }
+        } header: {
+            Text("Аккаунт и облако")
         }
     }
 }

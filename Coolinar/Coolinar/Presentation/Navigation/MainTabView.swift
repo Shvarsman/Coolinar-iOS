@@ -5,38 +5,44 @@ struct MainTabView: View {
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
     var body: some View {
-        if !hasCompletedOnboarding {
-            OnboardingView(dependencies: dependencies) {
-                withAnimation(.snappy) {
-                    hasCompletedOnboarding = true
+        Group {
+            if !hasCompletedOnboarding {
+                OnboardingView(dependencies: dependencies) {
+                    withAnimation(.snappy) {
+                        hasCompletedOnboarding = true
+                    }
                 }
+            } else {
+                TabView {
+                    Tab("Главная", systemImage: "house") {
+                        NavigationStack {
+                            TodayAndMenuView(dependencies: dependencies)
+                        }
+                    }
+
+                    Tab("Запасы", systemImage: "refrigerator.fill") {
+                        NavigationStack {
+                            PantryView(dependencies: dependencies)
+                        }
+                    }
+
+                    Tab("Покупки", systemImage: "cart.fill") {
+                        NavigationStack {
+                            ShoppingListView(dependencies: dependencies)
+                        }
+                    }
+
+                    Tab("Рецепты", systemImage: "book.closed.fill") {
+                        NavigationStack {
+                            RecipesView(dependencies: dependencies)
+                        }
+                    }
+                }
+                .id(dependencies.currentHouseholdID)
             }
-        } else {
-            TabView {
-                Tab("Главная", systemImage: "house") {
-                    NavigationStack {
-                        TodayAndMenuView(dependencies: dependencies)
-                    }
-                }
-
-                Tab("Запасы", systemImage: "refrigerator.fill") {
-                    NavigationStack {
-                        PantryView(dependencies: dependencies)
-                    }
-                }
-
-                Tab("Покупки", systemImage: "cart.fill") {
-                    NavigationStack {
-                        ShoppingListView(dependencies: dependencies)
-                    }
-                }
-
-                Tab("Рецепты", systemImage: "book.closed.fill") {
-                    NavigationStack {
-                        RecipesView(dependencies: dependencies)
-                    }
-                }
-            }
+        }
+        .task {
+            await dependencies.authManager.restoreSession()
         }
     }
 }

@@ -16,3 +16,6 @@ Packages/**/Package.resolved
 # Python
 .venv/
 __pycache__/
+
+# Local secrets / config
+Coolinar/Coolinar/Resources/SupabaseConfig.plist

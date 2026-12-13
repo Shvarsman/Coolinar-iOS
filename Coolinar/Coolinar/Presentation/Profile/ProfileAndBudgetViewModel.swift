@@ -11,7 +11,8 @@ struct CategorySpending: Identifiable, Equatable {
 
 @Observable
 final class ProfileAndBudgetViewModel {
-    let householdID: UUID
+    private let dependencies: AppDependencies
+    var householdID: UUID { dependencies.currentHouseholdID }
     private let plannerSettingsRepository: PlannerSettingsRepository
     private let purchaseHistoryRepository: PurchaseHistoryRepository
     private let mealPlanRepository: MealPlanRepository
@@ -29,7 +30,7 @@ final class ProfileAndBudgetViewModel {
     var errorMessage: String?
 
     init(dependencies: AppDependencies) {
-        self.householdID = dependencies.currentHouseholdID
+        self.dependencies = dependencies
         self.plannerSettingsRepository = dependencies.plannerSettingsRepository
         self.purchaseHistoryRepository = dependencies.purchaseHistoryRepository
         self.mealPlanRepository = dependencies.mealPlanRepository

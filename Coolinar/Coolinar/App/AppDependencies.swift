@@ -5,8 +5,14 @@ import Observation
 /// DI-контейнер приложения: связывает слой Presentation с Domain-репозиториями.
 @Observable
 final class AppDependencies {
+    private static let localHouseholdKey = "coolinar.local.householdID"
+    private static let activeHouseholdKey = "coolinar.active.householdID"
+
     let modelContainer: ModelContainer
-    let currentHouseholdID: UUID
+    private let localOfflineHouseholdID: UUID
+    private(set) var currentHouseholdID: UUID
+
+    let authManager: AuthManager
 
     let productRepository: ProductRepository
     let fridgeRepository: FridgeRepository
@@ -20,14 +26,26 @@ final class AppDependencies {
     init(modelContainer: ModelContainer) {
         self.modelContainer = modelContainer
 
-        // Временный локальный householdID до подключения экрана авторизации Supabase
-        let defaultsKey = "coolinar.local.householdID"
-        if let saved = UserDefaults.standard.string(forKey: defaultsKey), let uuid = UUID(uuidString: saved) {
-            self.currentHouseholdID = uuid
+        let localID: UUID
+        if let savedLocal = UserDefaults.standard.string(forKey: Self.localHouseholdKey),
+           let parsedLocal = UUID(uuidString: savedLocal) {
+            localID = parsedLocal
         } else {
             let created = UUID()
-            UserDefaults.standard.set(created.uuidString, forKey: defaultsKey)
-            self.currentHouseholdID = created
+            UserDefaults.standard.set(created.uuidString, forKey: Self.localHouseholdKey)
+            localID = created
+        }
+        self.localOfflineHouseholdID = localID
+
+        let auth = AuthManager()
+        self.authManager = auth
+
+        if case .authenticated(_, _, _, let cloudHouseholdID, _, _) = auth.state {
+            self.currentHouseholdID = cloudHouseholdID
+            UserDefaults.standard.set(cloudHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
+        } else {
+            self.currentHouseholdID = localID
+            UserDefaults.standard.set(localID.uuidString, forKey: Self.activeHouseholdKey)
         }
 
         let context = modelContainer.mainContext
@@ -41,5 +59,131 @@ final class AppDependencies {
         self.shoppingRepository = LocalShoppingRepository(context: context)
         self.purchaseHistoryRepository = LocalPurchaseHistoryRepository(context: context)
         self.plannerSettingsRepository = LocalPlannerSettingsRepository(context: context)
+
+        auth.onHouseholdChanged = { [weak self] newHouseholdID, migrateLocalData in
+            self?.switchHousehold(to: newHouseholdID, migrateLocalData: migrateLocalData)
+        }
+        auth.onSignedOut = { [weak self] in
+            self?.switchToOfflineHousehold()
+        }
+    }
+
+    func switchHousehold(to newHouseholdID: UUID, migrateLocalData: Bool) {
+        let oldHouseholdID = currentHouseholdID
+        if migrateLocalData && oldHouseholdID == localOfflineHouseholdID && oldHouseholdID != newHouseholdID {
+            migrateLocalRecords(from: oldHouseholdID, to: newHouseholdID)
+        }
+
+        currentHouseholdID = newHouseholdID
+        UserDefaults.standard.set(newHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
+    }
+
+    func switchToOfflineHousehold() {
+        currentHouseholdID = localOfflineHouseholdID
+        UserDefaults.standard.set(localOfflineHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
+    }
+
+    private func migrateLocalRecords(from oldID: UUID, to newID: UUID) {
+        let context = modelContainer.mainContext
+
+        if let products = try? context.fetch(
+            FetchDescriptor<ProductEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in products {
+                item.householdID = newID
+            }
+        }
+
+        let existingNewFridge = (try? context.fetch(
+            FetchDescriptor<FridgeItemEntity>(predicate: #Predicate { $0.householdID == newID && $0.deletedAt == nil })
+        )) ?? []
+        var existingByProductID = Dictionary(uniqueKeysWithValues: existingNewFridge.map { ($0.productID, $0) })
+
+        if let fridgeItems = try? context.fetch(
+            FetchDescriptor<FridgeItemEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in fridgeItems {
+                if item.deletedAt == nil, let existing = existingByProductID[item.productID] {
+                    existing.quantityInBaseUnit += item.quantityInBaseUnit
+                    if existing.lastPricePerBaseUnit == nil {
+                        existing.lastPricePerBaseUnit = item.lastPricePerBaseUnit
+                    }
+                    existing.updatedAt = max(existing.updatedAt, item.updatedAt)
+                    context.delete(item)
+                } else {
+                    item.householdID = newID
+                    if item.deletedAt == nil {
+                        existingByProductID[item.productID] = item
+                    }
+                }
+            }
+        }
+
+        if let recipes = try? context.fetch(
+            FetchDescriptor<RecipeEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in recipes {
+                item.householdID = newID
+            }
+        }
+
+        if let preparedDishes = try? context.fetch(
+            FetchDescriptor<PreparedDishEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in preparedDishes {
+                item.householdID = newID
+            }
+        }
+
+        if let mealSlots = try? context.fetch(
+            FetchDescriptor<MealSlotEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in mealSlots {
+                item.householdID = newID
+            }
+        }
+
+        if let shoppingItems = try? context.fetch(
+            FetchDescriptor<ShoppingListItemEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in shoppingItems {
+                item.householdID = newID
+            }
+        }
+
+        if let purchaseRecords = try? context.fetch(
+            FetchDescriptor<PurchaseRecordEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in purchaseRecords {
+                item.householdID = newID
+            }
+        }
+
+        let oldSettings = (try? context.fetch(
+            FetchDescriptor<PlannerSettingsEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ))?.first
+        let existingNewSettings = (try? context.fetch(
+            FetchDescriptor<PlannerSettingsEntity>(predicate: #Predicate { $0.householdID == newID })
+        ))?.first
+
+        if let oldSettings {
+            if existingNewSettings == nil {
+                var migrated = oldSettings.toDomain()
+                migrated = PlannerSettings(
+                    householdID: newID,
+                    defaultServings: migrated.defaultServings,
+                    cookingWeekdays: migrated.cookingWeekdays,
+                    enabledMealTypes: migrated.enabledMealTypes,
+                    currency: migrated.currency,
+                    updatedAt: Date()
+                )
+                context.delete(oldSettings)
+                context.insert(PlannerSettingsEntity(from: migrated))
+            } else {
+                context.delete(oldSettings)
+            }
+        }
+
+        try? context.save()
     }
 }
