@@ -20,6 +20,7 @@ final class SyncEngine {
     private let modelContainer: ModelContainer
     private let authManager: AuthManager
     private let restClient: SupabaseRestClient?
+    private let storageClient: SupabaseStorageClient?
     private let pathMonitor = NWPathMonitor()
 
     private(set) var status: SyncStatus = .idle
@@ -43,7 +44,9 @@ final class SyncEngine {
     ) {
         self.modelContainer = modelContainer
         self.authManager = authManager
-        self.restClient = (config ?? SupabaseConfig.load()).map { SupabaseRestClient(config: $0) }
+        let resolvedConfig = config ?? SupabaseConfig.load()
+        self.restClient = resolvedConfig.map { SupabaseRestClient(config: $0) }
+        self.storageClient = resolvedConfig.map { SupabaseStorageClient(config: $0) }
         self.hasPendingChanges = UserDefaults.standard.bool(forKey: Self.pendingChangesKey)
 
         pathMonitor.pathUpdateHandler = { [weak self] path in
@@ -142,6 +145,15 @@ final class SyncEngine {
 
             if try await syncRecipes(
                 client: restClient,
+                token: token,
+                householdID: householdID,
+                context: context
+            ) {
+                didMutateLocal = true
+            }
+
+            if let storageClient, try await syncRecipeImages(
+                storageClient: storageClient,
                 token: token,
                 householdID: householdID,
                 context: context
@@ -811,6 +823,106 @@ final class SyncEngine {
         }
 
         return didMutateLocal
+    }
+
+    // MARK: - 3b. Recipe Images (Supabase Storage)
+
+    private func syncRecipeImages(
+        storageClient: SupabaseStorageClient,
+        token: String,
+        householdID: UUID,
+        context: ModelContext
+    ) async throws -> Bool {
+        let hidString = householdID.uuidString.lowercased()
+        let activeRecipes = try context.fetch(
+            FetchDescriptor<RecipeEntity>(
+                predicate: #Predicate { $0.deletedAt == nil && $0.householdID == householdID }
+            )
+        )
+
+        var activePathByFileName: [String: String] = [:]
+        for entity in activeRecipes {
+            let domain = entity.toDomain()
+            if let path = domain.imagePath, !path.isEmpty {
+                let name = RecipeImageStorage.fileName(for: path)
+                if !name.isEmpty {
+                    activePathByFileName[name] = path
+                }
+            }
+            for step in domain.steps {
+                if let path = step.imagePath, !path.isEmpty {
+                    let name = RecipeImageStorage.fileName(for: path)
+                    if !name.isEmpty {
+                        activePathByFileName[name] = path
+                    }
+                }
+            }
+        }
+
+        let remoteFileNames = Set(try await storageClient.list(prefix: hidString, accessToken: token))
+
+        // 1. Загрузка локальных фото, которых ещё нет в облаке
+        for (fileName, path) in activePathByFileName where !remoteFileNames.contains(fileName) {
+            guard let data = RecipeImageStorage.readLocalJPEGData(at: path) else { continue }
+            let objectPath = RecipeImageStorage.storageObjectPath(for: path, householdID: householdID)
+            do {
+                try await storageClient.upload(objectPath: objectPath, data: data, accessToken: token)
+            } catch let authError as SupabaseAuthError where authError.isNetworkError || authError.isSessionInvalid {
+                throw authError
+            } catch {
+                // Ошибка отдельного файла не прерывает синхронизацию остальных
+            }
+        }
+
+        // 2. Скачивание облачных фото, которых ещё нет локально
+        var didDownloadAny = false
+        for (fileName, path) in activePathByFileName where remoteFileNames.contains(fileName) {
+            guard !RecipeImageStorage.fileExistsLocally(at: path) else { continue }
+            let objectPath = RecipeImageStorage.storageObjectPath(for: path, householdID: householdID)
+            do {
+                if let data = try await storageClient.download(objectPath: objectPath, accessToken: token),
+                   RecipeImageStorage.cacheDownloadedData(data, for: path) != nil {
+                    didDownloadAny = true
+                }
+            } catch let authError as SupabaseAuthError where authError.isNetworkError || authError.isSessionInvalid {
+                throw authError
+            } catch {
+                // Ошибка отдельного файла не прерывает синхронизацию остальных
+            }
+        }
+
+        // 3. Удаление неиспользуемых файлов в облаке
+        let unusedRemote = remoteFileNames.subtracting(activePathByFileName.keys)
+        if !unusedRemote.isEmpty {
+            let pathsToRemove = unusedRemote.map { "\(hidString)/\($0)" }
+            do {
+                try await storageClient.remove(objectPaths: pathsToRemove, accessToken: token)
+            } catch let authError as SupabaseAuthError where authError.isNetworkError || authError.isSessionInvalid {
+                throw authError
+            } catch {
+                // Почистим при следующей синхронизации
+            }
+        }
+
+        // 4. Очистка неиспользуемых локальных файлов (с учётом всех домов на устройстве)
+        let allActiveRecipes = try context.fetch(
+            FetchDescriptor<RecipeEntity>(predicate: #Predicate { $0.deletedAt == nil })
+        )
+        var allLocalActiveFileNames: Set<String> = []
+        for entity in allActiveRecipes {
+            let domain = entity.toDomain()
+            if let path = domain.imagePath, !path.isEmpty {
+                allLocalActiveFileNames.insert(RecipeImageStorage.fileName(for: path))
+            }
+            for step in domain.steps {
+                if let path = step.imagePath, !path.isEmpty {
+                    allLocalActiveFileNames.insert(RecipeImageStorage.fileName(for: path))
+                }
+            }
+        }
+        RecipeImageStorage.cleanupOrphanLocalFiles(keepingFileNames: allLocalActiveFileNames)
+
+        return didDownloadAny
     }
 
     // MARK: - Timestamp Helpers

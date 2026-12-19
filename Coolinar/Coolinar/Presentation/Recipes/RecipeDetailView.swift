@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct RecipeDetailView: View {
+    @Environment(AppDependencies.self) private var dependencies
     let recipe: Recipe
     @Bindable var viewModel: RecipesViewModel
     let onDidMutate: (() async -> Void)?
@@ -50,6 +51,7 @@ struct RecipeDetailView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let path = currentRecipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
                     RecipeImageView(path: path, contentMode: .fill)
+                        .id("\(path)-\(dependencies.syncEngine.remoteRevision)")
                         .frame(maxWidth: .infinity)
                         .frame(height: 220)
                         .clipShape(RoundedRectangle(cornerRadius: CoolinarTheme.cornerMedium, style: .continuous))
@@ -78,6 +80,9 @@ struct RecipeDetailView: View {
             if viewModel.items.isEmpty {
                 await viewModel.load()
             }
+        }
+        .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
+            Task { await viewModel.load() }
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -281,6 +286,7 @@ struct RecipeDetailView: View {
                 if step.kind == .image {
                     if let path = step.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
                         RecipeImageView(path: path, contentMode: .fill)
+                            .id("\(path)-\(dependencies.syncEngine.remoteRevision)")
                             .frame(maxWidth: .infinity)
                             .frame(height: 200)
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

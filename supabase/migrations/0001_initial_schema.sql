@@ -431,9 +431,13 @@ CREATE POLICY "purchase_records_member_all" ON public.purchase_records
     WITH CHECK (private.is_household_member(household_id));
 
 -- 12. Storage Buckets
-INSERT INTO storage.buckets (id, name, public)
-VALUES ('avatars', 'avatars', FALSE), ('recipes', 'recipes', FALSE)
-ON CONFLICT (id) DO NOTHING;
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES
+    ('avatars', 'avatars', FALSE, NULL, NULL),
+    ('recipes', 'recipes', FALSE, 5242880, ARRAY['image/jpeg', 'image/png', 'image/webp'])
+ON CONFLICT (id) DO UPDATE SET
+    file_size_limit = EXCLUDED.file_size_limit,
+    allowed_mime_types = EXCLUDED.allowed_mime_types;
 
 CREATE POLICY "avatars_own_all" ON storage.objects
     FOR ALL TO authenticated

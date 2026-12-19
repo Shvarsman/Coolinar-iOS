@@ -1,6 +1,6 @@
 # Реализованные экраны, шторки и алерты Coolinar (iOS)
 
-**Актуально на:** 2026-12-13  
+**Актуально на:** 2026-12-19  
 **Корневые вкладки:** `Главная` · `Запасы` · `Покупки` · `Рецепты`
 
 ---
@@ -66,7 +66,7 @@
 
 ### 9. `RecipesView`, `RecipeDetailView` и `RecipeEditorView`
 - **Файлы:** [RecipesView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/RecipesView.swift), [RecipeDetailView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/RecipeDetailView.swift), [RecipeEditorView.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/RecipeEditorView.swift)
-- **Что делают:** список рецептов с переключением **Список / Плитка**, избранным и фильтром «Могу сейчас»; просмотр рецепта в Bento-стиле (обложка, категория, прибор готовки, время, порции, звёзды сложности, интерактивные `StepTimerCard` и фото шагов); полноэкранный Bento-редактор с интерактивной flat-кухней ([KitchenCookingMethodPickerSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/KitchenCookingMethodPickerSheet.swift)) и интерактивным flat-столом ([DiningTableCategoryPickerSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/DiningTableCategoryPickerSheet.swift)).
+- **Что делают:** список рецептов с переключением **Список / Плитка**, избранным и фильтром «Могу сейчас»; просмотр рецепта в Bento-стиле (обложка, категория, прибор готовки, время, порции, звёзды сложности, интерактивные `StepTimerCard` и фото шагов с автообновлением из Supabase Storage); полноэкранный Bento-редактор с интерактивной flat-кухней ([KitchenCookingMethodPickerSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/KitchenCookingMethodPickerSheet.swift)) и интерактивным flat-столом ([DiningTableCategoryPickerSheet.swift](file:///Users/shvarsman/developer/Coolinar%20iOS/Coolinar/Coolinar/Presentation/Recipes/DiningTableCategoryPickerSheet.swift)). Фотографии обложек и шагов автоматически синхронизируются с приватным бакетом `recipes` в Supabase Storage.
 
 ---
 
