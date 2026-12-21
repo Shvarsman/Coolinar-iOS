@@ -16,11 +16,12 @@ struct CoolinarApp: App {
             PurchaseRecordEntity.self,
             PlannerSettingsEntity.self
         ])
-        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+        let isUITestMode = ProcessInfo.processInfo.arguments.contains("-UITestMode")
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: isUITestMode)
 
         do {
             let container = try ModelContainer(for: schema, configurations: [configuration])
-            self.dependencies = AppDependencies(modelContainer: container)
+            self.dependencies = AppDependencies(modelContainer: container, isUITestMode: isUITestMode)
         } catch {
             fatalError("Не удалось инициализировать ModelContainer: \(error)")
         }

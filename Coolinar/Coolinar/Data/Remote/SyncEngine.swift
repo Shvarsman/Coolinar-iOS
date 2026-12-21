@@ -21,6 +21,7 @@ final class SyncEngine {
     private let authManager: AuthManager
     private let restClient: SupabaseRestClient?
     private let storageClient: SupabaseStorageClient?
+    private let isDisabled: Bool
     private let pathMonitor = NWPathMonitor()
 
     private(set) var status: SyncStatus = .idle
@@ -28,7 +29,9 @@ final class SyncEngine {
     private(set) var remoteRevision: Int = 0
     private(set) var hasPendingChanges: Bool {
         didSet {
-            UserDefaults.standard.set(hasPendingChanges, forKey: Self.pendingChangesKey)
+            if !isDisabled {
+                UserDefaults.standard.set(hasPendingChanges, forKey: Self.pendingChangesKey)
+            }
         }
     }
 
@@ -40,22 +43,30 @@ final class SyncEngine {
     init(
         modelContainer: ModelContainer,
         authManager: AuthManager,
-        config: SupabaseConfig? = nil
+        config: SupabaseConfig? = nil,
+        disabled: Bool = false
     ) {
         self.modelContainer = modelContainer
         self.authManager = authManager
-        let resolvedConfig = config ?? SupabaseConfig.load()
-        self.restClient = resolvedConfig.map { SupabaseRestClient(config: $0) }
-        self.storageClient = resolvedConfig.map { SupabaseStorageClient(config: $0) }
-        self.hasPendingChanges = UserDefaults.standard.bool(forKey: Self.pendingChangesKey)
+        self.isDisabled = disabled
+        if disabled {
+            self.restClient = nil
+            self.storageClient = nil
+            self.hasPendingChanges = false
+        } else {
+            let resolvedConfig = config ?? SupabaseConfig.load()
+            self.restClient = resolvedConfig.map { SupabaseRestClient(config: $0) }
+            self.storageClient = resolvedConfig.map { SupabaseStorageClient(config: $0) }
+            self.hasPendingChanges = UserDefaults.standard.bool(forKey: Self.pendingChangesKey)
 
-        pathMonitor.pathUpdateHandler = { [weak self] path in
-            let satisfied = (path.status == .satisfied)
-            Task { @MainActor [weak self] in
-                self?.handleNetworkStatusChange(isOnline: satisfied)
+            pathMonitor.pathUpdateHandler = { [weak self] path in
+                let satisfied = (path.status == .satisfied)
+                Task { @MainActor [weak self] in
+                    self?.handleNetworkStatusChange(isOnline: satisfied)
+                }
             }
+            pathMonitor.start(queue: DispatchQueue(label: "com.shvarsman.Coolinar.network"))
         }
-        pathMonitor.start(queue: DispatchQueue(label: "com.shvarsman.Coolinar.network"))
     }
 
     isolated deinit {
@@ -64,7 +75,7 @@ final class SyncEngine {
     }
 
     func scheduleDebouncedSync() {
-        guard authManager.state.isAuthenticated else { return }
+        guard !isDisabled, authManager.state.isAuthenticated else { return }
         hasPendingChanges = true
 
         debounceTask?.cancel()
@@ -76,7 +87,7 @@ final class SyncEngine {
     }
 
     func syncIfNeededOnForeground() async {
-        guard authManager.state.isAuthenticated else { return }
+        guard !isDisabled, authManager.state.isAuthenticated else { return }
         if hasPendingChanges || lastSyncedAt == nil || Date().timeIntervalSince(lastSyncedAt ?? .distantPast) >= 10 {
             await syncNow()
         }
@@ -92,7 +103,7 @@ final class SyncEngine {
     }
 
     func syncNow(force: Bool = false) async {
-        guard let restClient else { return }
+        guard !isDisabled, let restClient else { return }
         guard case .authenticated(let userID, _, _, let householdID, _, _) = authManager.state else {
             return
         }

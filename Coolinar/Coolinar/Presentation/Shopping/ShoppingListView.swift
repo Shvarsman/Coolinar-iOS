@@ -93,6 +93,7 @@ struct ShoppingListView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .textCase(nil)
+                                .accessibilityIdentifier("shopping.commitButton")
                             }
                         }
                     }
@@ -182,6 +183,7 @@ struct ShoppingListView: View {
                     .foregroundStyle(isChecked ? CoolinarTheme.olive : .secondary)
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("shopping.check.\(req.product.name)")
 
             ProductIconView(iconName: req.product.iconName, category: req.product.category, size: 32)
 

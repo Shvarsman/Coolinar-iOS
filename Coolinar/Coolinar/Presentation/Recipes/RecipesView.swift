@@ -102,6 +102,7 @@ struct RecipesView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityIdentifier("recipes.addButton")
             }
         }
         .searchable(text: $viewModel.searchText, prompt: "Поиск рецепта...")

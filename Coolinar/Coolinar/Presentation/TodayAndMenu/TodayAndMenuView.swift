@@ -308,6 +308,7 @@ struct TodayAndMenuView: View {
                 Text(daySummarySubtitle(total: daySlots.count, cooked: cookedCount, missing: missingCount))
                     .font(.caption)
                     .foregroundStyle(missingCount > 0 ? CoolinarTheme.warmAmber : .secondary)
+                    .accessibilityIdentifier("menu.daySummarySubtitle")
             }
 
             Spacer()
@@ -324,6 +325,7 @@ struct TodayAndMenuView: View {
                         .background(CoolinarTheme.olive, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("menu.cookButton")
             }
         }
         .padding(.horizontal, 2)
@@ -390,6 +392,7 @@ struct TodayAndMenuView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("menu.emptySlot.\(mealType.rawValue)")
     }
 
     private func filledMealGroup(mealType: MealType, slots: [MealSlotDisplayItem]) -> some View {
@@ -722,6 +725,7 @@ private struct AddMealSlotSheet: View {
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityIdentifier("menu.pickRecipe.\(item.recipe.title)")
                                 }
                             }
                         }

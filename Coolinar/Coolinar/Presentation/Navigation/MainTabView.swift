@@ -5,12 +5,30 @@ struct MainTabView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
+    private let isUITestMode: Bool
+    @State private var uiTestOnboardingCompleted: Bool
+
+    init() {
+        let args = ProcessInfo.processInfo.arguments
+        let uiTest = args.contains("-UITestMode")
+        self.isUITestMode = uiTest
+        _uiTestOnboardingCompleted = State(initialValue: !args.contains("-UITestShowOnboarding"))
+    }
+
+    private var isOnboardingCompleted: Bool {
+        isUITestMode ? uiTestOnboardingCompleted : hasCompletedOnboarding
+    }
+
     var body: some View {
         Group {
-            if !hasCompletedOnboarding {
+            if !isOnboardingCompleted {
                 OnboardingView(dependencies: dependencies) {
                     withAnimation(.snappy) {
-                        hasCompletedOnboarding = true
+                        if isUITestMode {
+                            uiTestOnboardingCompleted = true
+                        } else {
+                            hasCompletedOnboarding = true
+                        }
                     }
                 }
             } else {
@@ -43,6 +61,7 @@ struct MainTabView: View {
             }
         }
         .task {
+            guard !isUITestMode else { return }
             await dependencies.authManager.restoreSession()
             await dependencies.syncEngine.syncNow()
         }

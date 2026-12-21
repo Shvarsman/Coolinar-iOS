@@ -70,6 +70,7 @@ struct CookingSetupView: View {
                         .shadow(color: Color.black.opacity(0.14), radius: 8, y: 4)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("cooking.startButton")
                 .padding(.horizontal)
                 .padding(.bottom, 8)
             }

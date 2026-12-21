@@ -26,6 +26,7 @@ struct PantryView: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    .accessibilityIdentifier("pantry.addButton")
                 }
             }
             .searchable(text: $viewModel.searchText, prompt: "Поиск продукта...")
@@ -131,6 +132,8 @@ struct PantryView: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("pantry.row.\(item.product.name)")
+                                .accessibilityValue(item.formattedQuantity)
                                 .swipeActions(edge: .trailing) {
                                     Button(role: .destructive) {
                                         Task { await viewModel.removeFromFridge(item, allowUndo: true) }

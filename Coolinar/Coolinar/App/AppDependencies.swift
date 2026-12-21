@@ -24,37 +24,49 @@ final class AppDependencies {
     let purchaseHistoryRepository: PurchaseHistoryRepository
     let plannerSettingsRepository: PlannerSettingsRepository
 
-    init(modelContainer: ModelContainer) {
+    init(modelContainer: ModelContainer, isUITestMode: Bool = false) {
         self.modelContainer = modelContainer
 
         let localID: UUID
-        if let savedLocal = UserDefaults.standard.string(forKey: Self.localHouseholdKey),
-           let parsedLocal = UUID(uuidString: savedLocal) {
-            localID = parsedLocal
-        } else {
-            let created = UUID()
-            UserDefaults.standard.set(created.uuidString, forKey: Self.localHouseholdKey)
-            localID = created
-        }
-        self.localOfflineHouseholdID = localID
-
-        let auth = AuthManager()
-        self.authManager = auth
-
-        if case .authenticated(_, _, _, let cloudHouseholdID, _, _) = auth.state {
-            self.currentHouseholdID = cloudHouseholdID
-            UserDefaults.standard.set(cloudHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
-        } else {
+        let auth: AuthManager
+        if isUITestMode {
+            localID = UUID()
+            auth = AuthManager(config: nil, skipStoredSession: true)
+            self.localOfflineHouseholdID = localID
             self.currentHouseholdID = localID
-            UserDefaults.standard.set(localID.uuidString, forKey: Self.activeHouseholdKey)
+        } else {
+            if let savedLocal = UserDefaults.standard.string(forKey: Self.localHouseholdKey),
+               let parsedLocal = UUID(uuidString: savedLocal) {
+                localID = parsedLocal
+            } else {
+                let created = UUID()
+                UserDefaults.standard.set(created.uuidString, forKey: Self.localHouseholdKey)
+                localID = created
+            }
+            self.localOfflineHouseholdID = localID
+
+            auth = AuthManager()
+            if case .authenticated(_, _, _, let cloudHouseholdID, _, _) = auth.state {
+                self.currentHouseholdID = cloudHouseholdID
+                UserDefaults.standard.set(cloudHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
+            } else {
+                self.currentHouseholdID = localID
+                UserDefaults.standard.set(localID.uuidString, forKey: Self.activeHouseholdKey)
+            }
         }
+        self.authManager = auth
 
         let context = modelContainer.mainContext
         CatalogSeeder.seedIfNeeded(context: context)
 
-        let engine = SyncEngine(modelContainer: modelContainer, authManager: auth)
+        let engine = SyncEngine(
+            modelContainer: modelContainer,
+            authManager: auth,
+            config: nil,
+            disabled: isUITestMode
+        )
         self.syncEngine = engine
-        let mutationHook: () -> Void = { [weak engine] in
+        let mutationHook: (() -> Void)? = isUITestMode ? nil : { [weak engine] in
             engine?.scheduleDebouncedSync()
         }
 

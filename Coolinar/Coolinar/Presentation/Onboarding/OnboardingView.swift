@@ -367,6 +367,7 @@ struct OnboardingView: View {
             }
             .buttonStyle(.plain)
             .disabled(isSaving)
+            .accessibilityIdentifier("onboarding.nextButton")
 
             if step == 0 {
                 if case .authenticated(_, let email, _, _, _, _) = dependencies.authManager.state {

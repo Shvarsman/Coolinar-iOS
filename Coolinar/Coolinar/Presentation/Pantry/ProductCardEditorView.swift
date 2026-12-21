@@ -130,6 +130,7 @@ struct ProductCardEditorView: View {
                                 .foregroundStyle(CoolinarTheme.olive)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("productCard.minusButton")
 
                         VStack(spacing: 2) {
                             TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
@@ -152,6 +153,7 @@ struct ProductCardEditorView: View {
                                 .foregroundStyle(.white)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("productCard.plusButton")
                     }
 
                     if availableUnits.count > 1 {
@@ -217,6 +219,7 @@ struct ProductCardEditorView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(CoolinarTheme.olive)
+                    .accessibilityIdentifier("productCard.saveButton")
 
                     if showDeleteButton, let onDelete {
                         Button(role: .destructive) {
@@ -226,6 +229,7 @@ struct ProductCardEditorView: View {
                                 .font(.subheadline.weight(.medium))
                         }
                         .padding(.top, 4)
+                        .accessibilityIdentifier("productCard.deleteButton")
                         .alert("Убрать «\(product.name)»?", isPresented: $isShowingDeleteAlert) {
                             Button("Отмена", role: .cancel) {}
                             Button("Убрать", role: .destructive) {

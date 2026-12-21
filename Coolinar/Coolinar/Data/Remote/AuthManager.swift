@@ -46,14 +46,14 @@ final class AuthManager {
     var onHouseholdChanged: ((UUID, Bool) -> Void)?
     var onSignedOut: (() -> Void)?
 
-    init(config: SupabaseConfig? = SupabaseConfig.load()) {
+    init(config: SupabaseConfig? = SupabaseConfig.load(), skipStoredSession: Bool = false) {
         if let config {
             self.client = SupabaseAuthClient(config: config)
         } else {
             self.client = nil
         }
 
-        if let storedSession = KeychainSessionStore.load() {
+        if !skipStoredSession, let storedSession = KeychainSessionStore.load() {
             self.session = storedSession
             if let cached = Self.loadCachedAccount(), cached.userID == storedSession.user.id {
                 self.state = .authenticated(

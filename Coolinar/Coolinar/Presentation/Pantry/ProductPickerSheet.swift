@@ -126,6 +126,7 @@ struct ProductPickerSheet: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("picker.product.\(product.name)")
                 }
             }
         }

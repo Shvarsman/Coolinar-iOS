@@ -110,6 +110,7 @@ struct RecipeEditorView: View {
                     }
                     .fontWeight(.semibold)
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("recipeEditor.saveButton")
                 }
             }
             .sheet(isPresented: $isShowingIngredientPicker) {
@@ -254,6 +255,7 @@ struct RecipeEditorView: View {
             VStack(alignment: .leading, spacing: 8) {
                 TextField("Название рецепта", text: $title)
                     .font(.title3.weight(.semibold))
+                    .accessibilityIdentifier("recipeEditor.titleField")
 
                 Divider()
 
@@ -409,6 +411,7 @@ struct RecipeEditorView: View {
                     .padding(.top, 4)
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("recipeEditor.addIngredientButton")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .coolinarCardStyle()
@@ -794,6 +797,7 @@ private struct IngredientPickerSheet: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("ingredientPicker.product.\(product.name)")
                 }
             }
         }
@@ -937,6 +941,7 @@ private struct IngredientPickerSheet: View {
                         .background(CoolinarTheme.olive, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("ingredientPicker.addButton")
             }
             .padding()
         }

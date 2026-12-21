@@ -139,6 +139,7 @@ struct PurchasePriceSheet: View {
                             TextField("0", text: $totalPriceText)
                                 .keyboardType(.decimalPad)
                                 .font(.title2.weight(.semibold))
+                                .accessibilityIdentifier("purchase.priceField")
                             Text(CoolinarCurrency.currentSymbol)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.secondary)
@@ -157,6 +158,7 @@ struct PurchasePriceSheet: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(CoolinarTheme.olive)
+                    .accessibilityIdentifier("purchase.confirmButton")
                 }
                 .padding()
             }

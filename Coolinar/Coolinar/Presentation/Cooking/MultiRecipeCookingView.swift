@@ -98,6 +98,7 @@ struct MultiRecipeCookingView: View {
             }
             .buttonStyle(.plain)
             .disabled(isSaving)
+            .accessibilityIdentifier("cooking.finishButton")
             .padding(.horizontal)
             .padding(.bottom, 8)
         }
