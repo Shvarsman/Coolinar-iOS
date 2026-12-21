@@ -1,0 +1,332 @@
+import SwiftUI
+import UIKit
+
+struct RecipeDetailView: View {
+    @Environment(AppDependencies.self) private var dependencies
+    let recipe: Recipe
+    @Bindable var viewModel: RecipesViewModel
+    let onDidMutate: (() async -> Void)?
+
+    @State private var selectedServings: Int
+    @State private var isShowingEditor = false
+
+    init(
+        recipe: Recipe,
+        viewModel: RecipesViewModel,
+        initialServings: Int? = nil,
+        onDidMutate: (() async -> Void)? = nil
+    ) {
+        self.recipe = recipe
+        self.viewModel = viewModel
+        self.onDidMutate = onDidMutate
+        _selectedServings = State(initialValue: initialServings ?? recipe.baseServings)
+    }
+
+    private var currentRecipe: Recipe {
+        viewModel.items.first(where: { $0.id == recipe.id })?.recipe ?? recipe
+    }
+
+    private var estimate: RecipeCostEstimate {
+        CostAndDeductionEngine.estimateRecipeCost(
+            recipe: currentRecipe,
+            servings: selectedServings,
+            productsByID: viewModel.productsByID,
+            fridgeItems: viewModel.fridgeItems
+        )
+    }
+
+    private var scale: Double {
+        Double(selectedServings) / Double(max(1, currentRecipe.baseServings))
+    }
+
+    private var fridgeByProduct: [UUID: Double] {
+        Dictionary(
+            viewModel.fridgeItems.filter { $0.deletedAt == nil }.map { ($0.productID, $0.quantityInBaseUnit) },
+            uniquingKeysWith: { max($0, $1) }
+        )
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let path = currentRecipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+                    RecipeImageView(path: path, contentMode: .fill)
+                        .id("\(path)-\(dependencies.syncEngine.remoteRevision)")
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 220)
+                        .clipShape(RoundedRectangle(cornerRadius: CoolinarTheme.cornerMedium, style: .continuous))
+                }
+
+                if !currentRecipe.descriptionText.isEmpty || (estimate.totalCost ?? 0) > 0 {
+                    summaryCard
+                }
+
+                bentoGrid
+
+                RecipeDifficultyCard(difficulty: currentRecipe.difficulty)
+
+                ingredientsCard
+
+                if !currentRecipe.steps.isEmpty {
+                    stepsCard
+                }
+            }
+            .padding()
+        }
+        .background(CoolinarTheme.warmBackground)
+        .navigationTitle(currentRecipe.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if viewModel.items.isEmpty {
+                await viewModel.load()
+            }
+        }
+        .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
+            Task { await viewModel.load() }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    Task {
+                        await viewModel.toggleFavorite(currentRecipe)
+                        await onDidMutate?()
+                    }
+                } label: {
+                    Image(systemName: currentRecipe.isFavorite ? "heart.fill" : "heart")
+                        .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.olive : .primary)
+                }
+
+                Button("Изменить") {
+                    isShowingEditor = true
+                }
+            }
+        }
+        .navigationDestination(isPresented: $isShowingEditor) {
+            RecipeEditorView(
+                householdID: viewModel.householdID,
+                existingRecipe: currentRecipe,
+                products: viewModel.allProducts,
+                fridgeProductIDs: viewModel.fridgeProductIDs
+            ) { updated in
+                await viewModel.saveRecipe(updated)
+                await onDidMutate?()
+            }
+        }
+    }
+
+    private var summaryCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !currentRecipe.descriptionText.isEmpty {
+                Text(currentRecipe.descriptionText)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let total = estimate.totalCost, total > 0 {
+                HStack {
+                    Text("Примерная стоимость")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("~\(Int(total.rounded())) \(CoolinarCurrency.currentSymbol)")
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                    if let perServing = estimate.costPerServing, perServing > 0 {
+                        Text("(~\(Int(perServing.rounded())) / порц.)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .coolinarCardStyle()
+    }
+
+    private var bentoGrid: some View {
+        let timeParts = RecipePrepTimeFormatter.displayParts(for: currentRecipe.prepTimeMinutes)
+
+        return LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: 12),
+                GridItem(.flexible(), spacing: 12)
+            ],
+            spacing: 12
+        ) {
+            RecipeBentoTile(title: "Категория", subtitle: currentRecipe.category.localizedTitle) {
+                DishCategoryIllustration(category: currentRecipe.category, isAccent: true)
+            }
+
+            RecipeBentoTile(
+                title: "Способ готовки",
+                subtitle: currentRecipe.cookingMethod?.localizedTitle ?? "Не указан",
+                subtitleColor: currentRecipe.cookingMethod == nil ? .secondary : .primary
+            ) {
+                if let method = currentRecipe.cookingMethod {
+                    KitchenApplianceIllustration(method: method, isAccent: true)
+                } else {
+                    Text("—")
+                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            RecipeBentoTile(
+                title: "Время",
+                subtitle: currentRecipe.prepTimeMinutes == nil ? "Не указано" : "Приготовление",
+                subtitleColor: currentRecipe.prepTimeMinutes == nil ? .secondary : .primary
+            ) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(timeParts.main)
+                        .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(currentRecipe.prepTimeMinutes == nil ? .secondary : .primary)
+                    if currentRecipe.prepTimeMinutes != nil {
+                        Text(timeParts.unit)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            RecipeBentoTile(title: "Порции", subtitle: "Пересчёт рецепта") {
+                HStack(spacing: 14) {
+                    Button {
+                        selectedServings = max(1, selectedServings - 1)
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(width: 32, height: 32)
+                            .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
+                            .foregroundStyle(CoolinarTheme.olive)
+                    }
+                    .buttonStyle(.plain)
+
+                    Text("\(selectedServings)")
+                        .font(.system(size: 26, weight: .bold, design: .rounded).monospacedDigit())
+                        .frame(minWidth: 26)
+
+                    Button {
+                        selectedServings += 1
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(width: 32, height: 32)
+                            .background(CoolinarTheme.olive, in: Circle())
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var ingredientsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Ингредиенты")
+                .font(.headline)
+
+            if currentRecipe.ingredients.isEmpty {
+                Text("Ингредиенты пока не добавлены")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(currentRecipe.ingredients.sorted { $0.sortOrder < $1.sortOrder }) { ing in
+                    if let product = viewModel.productsByID[ing.productID] {
+                        let exactNeeded = UnitConverter.toBaseUnit(
+                            quantity: ing.quantity * scale,
+                            from: ing.unit,
+                            expectedBaseUnit: product.baseUnit
+                        )
+                        let available = fridgeByProduct[product.id] ?? 0
+                        let enough = exactNeeded.map { available + 0.0001 >= $0 } ?? true
+
+                        HStack(spacing: 12) {
+                            ProductIconView(iconName: product.iconName, category: product.category, size: 30)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(product.name)
+                                    .font(.body)
+                                if let exactNeeded, !enough, !ing.isOptional {
+                                    let deficit = max(0, exactNeeded - available)
+                                    Text("Не хватает \(UnitConverter.formatBaseQuantity(deficit, baseUnit: product.baseUnit))")
+                                        .font(.caption)
+                                        .foregroundStyle(CoolinarTheme.warmAmber)
+                                }
+                            }
+                            Spacer()
+                            if let exactNeeded {
+                                Text(UnitConverter.formatBaseQuantity(exactNeeded, baseUnit: product.baseUnit))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(enough ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                            } else {
+                                Text(ing.unit.localizedShortTitle)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .coolinarCardStyle()
+    }
+
+    private var stepsCard: some View {
+        let sortedSteps = currentRecipe.steps.sorted { $0.order < $1.order }
+        let numberedSteps = Self.indexedSteps(sortedSteps)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("Приготовление")
+                .font(.headline)
+
+            ForEach(Array(numberedSteps.enumerated()), id: \.element.step.id) { index, entry in
+                let step = entry.step
+                if index > 0 && step.kind == .text {
+                    Divider()
+                }
+                if step.kind == .image {
+                    if let path = step.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+                        RecipeImageView(path: path, contentMode: .fill)
+                            .id("\(path)-\(dependencies.syncEngine.remoteRevision)")
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 200)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                } else if step.kind == .timer {
+                    if let sec = step.timerSeconds, sec > 0 {
+                        StepTimerCard(totalSeconds: sec)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .top, spacing: 12) {
+                            Text("\(entry.displayNumber)")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(CoolinarTheme.olive)
+                                .frame(width: 26, height: 26)
+                                .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
+
+                            Text(step.text)
+                                .font(.body)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        if let sec = step.timerSeconds, sec > 0 {
+                            StepTimerCard(totalSeconds: sec)
+                        }
+                    }
+                }
+            }
+        }
+        .coolinarCardStyle()
+    }
+
+    private static func indexedSteps(_ steps: [RecipeStep]) -> [(step: RecipeStep, displayNumber: Int)] {
+        var counter = 0
+        return steps.map { step in
+            if step.kind == .text && !step.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                counter += 1
+                return (step, counter)
+            }
+            return (step, 0)
+        }
+    }
+}

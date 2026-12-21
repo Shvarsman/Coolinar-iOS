@@ -1,0 +1,15 @@
+{
+  "images": [
+    {
+      "filename": "pickled_tomatoes.svg",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "properties": {
+    "preserves-vector-representation": true
+  }
+}

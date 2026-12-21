@@ -1,0 +1,21 @@
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+DerivedData/
+build/
+
+# Swift Package Manager
+.build/
+Packages/**/.build/
+Packages/**/Package.resolved
+
+# Python
+.venv/
+__pycache__/
+
+# Local secrets / config
+Coolinar/Coolinar/Resources/SupabaseConfig.plist

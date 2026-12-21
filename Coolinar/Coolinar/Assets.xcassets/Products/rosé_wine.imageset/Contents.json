@@ -1,0 +1,15 @@
+{
+  "images": [
+    {
+      "filename": "ros\u00e9_wine.svg",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "properties": {
+    "preserves-vector-representation": true
+  }
+}

@@ -1,0 +1,213 @@
+import Foundation
+import SwiftData
+import Observation
+
+/// DI-контейнер приложения: связывает слой Presentation с Domain-репозиториями.
+@Observable
+final class AppDependencies {
+    private static let localHouseholdKey = "coolinar.local.householdID"
+    private static let activeHouseholdKey = "coolinar.active.householdID"
+
+    let modelContainer: ModelContainer
+    private let localOfflineHouseholdID: UUID
+    private(set) var currentHouseholdID: UUID
+
+    let authManager: AuthManager
+    let syncEngine: SyncEngine
+
+    let productRepository: ProductRepository
+    let fridgeRepository: FridgeRepository
+    let recipeRepository: RecipeRepository
+    let preparedDishRepository: PreparedDishRepository
+    let mealPlanRepository: MealPlanRepository
+    let shoppingRepository: ShoppingRepository
+    let purchaseHistoryRepository: PurchaseHistoryRepository
+    let plannerSettingsRepository: PlannerSettingsRepository
+
+    init(modelContainer: ModelContainer, isUITestMode: Bool = false) {
+        self.modelContainer = modelContainer
+
+        let localID: UUID
+        let auth: AuthManager
+        if isUITestMode {
+            localID = UUID()
+            auth = AuthManager(config: nil, skipStoredSession: true)
+            self.localOfflineHouseholdID = localID
+            self.currentHouseholdID = localID
+        } else {
+            if let savedLocal = UserDefaults.standard.string(forKey: Self.localHouseholdKey),
+               let parsedLocal = UUID(uuidString: savedLocal) {
+                localID = parsedLocal
+            } else {
+                let created = UUID()
+                UserDefaults.standard.set(created.uuidString, forKey: Self.localHouseholdKey)
+                localID = created
+            }
+            self.localOfflineHouseholdID = localID
+
+            auth = AuthManager()
+            if case .authenticated(_, _, _, let cloudHouseholdID, _, _) = auth.state {
+                self.currentHouseholdID = cloudHouseholdID
+                UserDefaults.standard.set(cloudHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
+            } else {
+                self.currentHouseholdID = localID
+                UserDefaults.standard.set(localID.uuidString, forKey: Self.activeHouseholdKey)
+            }
+        }
+        self.authManager = auth
+
+        let context = modelContainer.mainContext
+        CatalogSeeder.seedIfNeeded(context: context)
+
+        let engine = SyncEngine(
+            modelContainer: modelContainer,
+            authManager: auth,
+            config: nil,
+            disabled: isUITestMode
+        )
+        self.syncEngine = engine
+        let mutationHook: (() -> Void)? = isUITestMode ? nil : { [weak engine] in
+            engine?.scheduleDebouncedSync()
+        }
+
+        self.productRepository = LocalProductRepository(context: context, onLocalMutation: mutationHook)
+        self.fridgeRepository = LocalFridgeRepository(context: context, onLocalMutation: mutationHook)
+        self.recipeRepository = LocalRecipeRepository(context: context, onLocalMutation: mutationHook)
+        self.preparedDishRepository = LocalPreparedDishRepository(context: context, onLocalMutation: mutationHook)
+        self.mealPlanRepository = LocalMealPlanRepository(context: context, onLocalMutation: mutationHook)
+        self.shoppingRepository = LocalShoppingRepository(context: context, onLocalMutation: mutationHook)
+        self.purchaseHistoryRepository = LocalPurchaseHistoryRepository(context: context, onLocalMutation: mutationHook)
+        self.plannerSettingsRepository = LocalPlannerSettingsRepository(context: context, onLocalMutation: mutationHook)
+
+        auth.onHouseholdChanged = { [weak self] newHouseholdID, migrateLocalData in
+            self?.switchHousehold(to: newHouseholdID, migrateLocalData: migrateLocalData)
+        }
+        auth.onSignedOut = { [weak self] in
+            self?.switchToOfflineHousehold()
+        }
+    }
+
+    func switchHousehold(to newHouseholdID: UUID, migrateLocalData: Bool) {
+        let oldHouseholdID = currentHouseholdID
+        if migrateLocalData && oldHouseholdID == localOfflineHouseholdID && oldHouseholdID != newHouseholdID {
+            migrateLocalRecords(from: oldHouseholdID, to: newHouseholdID)
+        }
+
+        currentHouseholdID = newHouseholdID
+        UserDefaults.standard.set(newHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
+
+        Task {
+            await syncEngine.syncNow(force: true)
+        }
+    }
+
+    func switchToOfflineHousehold() {
+        syncEngine.resetForOffline()
+        currentHouseholdID = localOfflineHouseholdID
+        UserDefaults.standard.set(localOfflineHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
+    }
+
+    private func migrateLocalRecords(from oldID: UUID, to newID: UUID) {
+        let context = modelContainer.mainContext
+
+        if let products = try? context.fetch(
+            FetchDescriptor<ProductEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in products {
+                item.householdID = newID
+            }
+        }
+
+        let existingNewFridge = (try? context.fetch(
+            FetchDescriptor<FridgeItemEntity>(predicate: #Predicate { $0.householdID == newID && $0.deletedAt == nil })
+        )) ?? []
+        var existingByProductID = Dictionary(uniqueKeysWithValues: existingNewFridge.map { ($0.productID, $0) })
+
+        if let fridgeItems = try? context.fetch(
+            FetchDescriptor<FridgeItemEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in fridgeItems {
+                if item.deletedAt == nil, let existing = existingByProductID[item.productID] {
+                    existing.quantityInBaseUnit += item.quantityInBaseUnit
+                    if existing.lastPricePerBaseUnit == nil {
+                        existing.lastPricePerBaseUnit = item.lastPricePerBaseUnit
+                    }
+                    existing.updatedAt = max(existing.updatedAt, item.updatedAt)
+                    context.delete(item)
+                } else {
+                    item.householdID = newID
+                    if item.deletedAt == nil {
+                        existingByProductID[item.productID] = item
+                    }
+                }
+            }
+        }
+
+        if let recipes = try? context.fetch(
+            FetchDescriptor<RecipeEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in recipes {
+                item.householdID = newID
+            }
+        }
+
+        if let preparedDishes = try? context.fetch(
+            FetchDescriptor<PreparedDishEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in preparedDishes {
+                item.householdID = newID
+            }
+        }
+
+        if let mealSlots = try? context.fetch(
+            FetchDescriptor<MealSlotEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in mealSlots {
+                item.householdID = newID
+            }
+        }
+
+        if let shoppingItems = try? context.fetch(
+            FetchDescriptor<ShoppingListItemEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in shoppingItems {
+                item.householdID = newID
+            }
+        }
+
+        if let purchaseRecords = try? context.fetch(
+            FetchDescriptor<PurchaseRecordEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in purchaseRecords {
+                item.householdID = newID
+            }
+        }
+
+        let oldSettings = (try? context.fetch(
+            FetchDescriptor<PlannerSettingsEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ))?.first
+        let existingNewSettings = (try? context.fetch(
+            FetchDescriptor<PlannerSettingsEntity>(predicate: #Predicate { $0.householdID == newID })
+        ))?.first
+
+        if let oldSettings {
+            if existingNewSettings == nil {
+                var migrated = oldSettings.toDomain()
+                migrated = PlannerSettings(
+                    householdID: newID,
+                    defaultServings: migrated.defaultServings,
+                    cookingWeekdays: migrated.cookingWeekdays,
+                    enabledMealTypes: migrated.enabledMealTypes,
+                    currency: migrated.currency,
+                    updatedAt: Date()
+                )
+                context.delete(oldSettings)
+                context.insert(PlannerSettingsEntity(from: migrated))
+            } else {
+                context.delete(oldSettings)
+            }
+        }
+
+        try? context.save()
+    }
+}
