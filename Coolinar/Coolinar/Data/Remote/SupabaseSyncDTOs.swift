@@ -113,6 +113,11 @@ struct RemoteProductDTO: Codable, Sendable {
     let iconName: String?
     let isDefaultToTaste: Bool
     let isAlwaysAvailable: Bool
+    let caloriesPer100: Double?
+    let proteinPer100: Double?
+    let fatPer100: Double?
+    let carbsPer100: Double?
+    let gramsPerPiece: Double?
     let updatedAt: String
     let deletedAt: String?
 
@@ -127,6 +132,11 @@ struct RemoteProductDTO: Codable, Sendable {
         case iconName = "icon_name"
         case isDefaultToTaste = "is_default_to_taste"
         case isAlwaysAvailable = "is_always_available"
+        case caloriesPer100 = "calories_per_100"
+        case proteinPer100 = "protein_per_100"
+        case fatPer100 = "fat_per_100"
+        case carbsPer100 = "carbs_per_100"
+        case gramsPerPiece = "grams_per_piece"
         case updatedAt = "updated_at"
         case deletedAt = "deleted_at"
     }
@@ -147,6 +157,11 @@ struct RemoteProductDTO: Codable, Sendable {
         self.iconName = domain.iconName
         self.isDefaultToTaste = domain.isDefaultToTaste
         self.isAlwaysAvailable = domain.isAlwaysAvailable
+        self.caloriesPer100 = domain.caloriesPer100
+        self.proteinPer100 = domain.proteinPer100
+        self.fatPer100 = domain.fatPer100
+        self.carbsPer100 = domain.carbsPer100
+        self.gramsPerPiece = domain.gramsPerPiece
         self.updatedAt = PostgresDateCodec.formatTimestamp(domain.updatedAt)
         self.deletedAt = domain.deletedAt.map(PostgresDateCodec.formatTimestamp)
     }
@@ -163,6 +178,11 @@ struct RemoteProductDTO: Codable, Sendable {
             iconName: iconName,
             isDefaultToTaste: isDefaultToTaste,
             isAlwaysAvailable: isAlwaysAvailable,
+            caloriesPer100: caloriesPer100,
+            proteinPer100: proteinPer100,
+            fatPer100: fatPer100,
+            carbsPer100: carbsPer100,
+            gramsPerPiece: gramsPerPiece,
             updatedAt: PostgresDateCodec.parseTimestamp(updatedAt) ?? Date(),
             deletedAt: PostgresDateCodec.parseTimestamp(deletedAt)
         )

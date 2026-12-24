@@ -254,4 +254,164 @@ struct CoolinarDomainTests {
         #expect(RecipeCategory(legacyRawValue: "snack") == .other)
         #expect(RecipeCategory(legacyRawValue: "main_fish_seafood") == .mainFishSeafood)
     }
+
+    // MARK: - NutritionEngine
+
+    @Test("Calculates recipe KBJU per serving for g/ml/piece, spoons, and skips pinch/toTaste")
+    func recipeNutritionCalculation() {
+        let chicken = Product(
+            householdID: householdID,
+            name: "Куриное филе",
+            category: .poultry,
+            baseUnit: .gram,
+            caloriesPer100: 110,
+            proteinPer100: 23,
+            fatPer100: 2,
+            carbsPer100: 0
+        )
+        let oil = Product(
+            householdID: householdID,
+            name: "Оливковое масло",
+            category: .grocery,
+            baseUnit: .milliliter,
+            caloriesPer100: 884,
+            proteinPer100: 0,
+            fatPer100: 100,
+            carbsPer100: 0
+        )
+        let egg = Product(
+            householdID: householdID,
+            name: "Яйцо куриное",
+            category: .eggs,
+            baseUnit: .piece,
+            caloriesPer100: 155,
+            proteinPer100: 12.6,
+            fatPer100: 10.6,
+            carbsPer100: 1.1,
+            gramsPerPiece: 55
+        )
+        let salt = Product(
+            householdID: householdID,
+            name: "Соль",
+            category: .spices,
+            baseUnit: .gram
+        )
+
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Курица с яйцом",
+            category: .mainPoultry,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: chicken.id, quantity: 200, unit: .gram),        // 220 kcal, 46 P, 4 F, 0 C
+                RecipeIngredient(productID: oil.id, quantity: 1, unit: .tablespoon),        // 15 ml -> 132.6 kcal, 15 F
+                RecipeIngredient(productID: egg.id, quantity: 2, unit: .piece),             // 110 g -> 170.5 kcal, 13.86 P, 11.66 F, 1.21 C
+                RecipeIngredient(productID: salt.id, quantity: 1, unit: .pinch)             // skipped
+            ]
+        )
+
+        let productsByID = [chicken.id: chicken, oil.id: oil, egg.id: egg, salt.id: salt]
+        let estimate = NutritionEngine.estimateRecipeNutrition(recipe: recipe, servings: 2, productsByID: productsByID)
+
+        #expect(estimate.hasData)
+        #expect(!estimate.hasMissingNutrition)
+        #expect(estimate.coveredIngredientsCount == 3)
+        #expect(estimate.totalExactIngredientsCount == 3)
+        #expect(abs(estimate.total.calories - 523.1) < 0.2)
+        #expect(abs(estimate.perServing.calories - 261.55) < 0.2)
+        #expect(abs(estimate.perServing.protein - 29.93) < 0.2)
+
+        // Scaling to 4 servings doubles total while keeping per-serving identical
+        let scaled = NutritionEngine.estimateRecipeNutrition(recipe: recipe, servings: 4, productsByID: productsByID)
+        #expect(abs(scaled.total.calories - 1046.2) < 0.4)
+        #expect(abs(scaled.perServing.calories - estimate.perServing.calories) < 0.01)
+    }
+
+    @Test("Marks missing nutrition when product lacks KBJU or piece weight")
+    func nutritionMissingDetection() {
+        let mystery = Product(householdID: householdID, name: "Секрет", category: .other, baseUnit: .gram)
+        let unknownPiece = Product(
+            householdID: householdID,
+            name: "Экзотика",
+            category: .fruits,
+            baseUnit: .piece,
+            caloriesPer100: 50,
+            proteinPer100: 1,
+            fatPer100: 0,
+            carbsPer100: 12
+        )
+        let apple = Product(
+            householdID: householdID,
+            name: "Яблоко",
+            category: .fruits,
+            baseUnit: .gram,
+            caloriesPer100: 52,
+            proteinPer100: 0.3,
+            fatPer100: 0.2,
+            carbsPer100: 13.8
+        )
+
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Микс",
+            category: .saladsAndAppetizers,
+            baseServings: 1,
+            ingredients: [
+                RecipeIngredient(productID: apple.id, quantity: 100, unit: .gram),
+                RecipeIngredient(productID: mystery.id, quantity: 50, unit: .gram),
+                RecipeIngredient(productID: unknownPiece.id, quantity: 1, unit: .piece)
+            ]
+        )
+
+        let estimate = NutritionEngine.estimateRecipeNutrition(
+            recipe: recipe,
+            productsByID: [apple.id: apple, mystery.id: mystery, unknownPiece.id: unknownPiece]
+        )
+
+        #expect(estimate.hasData)
+        #expect(estimate.hasMissingNutrition)
+        #expect(estimate.coveredIngredientsCount == 1)
+        #expect(estimate.totalExactIngredientsCount == 3)
+        #expect(abs(estimate.perServing.calories - 52) < 0.01)
+    }
+
+    @Test("Summarizes daily nutrition across meal slots with per-serving and total sums")
+    func dayNutritionSummary() {
+        let oats = Product(
+            householdID: householdID,
+            name: "Овсянка",
+            category: .grains,
+            baseUnit: .gram,
+            caloriesPer100: 350,
+            proteinPer100: 12,
+            fatPer100: 6,
+            carbsPer100: 62
+        )
+        let porridge = Recipe(
+            householdID: householdID,
+            title: "Каша",
+            category: .breadBaking,
+            baseServings: 2,
+            ingredients: [RecipeIngredient(productID: oats.id, quantity: 100, unit: .gram)] // 350 total, 175/serving
+        )
+
+        let now = Date()
+        let slots = [
+            MealSlot(householdID: householdID, date: now, mealType: .breakfast, recipeID: porridge.id, servings: 2),
+            MealSlot(householdID: householdID, date: now, mealType: .dinner, recipeID: porridge.id, servings: 1)
+        ]
+
+        let summary = NutritionEngine.summarizeDayNutrition(
+            slots: slots,
+            recipesByID: [porridge.id: porridge],
+            productsByID: [oats.id: oats]
+        )
+
+        #expect(summary.hasData)
+        #expect(summary.hasMultiServingSlots)
+        #expect(summary.coveredSlotsCount == 2)
+        #expect(summary.totalSlotsCount == 2)
+        #expect(abs(summary.perServingSum.calories - 350) < 0.01)
+        #expect(abs(summary.totalPlanned.calories - 525) < 0.01)
+    }
 }

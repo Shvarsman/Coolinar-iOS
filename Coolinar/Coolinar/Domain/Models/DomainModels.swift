@@ -86,8 +86,17 @@ public struct Product: Identifiable, Codable, Sendable, Hashable {
     public var iconName: String?
     public var isDefaultToTaste: Bool
     public var isAlwaysAvailable: Bool
+    public var caloriesPer100: Double?
+    public var proteinPer100: Double?
+    public var fatPer100: Double?
+    public var carbsPer100: Double?
+    public var gramsPerPiece: Double?
     public var updatedAt: Date
     public var deletedAt: Date?
+
+    public var hasNutrition: Bool {
+        caloriesPer100 != nil || proteinPer100 != nil || fatPer100 != nil || carbsPer100 != nil
+    }
 
     public init(
         id: UUID = UUID(),
@@ -100,6 +109,11 @@ public struct Product: Identifiable, Codable, Sendable, Hashable {
         iconName: String? = nil,
         isDefaultToTaste: Bool = false,
         isAlwaysAvailable: Bool = false,
+        caloriesPer100: Double? = nil,
+        proteinPer100: Double? = nil,
+        fatPer100: Double? = nil,
+        carbsPer100: Double? = nil,
+        gramsPerPiece: Double? = nil,
         updatedAt: Date = Date(),
         deletedAt: Date? = nil
     ) {
@@ -113,6 +127,11 @@ public struct Product: Identifiable, Codable, Sendable, Hashable {
         self.iconName = iconName
         self.isDefaultToTaste = isDefaultToTaste
         self.isAlwaysAvailable = isAlwaysAvailable
+        self.caloriesPer100 = caloriesPer100
+        self.proteinPer100 = proteinPer100
+        self.fatPer100 = fatPer100
+        self.carbsPer100 = carbsPer100
+        self.gramsPerPiece = gramsPerPiece
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
     }

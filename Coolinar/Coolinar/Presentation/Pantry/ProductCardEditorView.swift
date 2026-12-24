@@ -200,6 +200,22 @@ struct ProductCardEditorView: View {
                 }
                 .coolinarCardStyle()
 
+                if product.hasNutrition {
+                    NutritionSummaryCard(
+                        title: product.baseUnit == .milliliter ? "КБЖУ на 100 мл" : "КБЖУ на 100 г",
+                        macros: NutritionMacros(
+                            calories: product.caloriesPer100 ?? 0,
+                            protein: product.proteinPer100 ?? 0,
+                            fat: product.fatPer100 ?? 0,
+                            carbs: product.carbsPer100 ?? 0
+                        ),
+                        footerNote: product.baseUnit == .piece
+                            ? product.gramsPerPiece.map { "Средний вес 1 шт ≈ \(Int($0.rounded())) г" }
+                            : nil,
+                        compact: true
+                    )
+                }
+
                 // Кнопки действий
                 VStack(spacing: 12) {
                     Button {

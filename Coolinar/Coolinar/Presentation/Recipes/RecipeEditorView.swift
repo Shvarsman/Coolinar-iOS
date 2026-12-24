@@ -360,7 +360,20 @@ struct RecipeEditorView: View {
     }
 
     private var ingredientsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let previewRecipe = Recipe(
+            householdID: householdID,
+            title: title,
+            category: category,
+            baseServings: baseServings,
+            ingredients: ingredients
+        )
+        let previewNutrition = NutritionEngine.estimateRecipeNutrition(
+            recipe: previewRecipe,
+            servings: baseServings,
+            productsByID: productsByID
+        )
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Ингредиенты")
                     .font(.headline)
@@ -370,6 +383,15 @@ struct RecipeEditorView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
+            }
+
+            if previewNutrition.hasData {
+                Text("≈ \(NutritionFormatter.compactSummary(previewNutrition.perServing)) / порц.")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(CoolinarTheme.olive)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(CoolinarTheme.olive.opacity(0.10), in: Capsule())
             }
 
             if ingredients.isEmpty {

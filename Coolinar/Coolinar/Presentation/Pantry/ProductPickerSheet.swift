@@ -4,7 +4,7 @@ struct ProductPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let products: [Product]
-    let onCreateCustomProduct: (String, ProductCategory, BaseUnit) async -> Product?
+    let onCreateCustomProduct: (String, ProductCategory, BaseUnit, Double?, Double?, Double?, Double?, Double?) async -> Product?
     let onSelect: (Product, Double, MeasurementUnit, Double?, Date?) async -> Void
 
     @State private var searchText = ""
@@ -15,6 +15,11 @@ struct ProductPickerSheet: View {
     @State private var customName = ""
     @State private var customCategory: ProductCategory = .other
     @State private var customBaseUnit: BaseUnit = .gram
+    @State private var customCaloriesText = ""
+    @State private var customProteinText = ""
+    @State private var customFatText = ""
+    @State private var customCarbsText = ""
+    @State private var customGramsPerPieceText = ""
 
     private var filteredProducts: [Product] {
         products.filter { product in
@@ -172,12 +177,69 @@ struct ProductPickerSheet: View {
                     }
                 }
                 .pickerStyle(.segmented)
+
+                if customBaseUnit == .piece {
+                    HStack {
+                        Text("Средний вес 1 шт")
+                        Spacer()
+                        TextField("г", text: $customGramsPerPieceText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 90)
+                        Text("г")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Section("КБЖУ на 100 \(customBaseUnit == .milliliter ? "мл" : "г") (необязательно)") {
+                HStack {
+                    Text("Калории")
+                    Spacer()
+                    TextField("ккал", text: $customCaloriesText)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                }
+                HStack {
+                    Text("Белки")
+                    Spacer()
+                    TextField("г", text: $customProteinText)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                }
+                HStack {
+                    Text("Жиры")
+                    Spacer()
+                    TextField("г", text: $customFatText)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                }
+                HStack {
+                    Text("Углеводы")
+                    Spacer()
+                    TextField("г", text: $customCarbsText)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                }
             }
 
             Section {
                 Button {
                     Task {
-                        if let created = await onCreateCustomProduct(customName, customCategory, customBaseUnit) {
+                        if let created = await onCreateCustomProduct(
+                            customName,
+                            customCategory,
+                            customBaseUnit,
+                            Self.parseOptionalDouble(customCaloriesText),
+                            Self.parseOptionalDouble(customProteinText),
+                            Self.parseOptionalDouble(customFatText),
+                            Self.parseOptionalDouble(customCarbsText),
+                            customBaseUnit == .piece ? Self.parseOptionalDouble(customGramsPerPieceText) : nil
+                        ) {
                             isCreatingCustom = false
                             selectedProduct = created
                         }
@@ -193,5 +255,11 @@ struct ProductPickerSheet: View {
                 .tint(CoolinarTheme.olive)
             }
         }
+    }
+
+    private static func parseOptionalDouble(_ raw: String) -> Double? {
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard !normalized.isEmpty, let value = Double(normalized), value >= 0 else { return nil }
+        return value
     }
 }

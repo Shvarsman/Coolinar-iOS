@@ -13,6 +13,11 @@ final class ProductEntity {
     var iconName: String?
     var isDefaultToTaste: Bool = false
     var isAlwaysAvailable: Bool = false
+    var caloriesPer100: Double?
+    var proteinPer100: Double?
+    var fatPer100: Double?
+    var carbsPer100: Double?
+    var gramsPerPiece: Double?
     var updatedAt: Date
     var deletedAt: Date?
 
@@ -27,6 +32,11 @@ final class ProductEntity {
         self.iconName = domain.iconName
         self.isDefaultToTaste = domain.isDefaultToTaste
         self.isAlwaysAvailable = domain.isAlwaysAvailable
+        self.caloriesPer100 = domain.caloriesPer100
+        self.proteinPer100 = domain.proteinPer100
+        self.fatPer100 = domain.fatPer100
+        self.carbsPer100 = domain.carbsPer100
+        self.gramsPerPiece = domain.gramsPerPiece
         self.updatedAt = domain.updatedAt
         self.deletedAt = domain.deletedAt
     }
@@ -41,6 +51,11 @@ final class ProductEntity {
         iconName = domain.iconName
         isDefaultToTaste = domain.isDefaultToTaste
         isAlwaysAvailable = domain.isAlwaysAvailable
+        caloriesPer100 = domain.caloriesPer100
+        proteinPer100 = domain.proteinPer100
+        fatPer100 = domain.fatPer100
+        carbsPer100 = domain.carbsPer100
+        gramsPerPiece = domain.gramsPerPiece
         updatedAt = domain.updatedAt
         deletedAt = domain.deletedAt
     }
@@ -57,6 +72,11 @@ final class ProductEntity {
             iconName: iconName,
             isDefaultToTaste: isDefaultToTaste,
             isAlwaysAvailable: isAlwaysAvailable,
+            caloriesPer100: caloriesPer100,
+            proteinPer100: proteinPer100,
+            fatPer100: fatPer100,
+            carbsPer100: carbsPer100,
+            gramsPerPiece: gramsPerPiece,
             updatedAt: updatedAt,
             deletedAt: deletedAt
         )

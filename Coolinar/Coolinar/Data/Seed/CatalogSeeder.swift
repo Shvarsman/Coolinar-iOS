@@ -2,11 +2,15 @@ import Foundation
 import SwiftData
 import CryptoKit
 
-/// Заполняет локальную БД базовым каталогом продуктов из `seed_products.csv` (идемпотентно).
+/// Заполняет локальную БД базовым каталогом продуктов из `seed_products.csv` (идемпотентно)
+/// и дозаполняет КБЖУ у уже существующих системных продуктов.
 enum CatalogSeeder {
     static func seedIfNeeded(context: ModelContext) {
         let existingCount = (try? context.fetchCount(FetchDescriptor<ProductEntity>())) ?? 0
-        guard existingCount < 50 else { return }
+        if existingCount >= 50 {
+            backfillNutritionIfNeeded(context: context)
+            return
+        }
 
         // Очищаем старый минимальный сид, если он был до подключения seed_products.csv
         if existingCount > 0 {
@@ -39,6 +43,7 @@ enum CatalogSeeder {
             let alwaysAvailable = cols[5].trimmingCharacters(in: .whitespacesAndNewlines) == "1"
             let nameEn = cols[6].trimmingCharacters(in: .whitespacesAndNewlines)
 
+            let nutrition = parseNutritionColumns(cols)
             let (baseUnit, displayUnit) = mapCSVUnit(unitRaw)
             let iconKey = rawIcon.isEmpty
                 ? nameEn.lowercased().replacingOccurrences(of: " ", with: "_")
@@ -54,11 +59,89 @@ enum CatalogSeeder {
                 defaultDisplayUnit: displayUnit,
                 iconName: iconKey,
                 isDefaultToTaste: toTaste,
-                isAlwaysAvailable: alwaysAvailable
+                isAlwaysAvailable: alwaysAvailable,
+                caloriesPer100: nutrition.calories,
+                proteinPer100: nutrition.protein,
+                fatPer100: nutrition.fat,
+                carbsPer100: nutrition.carbs,
+                gramsPerPiece: nutrition.gramsPerPiece
             )
             context.insert(ProductEntity(from: product))
         }
         try? context.save()
+    }
+
+    private static func backfillNutritionIfNeeded(context: ModelContext) {
+        let missingDescriptor = FetchDescriptor<ProductEntity>(
+            predicate: #Predicate { $0.householdID == nil && $0.caloriesPer100 == nil }
+        )
+        let missingCount = (try? context.fetchCount(missingDescriptor)) ?? 0
+        guard missingCount > 0 else { return }
+
+        guard let csvURL = Bundle.main.url(forResource: "seed_products", withExtension: "csv"),
+              let content = try? String(contentsOf: csvURL, encoding: .utf8) else {
+            return
+        }
+
+        let systemEntities = (try? context.fetch(
+            FetchDescriptor<ProductEntity>(predicate: #Predicate { $0.householdID == nil })
+        )) ?? []
+        let entityByID = Dictionary(uniqueKeysWithValues: systemEntities.map { ($0.id, $0) })
+
+        let lines = content.components(separatedBy: .newlines).dropFirst()
+        var didUpdate = false
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let cols = trimmed.components(separatedBy: ";")
+            guard cols.count >= 12 else { continue }
+
+            let nameEn = cols[6].trimmingCharacters(in: .whitespacesAndNewlines)
+            let id = deterministicUUID(for: "seed:\(nameEn.lowercased())")
+            guard let entity = entityByID[id] else { continue }
+
+            let nutrition = parseNutritionColumns(cols)
+            if entity.caloriesPer100 == nil && nutrition.calories != nil {
+                entity.caloriesPer100 = nutrition.calories
+                entity.proteinPer100 = nutrition.protein
+                entity.fatPer100 = nutrition.fat
+                entity.carbsPer100 = nutrition.carbs
+                didUpdate = true
+            }
+            if entity.gramsPerPiece == nil && nutrition.gramsPerPiece != nil {
+                entity.gramsPerPiece = nutrition.gramsPerPiece
+                didUpdate = true
+            }
+        }
+
+        if didUpdate {
+            try? context.save()
+        }
+    }
+
+    private static func parseNutritionColumns(_ cols: [String]) -> (
+        calories: Double?,
+        protein: Double?,
+        fat: Double?,
+        carbs: Double?,
+        gramsPerPiece: Double?
+    ) {
+        guard cols.count >= 12 else {
+            return (nil, nil, nil, nil, nil)
+        }
+        return (
+            parseOptionalDouble(cols[7]),
+            parseOptionalDouble(cols[8]),
+            parseOptionalDouble(cols[9]),
+            parseOptionalDouble(cols[10]),
+            parseOptionalDouble(cols[11])
+        )
+    }
+
+    private static func parseOptionalDouble(_ raw: String) -> Double? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard !trimmed.isEmpty else { return nil }
+        return Double(trimmed)
     }
 
     private static func mapCSVUnit(_ raw: String) -> (BaseUnit, MeasurementUnit) {
@@ -87,7 +170,18 @@ enum CatalogSeeder {
     }
 
     private static func seedFallback(context: ModelContext) {
-        let apple = Product(name: "Яблоко", nameEn: "Apple", category: .fruits, baseUnit: .gram, defaultDisplayUnit: .gram, iconName: "apple")
+        let apple = Product(
+            name: "Яблоко",
+            nameEn: "Apple",
+            category: .fruits,
+            baseUnit: .gram,
+            defaultDisplayUnit: .gram,
+            iconName: "apple",
+            caloriesPer100: 52,
+            proteinPer100: 0.3,
+            fatPer100: 0.2,
+            carbsPer100: 13.8
+        )
         context.insert(ProductEntity(from: apple))
         try? context.save()
     }

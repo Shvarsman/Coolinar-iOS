@@ -4,6 +4,17 @@ import Observation
 struct RecipeDisplayItem: Identifiable, Equatable {
     let recipe: Recipe
     let estimate: RecipeCostEstimate
+    let nutrition: RecipeNutritionEstimate
+
+    init(
+        recipe: Recipe,
+        estimate: RecipeCostEstimate,
+        nutrition: RecipeNutritionEstimate = .empty
+    ) {
+        self.recipe = recipe
+        self.estimate = estimate
+        self.nutrition = nutrition
+    }
 
     var id: UUID { recipe.id }
 
@@ -23,6 +34,11 @@ struct RecipeDisplayItem: Identifiable, Equatable {
     var formattedCostPerServing: String? {
         guard let cost = estimate.costPerServing, cost > 0 else { return nil }
         return "~\(Int(cost.rounded())) \(CoolinarCurrency.currentSymbol)/порц."
+    }
+
+    var formattedCaloriesPerServing: String? {
+        guard nutrition.hasData else { return nil }
+        return "~\(NutritionFormatter.kcal(nutrition.perServing.calories)) ккал"
     }
 }
 
@@ -86,7 +102,12 @@ final class RecipesViewModel {
                     productsByID: productsByID,
                     fridgeItems: fridge
                 )
-                return RecipeDisplayItem(recipe: recipe, estimate: estimate)
+                let nutrition = NutritionEngine.estimateRecipeNutrition(
+                    recipe: recipe,
+                    servings: recipe.baseServings,
+                    productsByID: productsByID
+                )
+                return RecipeDisplayItem(recipe: recipe, estimate: estimate, nutrition: nutrition)
             }
         } catch {
             errorMessage = "Не удалось загрузить рецепты: \(error.localizedDescription)"

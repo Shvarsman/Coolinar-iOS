@@ -47,6 +47,10 @@ struct TodayAndMenuView: View {
                 daySummaryHeader
                 dayMenuCard
 
+                if !viewModel.slotsForSelectedDate.isEmpty && viewModel.dayNutritionSummary.hasData {
+                    dayNutritionCard
+                }
+
                 if !viewModel.expiringSoonItems.isEmpty {
                     expiringSection
                 }
@@ -453,6 +457,9 @@ struct TodayAndMenuView: View {
 
                         HStack(spacing: 6) {
                             Text("\(item.slot.servings) порц.")
+                            if let kcal = item.caloriesPerServing, kcal > 0 {
+                                Text("• \(kcal) ккал")
+                            }
                             if let cost = item.estimatedCost, cost > 0 {
                                 Text("• ~\(Int(cost.rounded())) \(CoolinarCurrency.currentSymbol)")
                             }
@@ -538,6 +545,29 @@ struct TodayAndMenuView: View {
                 .padding(.vertical, 3)
                 .background(CoolinarTheme.warmAmber.opacity(0.14), in: Capsule())
         }
+    }
+
+    // MARK: - Сводка КБЖУ дня
+
+    private var dayNutritionCard: some View {
+        let summary = viewModel.dayNutritionSummary
+        let subtitle: String? = {
+            if summary.hasMultiServingSlots {
+                return "На 1 порцию каждого блюда · всего \(NutritionFormatter.kcal(summary.totalPlanned.calories)) ккал"
+            }
+            if summary.coveredSlotsCount < summary.totalSlotsCount {
+                return "Учтено \(summary.coveredSlotsCount) из \(summary.totalSlotsCount) блюд"
+            }
+            return nil
+        }()
+
+        return NutritionSummaryCard(
+            title: "КБЖУ дня",
+            subtitle: subtitle,
+            macros: summary.perServingSum,
+            compact: true
+        )
+        .accessibilityIdentifier("menu.dayNutritionCard")
     }
 
     // MARK: - Компактная лента скоропортящихся продуктов

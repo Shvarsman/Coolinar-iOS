@@ -254,7 +254,11 @@ private struct RecipeListCard: View {
                         Text("• \(time) мин")
                     }
 
-                    Text("• \(item.recipe.difficulty.localizedTitle)")
+                    if let kcal = item.formattedCaloriesPerServing {
+                        Text("• \(kcal)")
+                    } else {
+                        Text("• \(item.recipe.difficulty.localizedTitle)")
+                    }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -339,6 +343,10 @@ private struct RecipeGridCard: View {
                     Spacer()
                     if let cost = item.formattedCostPerServing {
                         Text(cost)
+                            .fontWeight(.medium)
+                            .lineLimit(1)
+                    } else if let kcal = item.formattedCaloriesPerServing {
+                        Text(kcal)
                             .fontWeight(.medium)
                             .lineLimit(1)
                     }

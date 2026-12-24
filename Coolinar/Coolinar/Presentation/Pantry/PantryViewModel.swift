@@ -238,7 +238,16 @@ final class PantryViewModel {
         lastRemovedItem = nil
     }
 
-    func createCustomProduct(name: String, category: ProductCategory, baseUnit: BaseUnit) async -> Product? {
+    func createCustomProduct(
+        name: String,
+        category: ProductCategory,
+        baseUnit: BaseUnit,
+        caloriesPer100: Double? = nil,
+        proteinPer100: Double? = nil,
+        fatPer100: Double? = nil,
+        carbsPer100: Double? = nil,
+        gramsPerPiece: Double? = nil
+    ) async -> Product? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
@@ -253,7 +262,12 @@ final class PantryViewModel {
             name: trimmed,
             category: category,
             baseUnit: baseUnit,
-            defaultDisplayUnit: displayUnit
+            defaultDisplayUnit: displayUnit,
+            caloriesPer100: caloriesPer100,
+            proteinPer100: proteinPer100,
+            fatPer100: fatPer100,
+            carbsPer100: carbsPer100,
+            gramsPerPiece: gramsPerPiece
         )
 
         do {

@@ -39,8 +39,17 @@ struct PantryView: View {
         .sheet(isPresented: $isShowingPicker) {
             ProductPickerSheet(
                 products: viewModel.allProducts,
-                onCreateCustomProduct: { name, category, baseUnit in
-                    await viewModel.createCustomProduct(name: name, category: category, baseUnit: baseUnit)
+                onCreateCustomProduct: { name, category, baseUnit, kcal, protein, fat, carbs, gramsPerPiece in
+                    await viewModel.createCustomProduct(
+                        name: name,
+                        category: category,
+                        baseUnit: baseUnit,
+                        caloriesPer100: kcal,
+                        proteinPer100: protein,
+                        fatPer100: fat,
+                        carbsPer100: carbs,
+                        gramsPerPiece: gramsPerPiece
+                    )
                 },
                 onSelect: { product, quantity, unit, pricePerBaseUnit, expiresAt in
                     await viewModel.upsertFridgeItem(

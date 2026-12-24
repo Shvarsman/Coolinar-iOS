@@ -29,6 +29,7 @@ struct MealSlotDisplayItem: Identifiable, Equatable, Hashable {
     let recipe: Recipe
     let availability: MealSlotAvailabilityState
     let estimatedCost: Double?
+    let caloriesPerServing: Int?
 
     var id: UUID { slot.id }
 }
@@ -133,6 +134,17 @@ final class TodayAndMenuViewModel {
         slots(on: selectedDate)
     }
 
+    var dayNutritionSummary: DayNutritionSummary {
+        let daySlots = allSlots.filter {
+            $0.deletedAt == nil && Calendar.current.isDate($0.date, inSameDayAs: selectedDate)
+        }
+        return NutritionEngine.summarizeDayNutrition(
+            slots: daySlots,
+            recipesByID: recipesByID,
+            productsByID: productsByID
+        )
+    }
+
     var pendingSlotsForCooking: [MealSlotDisplayItem] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
@@ -229,11 +241,19 @@ final class TodayAndMenuViewModel {
                 state = .missingIngredients(count: count)
             }
         }
+        let nutrition = NutritionEngine.estimateRecipeNutrition(
+            recipe: recipe,
+            servings: slot.servings,
+            productsByID: productsByID
+        )
+        let kcalPerServing = nutrition.hasData ? Int(nutrition.perServing.calories.rounded()) : nil
+
         return MealSlotDisplayItem(
             slot: slot,
             recipe: recipe,
             availability: state,
-            estimatedCost: estimate.totalCost
+            estimatedCost: estimate.totalCost,
+            caloriesPerServing: kcalPerServing
         )
     }
 

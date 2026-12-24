@@ -35,6 +35,14 @@ struct RecipeDetailView: View {
         )
     }
 
+    private var nutrition: RecipeNutritionEstimate {
+        NutritionEngine.estimateRecipeNutrition(
+            recipe: currentRecipe,
+            servings: selectedServings,
+            productsByID: viewModel.productsByID
+        )
+    }
+
     private var scale: Double {
         Double(selectedServings) / Double(max(1, currentRecipe.baseServings))
     }
@@ -64,6 +72,19 @@ struct RecipeDetailView: View {
                 bentoGrid
 
                 RecipeDifficultyCard(difficulty: currentRecipe.difficulty)
+
+                if nutrition.hasData {
+                    NutritionSummaryCard(
+                        title: "КБЖУ на 1 порцию",
+                        subtitle: selectedServings > 1
+                            ? "Всего на \(selectedServings) порц.: \(NutritionFormatter.kcal(nutrition.total.calories)) ккал"
+                            : "По сырым ингредиентам",
+                        macros: nutrition.perServing,
+                        footerNote: nutrition.hasMissingNutrition
+                            ? "Учтено \(nutrition.coveredIngredientsCount) из \(nutrition.totalExactIngredientsCount) ингредиентов (у остальных не задано КБЖУ или вес 1 шт)"
+                            : nil
+                    )
+                }
 
                 ingredientsCard
 
