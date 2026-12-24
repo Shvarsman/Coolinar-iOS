@@ -1,0 +1,50 @@
+# QA · 01. Автотесты (Unit & XCUITest)
+
+**Последний полный прогон:** `2026-12-25` · ветка `develop` · коммит `fe26b83`
+**Результат:** **15 / 15 passed** (`CoolinarDomain`: **11/11**, `CoolinarSmokeUITests`: **4/4**)
+
+---
+
+## Команды запуска
+
+```bash
+# 1. Доменные юнит-тесты (Swift Testing)
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-path Packages/CoolinarDomain
+
+# 2. Smoke UI-автотесты (XCUITest, изолированный режим -UITestMode)
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test \
+  -project Coolinar/Coolinar.xcodeproj \
+  -scheme Coolinar \
+  -destination 'platform=iOS Simulator,id=BE874239-AAD3-46CF-A9A5-2D7D554720CC'
+```
+
+---
+
+## Unit-тесты (`Packages/CoolinarDomain/Tests/CoolinarDomainTests/CoolinarDomainTests.swift`)
+
+| ID | Метод теста | Что проверяет | Статус |
+|---|---|---|---|
+| `TC-A01` | `unitConversion` | Точность конвертации кг↔г, л↔мл, шт; отказ для несовместимых размерностей и оценочных единиц (`pinch`, `toTaste`) | ✅ Passed |
+| `TC-A02` | `unitFormatting` | Форматирование базовых единиц в читаемый вид (`1.5 кг`, `450 г`, `2 л`, `4 шт`) | ✅ Passed |
+| `TC-A03` | `shoppingListCalculation` | Расчёт дефицита покупок с вычетом запасов и готовых блюд + напоминания «по вкусу» (только если продукта нет дома) | ✅ Passed |
+| `TC-A04` | `costAndCookingFlow` | Оценка себестоимости на N порций, атомарное списание ингредиентов при готовке партии и расход порций `PreparedDish` | ✅ Passed |
+| `TC-A05` | `purchaseCompletion` | Завершение покупки: пополнение запаса, обновление `lastPricePerBaseUnit` и создание `PurchaseRecord` | ✅ Passed |
+| `TC-A06` | `smartPlannerVariety` | `SmartPlannerEngine` в режиме разнообразия не повторяет рецепты, когда доступных блюд достаточно | ✅ Passed |
+| `TC-A07` | `multiDishDeduction` | Атомарное списание общих ингредиентов сразу для нескольких блюд с ограничением остатка нулём | ✅ Passed |
+| `TC-A08` | `legacyRecipeCategoryMapping` | Миграция устаревших raw-значений `RecipeCategory` в 12 актуальных категорий | ✅ Passed |
+| `TC-A09` | `recipeNutritionCalculation` | Расчёт КБЖУ рецепта на порцию и всего для г/мл/шт (`gramsPerPiece`), ложек (`15/5`), пропуск `pinch`/`toTaste` и масштабирование порций | ✅ Passed |
+| `TC-A10` | `nutritionMissingDetection` | Определение неполного покрытия КБЖУ при отсутствии данных у продукта или отсутствии `gramsPerPiece` у штучного | ✅ Passed |
+| `TC-A11` | `dayNutritionSummary` | Дневная сводка КБЖУ по слотам меню: `perServingSum` (по 1 порции блюда) и `totalPlanned` (все порции) | ✅ Passed |
+
+---
+
+## Smoke UI-автотесты (`Coolinar/CoolinarUITests/CoolinarSmokeUITests.swift`)
+
+> Запускаются с флагами `-UITestMode` / `-UITestShowOnboarding`: in-memory `SwiftData`, отдельный `householdID`, без чтения/записи `UserDefaults`, Keychain и без сети Supabase.
+
+| ID | Метод теста | Сценарий | Время (последний прогон) | Статус |
+|---|---|---|---|---|
+| `TC-A12` | `test01_OnboardingFlowLeadsToHome` | 3-шаговый онбординг («Далее» → «Далее» → «Начать пользоваться») → отображаются 4 вкладки `TabView` | ~11 с | ✅ Passed |
+| `TC-A13` | `test02_PantryAddEditAndDeleteProduct` | Запасы: добавление «Абрикос» (500 г) → увеличение (+50 г → 550 г) → удаление с подтверждением → пустое состояние | ~33 с | ✅ Passed |
+| `TC-A14` | `test03_RecipeToMenuGeneratesShoppingDeficit` | Создание рецепта «Apricot Tart» (100 г «Абрикос») → добавление на завтрак → проверка дефицита `100 г` в «Покупках» | ~35 с | ✅ Passed |
+| `TC-A15` | `test04_ShoppingToPantryAndCookingDeduction` | Рецепт → завтрак → отметка покупки с ценой `15` → «В запасы» (`100 г`) → готовка → «Готово 1 из 1» и списание в `0` («Холодильник пуст») | ~61 с | ✅ Passed |
