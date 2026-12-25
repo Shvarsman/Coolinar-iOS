@@ -85,6 +85,9 @@ final class ShoppingListViewModel {
                 preparedDishes: [],
                 manualItems: manual
             )
+
+            let activeRequirementIDs = Set(self.calculation.requirements.map(\.product.id))
+            self.checkedRequirements = self.checkedRequirements.filter { activeRequirementIDs.contains($0.key) }
         } catch {
             errorMessage = "Не удалось рассчитать список покупок: \(error.localizedDescription)"
         }
