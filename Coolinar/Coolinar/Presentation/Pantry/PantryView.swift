@@ -78,7 +78,6 @@ struct PantryView: View {
                     await viewModel.removeFromFridge(item, allowUndo: false)
                 }
             )
-            .id(item.id)
         }
         .alert("Ошибка", isPresented: Binding(
             get: { viewModel.errorMessage != nil },
@@ -266,6 +265,7 @@ private struct ProductDetailSheet: View {
                 }
             )
             .id(item.product.id)
+            .animation(nil, value: item.id)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
