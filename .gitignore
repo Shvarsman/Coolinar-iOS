@@ -19,3 +19,7 @@ __pycache__/
 
 # Local secrets / config
 Coolinar/Coolinar/Resources/SupabaseConfig.plist
+
+# Obsidian local workspace state
+**/.obsidian/workspace.json
+**/.obsidian/workspace-mobile.json
