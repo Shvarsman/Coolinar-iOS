@@ -15,6 +15,7 @@ final class ProfileAndBudgetViewModel {
     var householdID: UUID { dependencies.currentHouseholdID }
     private let plannerSettingsRepository: PlannerSettingsRepository
     private let purchaseHistoryRepository: PurchaseHistoryRepository
+    private let wasteRepository: WasteRepository
     private let mealPlanRepository: MealPlanRepository
     private let recipeRepository: RecipeRepository
     private let productRepository: ProductRepository
@@ -22,6 +23,7 @@ final class ProfileAndBudgetViewModel {
 
     var settings: PlannerSettings
     private(set) var budgetSummary: BudgetSummary
+    private(set) var wasteSummary: WasteSummary
     private(set) var plannedWeeklyCost: Double = 0
     private(set) var actualWeeklySpent: Double = 0
     private(set) var actualMonthlySpent: Double = 0
@@ -31,6 +33,7 @@ final class ProfileAndBudgetViewModel {
     var errorMessage: String?
 
     private var allLoadedRecords: [PurchaseRecord] = []
+    private var allWasteRecords: [WasteRecord] = []
     private var upcomingPlannedSlots: [MealSlot] = []
     private var cachedRecipesByID: [UUID: Recipe] = [:]
     private var cachedProductsByID: [UUID: Product] = [:]
@@ -40,6 +43,7 @@ final class ProfileAndBudgetViewModel {
         self.dependencies = dependencies
         self.plannerSettingsRepository = dependencies.plannerSettingsRepository
         self.purchaseHistoryRepository = dependencies.purchaseHistoryRepository
+        self.wasteRepository = dependencies.wasteRepository
         self.mealPlanRepository = dependencies.mealPlanRepository
         self.recipeRepository = dependencies.recipeRepository
         self.productRepository = dependencies.productRepository
@@ -51,6 +55,11 @@ final class ProfileAndBudgetViewModel {
             limit: initialSettings.activeBudgetLimit,
             records: [],
             plannedRemainingCost: 0
+        )
+        self.wasteSummary = BudgetEngine.summarizeWaste(
+            period: initialSettings.budgetPeriod,
+            records: [],
+            actualSpent: 0
         )
     }
 
@@ -74,19 +83,21 @@ final class ProfileAndBudgetViewModel {
 
             async let settingsTask = plannerSettingsRepository.fetch(householdID: householdID)
             async let recordsTask = purchaseHistoryRepository.fetchRecords(householdID: householdID, from: startOfPrevMonth, to: endOfToday)
+            async let wasteTask = wasteRepository.fetchRecords(householdID: householdID, from: startOfPrevMonth, to: endOfToday)
             async let slotsTask = mealPlanRepository.fetchSlots(householdID: householdID, from: startOfToday, to: slotsEnd)
             async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
             async let productsTask = productRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
 
-            let (loadedSettings, records, slots, recipes, products, fridge) = try await (
-                settingsTask, recordsTask, slotsTask, recipesTask, productsTask, fridgeTask
+            let (loadedSettings, records, wasteRecords, slots, recipes, products, fridge) = try await (
+                settingsTask, recordsTask, wasteTask, slotsTask, recipesTask, productsTask, fridgeTask
             )
 
             self.settings = loadedSettings
             CoolinarCurrency.currentCode = loadedSettings.currency
             self.recentPurchases = records
             self.allLoadedRecords = records
+            self.allWasteRecords = wasteRecords
             self.upcomingPlannedSlots = slots.filter { $0.deletedAt == nil && $0.status == .planned }
 
             let recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
@@ -164,6 +175,13 @@ final class ProfileAndBudgetViewModel {
             limit: settings.activeBudgetLimit,
             records: allLoadedRecords,
             plannedRemainingCost: plannedRemaining,
+            now: now,
+            calendar: calendar
+        )
+        self.wasteSummary = BudgetEngine.summarizeWaste(
+            period: settings.budgetPeriod,
+            records: allWasteRecords,
+            actualSpent: self.budgetSummary.actualSpent,
             now: now,
             calendar: calendar
         )

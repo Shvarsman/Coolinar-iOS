@@ -42,6 +42,12 @@ public protocol PurchaseHistoryRepository: Sendable {
     func recordPurchase(_ record: PurchaseRecord) async throws
 }
 
+public protocol WasteRepository: Sendable {
+    func fetchRecords(householdID: UUID, from startDate: Date, to endDate: Date) async throws -> [WasteRecord]
+    func recordWaste(_ record: WasteRecord) async throws
+    func delete(id: UUID) async throws
+}
+
 public protocol PlannerSettingsRepository: Sendable {
     func fetch(householdID: UUID) async throws -> PlannerSettings
     func save(_ settings: PlannerSettings) async throws

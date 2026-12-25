@@ -285,6 +285,48 @@ final class LocalPurchaseHistoryRepository: PurchaseHistoryRepository {
     }
 }
 
+final class LocalWasteRepository: WasteRepository {
+    private let context: ModelContext
+    private let onLocalMutation: (() -> Void)?
+
+    init(context: ModelContext, onLocalMutation: (() -> Void)? = nil) {
+        self.context = context
+        self.onLocalMutation = onLocalMutation
+    }
+
+    func fetchRecords(householdID: UUID, from startDate: Date, to endDate: Date) async throws -> [WasteRecord] {
+        let descriptor = FetchDescriptor<WasteRecordEntity>(
+            predicate: #Predicate {
+                $0.deletedAt == nil && $0.householdID == householdID && $0.wastedAt >= startDate && $0.wastedAt <= endDate
+            },
+            sortBy: [SortDescriptor(\.wastedAt, order: .reverse)]
+        )
+        return try context.fetch(descriptor).map { $0.toDomain() }
+    }
+
+    func recordWaste(_ record: WasteRecord) async throws {
+        let targetID = record.id
+        let descriptor = FetchDescriptor<WasteRecordEntity>(predicate: #Predicate { $0.id == targetID })
+        if let existing = try context.fetch(descriptor).first {
+            existing.apply(from: record)
+        } else {
+            context.insert(WasteRecordEntity(from: record))
+        }
+        try context.save()
+        onLocalMutation?()
+    }
+
+    func delete(id: UUID) async throws {
+        let descriptor = FetchDescriptor<WasteRecordEntity>(predicate: #Predicate { $0.id == id })
+        if let existing = try context.fetch(descriptor).first {
+            existing.deletedAt = Date()
+            existing.updatedAt = Date()
+            try context.save()
+            onLocalMutation?()
+        }
+    }
+}
+
 final class LocalPlannerSettingsRepository: PlannerSettingsRepository {
     private let context: ModelContext
     private let onLocalMutation: (() -> Void)?

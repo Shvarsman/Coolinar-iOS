@@ -623,4 +623,85 @@ struct CoolinarDomainTests {
         #expect(noLimit.healthState == .noLimit)
         #expect(abs(noLimit.projectedTotal - 150) < 0.01)
     }
+
+    @Test("Creates waste record loss with automatic expiry reason and summarizes losses per period")
+    func wasteRecordLossAndPeriodSummary() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let wednesday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 24, hour: 12))!
+        let yesterday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 23, hour: 10))!
+        let lastWeek = calendar.date(from: DateComponents(year: 2025, month: 12, day: 18, hour: 10))!
+
+        let cheese = Product(householdID: householdID, name: "Сыр", category: .cheese, baseUnit: .gram)
+        let expiredItem = FridgeItem(
+            householdID: householdID,
+            productID: cheese.id,
+            quantityInBaseUnit: 250,
+            lastPricePerBaseUnit: 0.02, // 20 BYN/kg -> 5 BYN
+            expiresAt: yesterday
+        )
+        let expiredWaste = CostAndDeductionEngine.makeWasteRecord(
+            householdID: householdID,
+            product: cheese,
+            fridgeItem: expiredItem,
+            wastedAt: wednesday,
+            calendar: calendar
+        )
+        #expect(expiredWaste.reason == .expired)
+        #expect(abs(expiredWaste.estimatedLoss - 5) < 0.01)
+
+        let milk = Product(householdID: householdID, name: "Молоко", category: .dairy, baseUnit: .milliliter)
+        let unpricedItem = FridgeItem(householdID: householdID, productID: milk.id, quantityInBaseUnit: 500)
+        let unpricedWaste = CostAndDeductionEngine.makeWasteRecord(
+            householdID: householdID,
+            product: milk,
+            fridgeItem: unpricedItem,
+            wastedAt: wednesday,
+            calendar: calendar
+        )
+        #expect(unpricedWaste.reason == .spoiled)
+        #expect(unpricedWaste.estimatedLoss == 0)
+
+        let lastWeekWaste = WasteRecord(
+            householdID: householdID,
+            productID: milk.id,
+            itemName: "Молоко",
+            quantityInBaseUnit: 1000,
+            estimatedLoss: 3,
+            reason: .spoiled,
+            wastedAt: lastWeek
+        )
+        let deletedWaste = WasteRecord(
+            householdID: householdID,
+            productID: milk.id,
+            itemName: "Удалённое",
+            quantityInBaseUnit: 100,
+            estimatedLoss: 10,
+            reason: .other,
+            wastedAt: wednesday,
+            deletedAt: wednesday
+        )
+
+        let weekly = BudgetEngine.summarizeWaste(
+            period: .week,
+            records: [expiredWaste, unpricedWaste, lastWeekWaste, deletedWaste],
+            actualSpent: 50,
+            now: wednesday,
+            calendar: calendar
+        )
+        #expect(weekly.itemCount == 2)
+        #expect(abs(weekly.totalLoss - 5) < 0.01)
+        #expect(abs((weekly.shareOfSpent ?? 0) - 0.1) < 0.001)
+
+        let monthly = BudgetEngine.summarizeWaste(
+            period: .month,
+            records: [expiredWaste, unpricedWaste, lastWeekWaste, deletedWaste],
+            actualSpent: 80,
+            now: wednesday,
+            calendar: calendar
+        )
+        #expect(monthly.itemCount == 3)
+        #expect(abs(monthly.totalLoss - 8) < 0.01)
+        #expect(abs((monthly.shareOfSpent ?? 0) - 0.1) < 0.001)
+    }
 }

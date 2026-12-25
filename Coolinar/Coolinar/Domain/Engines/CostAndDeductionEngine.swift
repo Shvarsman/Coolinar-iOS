@@ -277,4 +277,43 @@ public enum CostAndDeductionEngine {
 
         return PurchaseCompletionResult(updatedFridgeItem: item, purchaseRecord: record)
     }
+
+    /// Создаёт запись о списанном по порче / сроку годности продукте.
+    public static func makeWasteRecord(
+        householdID: UUID,
+        product: Product,
+        fridgeItem: FridgeItem,
+        reason: WasteReason? = nil,
+        wastedAt: Date = Date(),
+        recordedBy: UUID? = nil,
+        calendar: Calendar = .current
+    ) -> WasteRecord {
+        let safeQty = max(0, fridgeItem.quantityInBaseUnit)
+        let rawLoss = max(0, (fridgeItem.lastPricePerBaseUnit ?? 0) * safeQty)
+        let roundedLoss = (rawLoss * 100).rounded() / 100
+
+        let resolvedReason: WasteReason
+        if let reason {
+            resolvedReason = reason
+        } else if let expiresAt = fridgeItem.expiresAt,
+                  calendar.startOfDay(for: expiresAt) < calendar.startOfDay(for: wastedAt) {
+            resolvedReason = .expired
+        } else {
+            resolvedReason = .spoiled
+        }
+
+        return WasteRecord(
+            householdID: householdID,
+            productID: product.id,
+            itemName: product.name,
+            category: product.category,
+            baseUnit: product.baseUnit,
+            quantityInBaseUnit: safeQty,
+            estimatedLoss: roundedLoss,
+            reason: resolvedReason,
+            wastedAt: wastedAt,
+            recordedBy: recordedBy,
+            updatedAt: wastedAt
+        )
+    }
 }

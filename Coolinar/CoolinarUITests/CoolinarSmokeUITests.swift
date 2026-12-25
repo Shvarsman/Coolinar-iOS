@@ -422,4 +422,64 @@ final class CoolinarSmokeUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["из 100 BYN"].waitForExistence(timeout: 5))
     }
+
+    // MARK: - 8. Потери: списание продукта как испорченного отражается в аналитике бюджета
+
+    func test08_SpoiledProductRecordsWasteLossInBudget() {
+        let app = launchApp(showOnboarding: false)
+        tapTab("Запасы", in: app)
+
+        // 1. Добавляем «Абрикос» (500 г) с ценой 10 BYN/кг (500 г = 5 BYN)
+        let addButton = app.buttons["pantry.addButton"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        addButton.tap()
+
+        let apricotPicker = app.buttons["picker.product.Абрикос"]
+        XCTAssertTrue(apricotPicker.waitForExistence(timeout: 5))
+        apricotPicker.tap()
+
+        let priceField = app.textFields["productCard.priceField"]
+        scrollToElement(priceField, in: app)
+        XCTAssertTrue(priceField.waitForExistence(timeout: 5))
+        priceField.tap()
+        priceField.typeText("10")
+
+        let saveCardButton = app.buttons["productCard.saveButton"]
+        scrollToElement(saveCardButton, in: app)
+        XCTAssertTrue(saveCardButton.waitForExistence(timeout: 5))
+        saveCardButton.tap()
+
+        let pantryRow = app.buttons["pantry.row.Абрикос"]
+        XCTAssertTrue(pantryRow.waitForExistence(timeout: 5))
+
+        // 2. Списываем как испорченное через карточку продукта
+        pantryRow.tap()
+
+        let deleteButton = app.buttons["productCard.deleteButton"]
+        scrollToElement(deleteButton, in: app)
+        XCTAssertTrue(deleteButton.waitForExistence(timeout: 5))
+        deleteButton.tap()
+
+        let spoiledAction = app.alerts.buttons["Испортилось / выброшено"]
+        XCTAssertTrue(spoiledAction.waitForExistence(timeout: 5))
+        spoiledAction.tap()
+
+        XCTAssertTrue(app.staticTexts["Холодильник пуст"].waitForExistence(timeout: 5))
+
+        // 3. Проверяем потерю 5 BYN в «Профиль → Бюджет и статистика»
+        tapTab("Главная", in: app)
+
+        let profileButton = app.buttons["menu.profileButton"]
+        XCTAssertTrue(profileButton.waitForExistence(timeout: 5))
+        profileButton.tap()
+
+        let budgetLink = app.buttons["profile.budgetLink"]
+        XCTAssertTrue(budgetLink.waitForExistence(timeout: 5))
+        budgetLink.tap()
+
+        let wasteLoss = app.staticTexts["budget.wasteLossValue"]
+        XCTAssertTrue(wasteLoss.waitForExistence(timeout: 5))
+        XCTAssertEqual(wasteLoss.label, "5 BYN")
+        XCTAssertTrue(app.staticTexts["Абрикос"].waitForExistence(timeout: 5))
+    }
 }

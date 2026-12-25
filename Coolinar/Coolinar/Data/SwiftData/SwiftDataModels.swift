@@ -414,6 +414,70 @@ final class PurchaseRecordEntity {
 }
 
 @Model
+final class WasteRecordEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID
+    var productID: UUID?
+    var itemName: String
+    var categoryRaw: String
+    var baseUnitRaw: String
+    var quantityInBaseUnit: Double
+    var estimatedLoss: Double
+    var reasonRaw: String
+    var wastedAt: Date
+    var recordedBy: UUID?
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    init(from domain: WasteRecord) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.productID = domain.productID
+        self.itemName = domain.itemName
+        self.categoryRaw = domain.category.rawValue
+        self.baseUnitRaw = domain.baseUnit.rawValue
+        self.quantityInBaseUnit = domain.quantityInBaseUnit
+        self.estimatedLoss = domain.estimatedLoss
+        self.reasonRaw = domain.reason.rawValue
+        self.wastedAt = domain.wastedAt
+        self.recordedBy = domain.recordedBy
+        self.updatedAt = domain.updatedAt
+        self.deletedAt = domain.deletedAt
+    }
+
+    func apply(from domain: WasteRecord) {
+        itemName = domain.itemName
+        categoryRaw = domain.category.rawValue
+        baseUnitRaw = domain.baseUnit.rawValue
+        quantityInBaseUnit = domain.quantityInBaseUnit
+        estimatedLoss = domain.estimatedLoss
+        reasonRaw = domain.reason.rawValue
+        wastedAt = domain.wastedAt
+        recordedBy = domain.recordedBy
+        updatedAt = domain.updatedAt
+        deletedAt = domain.deletedAt
+    }
+
+    func toDomain() -> WasteRecord {
+        WasteRecord(
+            id: id,
+            householdID: householdID,
+            productID: productID,
+            itemName: itemName,
+            category: ProductCategory(rawValue: categoryRaw) ?? .other,
+            baseUnit: BaseUnit(rawValue: baseUnitRaw) ?? .gram,
+            quantityInBaseUnit: quantityInBaseUnit,
+            estimatedLoss: estimatedLoss,
+            reason: WasteReason(rawValue: reasonRaw) ?? .spoiled,
+            wastedAt: wastedAt,
+            recordedBy: recordedBy,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        )
+    }
+}
+
+@Model
 final class PlannerSettingsEntity {
     @Attribute(.unique) var householdID: UUID
     var defaultServings: Int

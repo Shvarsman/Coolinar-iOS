@@ -9,6 +9,7 @@ struct BudgetAnalyticsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 budgetLimitCard
+                wasteSummaryCard
                 weeklyComparisonCard
                 monthlyComparisonCard
                 categoriesCard
@@ -233,6 +234,87 @@ struct BudgetAnalyticsView: View {
 
     private func formatAmount(_ value: Double) -> String {
         "\(Int(value.rounded()))"
+    }
+
+    private var wasteSummaryCard: some View {
+        let waste = viewModel.wasteSummary
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Потери (испорчено)")
+                        .font(.headline)
+                    Text(waste.period.localizedTitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                if waste.itemCount > 0 {
+                    Text("\(waste.itemCount) поз.")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CoolinarTheme.warmAmber)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(CoolinarTheme.warmAmber.opacity(0.14), in: Capsule())
+                }
+            }
+
+            if waste.itemCount == 0 {
+                Text("За эту \(waste.period == .week ? "неделю" : "месяц") потерь нет — всё использовано вовремя.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text("\(formatAmount(waste.totalLoss)) \(viewModel.currencySymbol)")
+                        .font(.title2.weight(.bold).monospacedDigit())
+                        .foregroundStyle(waste.totalLoss > 0 ? CoolinarTheme.warmAmber : .primary)
+                        .accessibilityIdentifier("budget.wasteLossValue")
+
+                    if let share = waste.shareOfSpent {
+                        Text("\(Int((share * 100).rounded()))% от трат")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer()
+                }
+
+                Divider()
+
+                ForEach(waste.records.prefix(5)) { record in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(record.itemName)
+                                .font(.subheadline.weight(.medium))
+                            HStack(spacing: 4) {
+                                Text(UnitConverter.formatBaseQuantity(record.quantityInBaseUnit, baseUnit: record.baseUnit))
+                                Text("• \(record.reason.localizedTitle)")
+                                Text("• \(record.wastedAt.formatted(.dateTime.day().month(.abbreviated).locale(ruLocale)))")
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        if record.estimatedLoss > 0 {
+                            Text("−\(formatAmount(record.estimatedLoss)) \(viewModel.currencySymbol)")
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(CoolinarTheme.warmAmber)
+                        }
+                    }
+
+                    if record.id != waste.records.prefix(5).last?.id {
+                        Divider()
+                    }
+                }
+            }
+        }
+        .coolinarCardStyle()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("budget.wasteCard")
     }
 
     private var weeklyComparisonCard: some View {

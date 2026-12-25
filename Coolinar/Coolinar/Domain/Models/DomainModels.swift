@@ -580,6 +580,66 @@ public struct PurchaseRecord: Identifiable, Codable, Sendable, Hashable {
     }
 }
 
+public enum WasteReason: String, Codable, Sendable, CaseIterable, Hashable {
+    case expired
+    case spoiled
+    case other
+
+    public var localizedTitle: String {
+        switch self {
+        case .expired: return "Истёк срок"
+        case .spoiled: return "Испортилось"
+        case .other: return "Выброшено"
+        }
+    }
+}
+
+public struct WasteRecord: Identifiable, Codable, Sendable, Hashable {
+    public let id: UUID
+    public let householdID: UUID
+    public let productID: UUID?
+    public var itemName: String
+    public var category: ProductCategory
+    public var baseUnit: BaseUnit
+    public var quantityInBaseUnit: Double
+    public var estimatedLoss: Double
+    public var reason: WasteReason
+    public var wastedAt: Date
+    public var recordedBy: UUID?
+    public var updatedAt: Date
+    public var deletedAt: Date?
+
+    public init(
+        id: UUID = UUID(),
+        householdID: UUID,
+        productID: UUID? = nil,
+        itemName: String,
+        category: ProductCategory = .other,
+        baseUnit: BaseUnit = .gram,
+        quantityInBaseUnit: Double,
+        estimatedLoss: Double,
+        reason: WasteReason = .spoiled,
+        wastedAt: Date = Date(),
+        recordedBy: UUID? = nil,
+        updatedAt: Date = Date(),
+        deletedAt: Date? = nil
+    ) {
+        self.id = id
+        self.householdID = householdID
+        self.productID = productID
+        self.itemName = itemName
+        self.category = category
+        self.baseUnit = baseUnit
+        self.quantityInBaseUnit = max(0, quantityInBaseUnit)
+        self.estimatedLoss = max(0, estimatedLoss)
+        self.reason = reason
+        self.wastedAt = wastedAt
+        self.recordedBy = recordedBy
+        self.updatedAt = updatedAt
+        self.deletedAt = deletedAt
+    }
+}
+
 public enum CoolinarCurrency {
     public static let defaultCode = "BYN"
     private static let storageKey = "coolinarCurrencyCode"

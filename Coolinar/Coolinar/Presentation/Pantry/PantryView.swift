@@ -14,7 +14,7 @@ struct PantryView: View {
         productsContent
             .overlay(alignment: .bottom) {
                 if let removed = viewModel.lastRemovedItem {
-                    undoToast(name: removed.name)
+                    undoToast(name: removed.name, isWaste: removed.wasteRecordID != nil)
                 }
             }
             .background(CoolinarTheme.warmBackground)
@@ -76,6 +76,9 @@ struct PantryView: View {
                 },
                 onDelete: {
                     await viewModel.removeFromFridge(item, allowUndo: false)
+                },
+                onMarkSpoiled: {
+                    await viewModel.markItemSpoiled(item, allowUndo: false)
                 }
             )
         }
@@ -159,12 +162,19 @@ struct PantryView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("pantry.row.\(item.product.name)")
                                 .accessibilityValue(item.formattedQuantity)
-                                .swipeActions(edge: .trailing) {
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) {
                                         Task { await viewModel.removeFromFridge(item, allowUndo: true) }
                                     } label: {
                                         Label("Удалить", systemImage: "trash")
                                     }
+
+                                    Button {
+                                        Task { await viewModel.markItemSpoiled(item, allowUndo: true) }
+                                    } label: {
+                                        Label("Испортилось", systemImage: "exclamationmark.triangle.fill")
+                                    }
+                                    .tint(CoolinarTheme.warmAmber)
                                 }
                             }
                         }
@@ -226,9 +236,9 @@ struct PantryView: View {
         .buttonStyle(.plain)
     }
 
-    private func undoToast(name: String) -> some View {
+    private func undoToast(name: String, isWaste: Bool) -> some View {
         HStack(spacing: 12) {
-            Text("Удалено: \(name)")
+            Text(isWaste ? "Списано (порча): \(name)" : "Удалено: \(name)")
                 .font(.subheadline)
                 .lineLimit(1)
             Spacer()
@@ -263,6 +273,7 @@ private struct ProductDetailSheet: View {
     let item: FridgeProductDisplayItem
     let onSave: (Double, MeasurementUnit, Double?, Date?) async -> Void
     let onDelete: () async -> Void
+    let onMarkSpoiled: () async -> Void
 
     var body: some View {
         NavigationStack {
@@ -279,6 +290,10 @@ private struct ProductDetailSheet: View {
                 },
                 onDelete: {
                     await onDelete()
+                    dismiss()
+                },
+                onMarkSpoiled: {
+                    await onMarkSpoiled()
                     dismiss()
                 }
             )

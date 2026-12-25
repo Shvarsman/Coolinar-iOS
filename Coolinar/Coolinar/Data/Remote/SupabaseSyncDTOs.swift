@@ -657,3 +657,69 @@ struct RemotePurchaseRecordDTO: Codable, Sendable {
         )
     }
 }
+
+struct RemoteWasteRecordDTO: Codable, Sendable {
+    let id: UUID
+    let householdID: UUID
+    let productID: UUID?
+    let itemName: String
+    let category: String
+    let baseUnit: String
+    let quantityInBaseUnit: Double
+    let estimatedLoss: Double
+    let reason: String
+    let wastedAt: String
+    let recordedBy: UUID?
+    let updatedAt: String
+    let deletedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case householdID = "household_id"
+        case productID = "product_id"
+        case itemName = "item_name"
+        case category
+        case baseUnit = "base_unit"
+        case quantityInBaseUnit = "quantity_in_base_unit"
+        case estimatedLoss = "estimated_loss"
+        case reason
+        case wastedAt = "wasted_at"
+        case recordedBy = "recorded_by"
+        case updatedAt = "updated_at"
+        case deletedAt = "deleted_at"
+    }
+
+    init(from domain: WasteRecord) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.productID = domain.productID
+        self.itemName = domain.itemName
+        self.category = domain.category.rawValue
+        self.baseUnit = domain.baseUnit.rawValue
+        self.quantityInBaseUnit = max(0, domain.quantityInBaseUnit)
+        self.estimatedLoss = max(0, domain.estimatedLoss)
+        self.reason = domain.reason.rawValue
+        self.wastedAt = PostgresDateCodec.formatTimestamp(domain.wastedAt)
+        self.recordedBy = domain.recordedBy
+        self.updatedAt = PostgresDateCodec.formatTimestamp(domain.updatedAt)
+        self.deletedAt = domain.deletedAt.map(PostgresDateCodec.formatTimestamp)
+    }
+
+    func toDomain() -> WasteRecord {
+        WasteRecord(
+            id: id,
+            householdID: householdID,
+            productID: productID,
+            itemName: itemName,
+            category: ProductCategory(rawValue: category) ?? .other,
+            baseUnit: BaseUnit(rawValue: baseUnit) ?? .gram,
+            quantityInBaseUnit: quantityInBaseUnit,
+            estimatedLoss: estimatedLoss,
+            reason: WasteReason(rawValue: reason) ?? .spoiled,
+            wastedAt: PostgresDateCodec.parseTimestamp(wastedAt) ?? Date(),
+            recordedBy: recordedBy,
+            updatedAt: PostgresDateCodec.parseTimestamp(updatedAt) ?? Date(),
+            deletedAt: PostgresDateCodec.parseTimestamp(deletedAt)
+        )
+    }
+}

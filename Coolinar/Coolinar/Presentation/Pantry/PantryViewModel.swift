@@ -55,6 +55,7 @@ final class PantryViewModel {
     private let householdID: UUID
     private let productRepository: ProductRepository
     private let fridgeRepository: FridgeRepository
+    private let wasteRepository: WasteRepository
 
     var searchText: String = ""
     var selectedCategory: ProductCategory?
@@ -63,13 +64,14 @@ final class PantryViewModel {
     private(set) var fridgeProducts: [FridgeProductDisplayItem] = []
     private(set) var allProducts: [Product] = []
     private(set) var isLoading = false
-    private(set) var lastRemovedItem: (item: FridgeItem, name: String)?
+    private(set) var lastRemovedItem: (item: FridgeItem, name: String, wasteRecordID: UUID?)?
     var errorMessage: String?
 
     init(dependencies: AppDependencies) {
         self.householdID = dependencies.currentHouseholdID
         self.productRepository = dependencies.productRepository
         self.fridgeRepository = dependencies.fridgeRepository
+        self.wasteRepository = dependencies.wasteRepository
     }
 
     /// Только те категории, продукты которых реально есть в холодильнике.
@@ -205,7 +207,7 @@ final class PantryViewModel {
 
     func removeFromFridge(_ item: FridgeProductDisplayItem, allowUndo: Bool = true) async {
         if allowUndo {
-            lastRemovedItem = (item.fridgeItem, item.product.name)
+            lastRemovedItem = (item.fridgeItem, item.product.name, nil)
         } else {
             lastRemovedItem = nil
         }
@@ -221,12 +223,43 @@ final class PantryViewModel {
         }
     }
 
+    func markItemSpoiled(_ item: FridgeProductDisplayItem, reason: WasteReason? = nil, allowUndo: Bool = true) async {
+        let now = Date()
+        let wasteRecord = CostAndDeductionEngine.makeWasteRecord(
+            householdID: householdID,
+            product: item.product,
+            fridgeItem: item.fridgeItem,
+            reason: reason,
+            wastedAt: now
+        )
+
+        var updated = item.fridgeItem
+        updated.quantityInBaseUnit = 0
+        updated.updatedAt = now
+
+        do {
+            try await wasteRepository.recordWaste(wasteRecord)
+            try await fridgeRepository.upsert(updated)
+            if allowUndo {
+                lastRemovedItem = (item.fridgeItem, item.product.name, wasteRecord.id)
+            } else {
+                lastRemovedItem = nil
+            }
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func undoLastRemoval() async {
         guard let removed = lastRemovedItem else { return }
         lastRemovedItem = nil
         var restored = removed.item
         restored.updatedAt = Date()
         do {
+            if let wasteID = removed.wasteRecordID {
+                try await wasteRepository.delete(id: wasteID)
+            }
             try await fridgeRepository.upsert(restored)
             await load()
         } catch {

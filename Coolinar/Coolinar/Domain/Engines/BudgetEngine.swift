@@ -173,4 +173,51 @@ public enum BudgetEngine {
             healthState: healthState
         )
     }
+
+    public static func summarizeWaste(
+        period: BudgetPeriod,
+        records: [WasteRecord],
+        actualSpent: Double,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> WasteSummary {
+        let bounds = periodBounds(for: period, now: now, calendar: calendar)
+        let filtered = records
+            .filter { $0.deletedAt == nil && $0.wastedAt >= bounds.start && $0.wastedAt < bounds.endExclusive }
+            .sorted { $0.wastedAt > $1.wastedAt }
+        let totalLoss = filtered.reduce(0.0) { $0 + max(0, $1.estimatedLoss) }
+        let shareOfSpent: Double? = (actualSpent > 0.0001 && totalLoss > 0.0001)
+            ? (totalLoss / actualSpent)
+            : nil
+
+        return WasteSummary(
+            period: period,
+            totalLoss: totalLoss,
+            itemCount: filtered.count,
+            shareOfSpent: shareOfSpent,
+            records: filtered
+        )
+    }
+}
+
+public struct WasteSummary: Sendable, Equatable {
+    public let period: BudgetPeriod
+    public let totalLoss: Double
+    public let itemCount: Int
+    public let shareOfSpent: Double?
+    public let records: [WasteRecord]
+
+    public init(
+        period: BudgetPeriod,
+        totalLoss: Double,
+        itemCount: Int,
+        shareOfSpent: Double?,
+        records: [WasteRecord]
+    ) {
+        self.period = period
+        self.totalLoss = max(0, totalLoss)
+        self.itemCount = max(0, itemCount)
+        self.shareOfSpent = shareOfSpent
+        self.records = records
+    }
 }

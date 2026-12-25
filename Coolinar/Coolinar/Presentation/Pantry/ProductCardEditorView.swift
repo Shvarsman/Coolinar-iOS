@@ -11,6 +11,7 @@ struct ProductCardEditorView: View {
     let showDeleteButton: Bool
     let onSave: (Double, MeasurementUnit, Double?, Date?) async -> Void
     let onDelete: (() async -> Void)?
+    let onMarkSpoiled: (() async -> Void)?
 
     @State private var quantityValue: Double
     @State private var selectedUnit: MeasurementUnit
@@ -27,7 +28,8 @@ struct ProductCardEditorView: View {
         primaryButtonTitle: String,
         showDeleteButton: Bool = false,
         onSave: @escaping (Double, MeasurementUnit, Double?, Date?) async -> Void,
-        onDelete: (() async -> Void)? = nil
+        onDelete: (() async -> Void)? = nil,
+        onMarkSpoiled: (() async -> Void)? = nil
     ) {
         self.product = product
         self.initialQuantityInBaseUnit = initialQuantityInBaseUnit
@@ -37,6 +39,7 @@ struct ProductCardEditorView: View {
         self.showDeleteButton = showDeleteButton
         self.onSave = onSave
         self.onDelete = onDelete
+        self.onMarkSpoiled = onMarkSpoiled
 
         let displayUnit = Self.resolvedDisplayUnit(for: product)
         let convertedQty = UnitConverter.fromBaseUnit(
@@ -235,6 +238,7 @@ struct ProductCardEditorView: View {
                         TextField("Не указана", text: $standardUnitPriceText)
                             .keyboardType(.decimalPad)
                             .font(.title3.weight(.medium))
+                            .accessibilityIdentifier("productCard.priceField")
                         Text(CoolinarCurrency.currentSymbol)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
@@ -279,6 +283,24 @@ struct ProductCardEditorView: View {
                     .tint(CoolinarTheme.olive)
                     .accessibilityIdentifier("productCard.saveButton")
 
+                    if showDeleteButton,
+                       let onMarkSpoiled,
+                       let expiresAt = initialExpiresAt,
+                       Calendar.current.startOfDay(for: expiresAt) < Calendar.current.startOfDay(for: Date()) {
+                        Button {
+                            Task { await onMarkSpoiled() }
+                        } label: {
+                            Label("Срок истёк — списать как испорченное", systemImage: "exclamationmark.triangle.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(CoolinarTheme.warmAmber, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("productCard.spoiledBannerButton")
+                    }
+
                     if showDeleteButton, let onDelete {
                         Button(role: .destructive) {
                             isShowingDeleteAlert = true
@@ -289,12 +311,17 @@ struct ProductCardEditorView: View {
                         .padding(.top, 4)
                         .accessibilityIdentifier("productCard.deleteButton")
                         .alert("Убрать «\(product.name)»?", isPresented: $isShowingDeleteAlert) {
-                            Button("Отмена", role: .cancel) {}
                             Button("Убрать", role: .destructive) {
                                 Task { await onDelete() }
                             }
+                            if let onMarkSpoiled {
+                                Button("Испортилось / выброшено", role: .destructive) {
+                                    Task { await onMarkSpoiled() }
+                                }
+                            }
+                            Button("Отмена", role: .cancel) {}
                         } message: {
-                            Text("Продукт останется в каталоге, но его остаток дома станет 0.")
+                            Text("Если продукт испортился, его стоимость попадёт в потери бюджета.")
                         }
                     }
                 }

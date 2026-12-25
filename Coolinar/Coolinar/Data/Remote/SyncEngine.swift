@@ -218,6 +218,16 @@ final class SyncEngine {
                 didMutateLocal = true
             }
 
+            if try await syncWasteRecords(
+                client: restClient,
+                token: token,
+                householdID: householdID,
+                userID: userID,
+                context: context
+            ) {
+                didMutateLocal = true
+            }
+
             if context.hasChanges {
                 try context.save()
             }
@@ -831,6 +841,76 @@ final class SyncEngine {
                 ignoreDuplicates: true,
                 accessToken: token
             )
+        }
+
+        return didMutateLocal
+    }
+
+    // MARK: - 8b. Waste Records
+
+    private func syncWasteRecords(
+        client: SupabaseRestClient,
+        token: String,
+        householdID: UUID,
+        userID: UUID,
+        context: ModelContext
+    ) async throws -> Bool {
+        let hidString = householdID.uuidString.lowercased()
+        let remoteRows: [RemoteWasteRecordDTO] = try await client.fetch(
+            table: "waste_records",
+            queryItems: [URLQueryItem(name: "household_id", value: "eq.\(hidString)")],
+            accessToken: token
+        )
+
+        let localEntities = try context.fetch(
+            FetchDescriptor<WasteRecordEntity>(predicate: #Predicate { $0.householdID == householdID })
+        )
+        var localByID = Dictionary(uniqueKeysWithValues: localEntities.map { ($0.id, $0) })
+        var remoteByID: [UUID: WasteRecord] = [:]
+        var didMutateLocal = false
+
+        for dto in remoteRows {
+            let remote = dto.toDomain()
+            remoteByID[remote.id] = remote
+
+            if let local = localByID[remote.id] {
+                if isRemoteNewer(remote.updatedAt, than: local.updatedAt) {
+                    local.apply(from: remote)
+                    didMutateLocal = true
+                }
+            } else if remote.deletedAt == nil {
+                let entity = WasteRecordEntity(from: remote)
+                context.insert(entity)
+                localByID[remote.id] = entity
+                didMutateLocal = true
+            }
+        }
+
+        var toPush: [RemoteWasteRecordDTO] = []
+        for local in localEntities {
+            let shouldPush: Bool
+            if let remote = remoteByID[local.id] {
+                shouldPush = isLocalNewer(local.updatedAt, than: remote.updatedAt)
+            } else {
+                shouldPush = true
+            }
+            guard shouldPush else { continue }
+            var domain = local.toDomain()
+            if domain.recordedBy == nil {
+                domain.recordedBy = userID
+                local.recordedBy = userID
+            }
+            toPush.append(RemoteWasteRecordDTO(from: domain))
+        }
+
+        if !toPush.isEmpty {
+            let returned: [ServerTimestampRow] = try await client.upsert(
+                table: "waste_records",
+                body: toPush,
+                onConflict: "id",
+                accessToken: token
+            )
+            applyServerTimestamps(returned, to: localByID) { $0.updatedAt = $1 }
         }
 
         return didMutateLocal
