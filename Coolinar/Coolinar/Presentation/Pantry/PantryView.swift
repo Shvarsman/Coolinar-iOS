@@ -93,19 +93,35 @@ struct PantryView: View {
 
     @ViewBuilder
     private var productsContent: some View {
-        VStack(spacing: 0) {
-            if !viewModel.availableCategories.isEmpty || viewModel.expiringCount > 0 {
-                categoryFilterBar
-            }
+        if viewModel.fridgeProducts.isEmpty {
+            ContentUnavailableView(
+                "Холодильник пуст",
+                systemImage: "refrigerator",
+                description: Text("Нажмите «+», чтобы добавить продукты, которые уже есть дома.")
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            List {
+                if !viewModel.availableCategories.isEmpty || viewModel.expiringCount > 0 {
+                    Section {
+                        categoryFilterBar
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                }
 
-            if viewModel.groupedFridgeProducts.isEmpty {
-                ContentUnavailableView(
-                    "Холодильник пуст",
-                    systemImage: "refrigerator",
-                    description: Text("Нажмите «+», чтобы добавить продукты, которые уже есть дома.")
-                )
-            } else {
-                List {
+                if viewModel.groupedFridgeProducts.isEmpty {
+                    Section {
+                        ContentUnavailableView(
+                            "Ничего не найдено",
+                            systemImage: "magnifyingglass",
+                            description: Text("Попробуйте изменить фильтр или поисковый запрос.")
+                        )
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                        .listRowBackground(Color.clear)
+                    }
+                } else {
                     ForEach(viewModel.groupedFridgeProducts, id: \.category) { group in
                         Section(group.category.localizedTitle) {
                             ForEach(group.items) { item in
@@ -154,8 +170,10 @@ struct PantryView: View {
                         }
                     }
                 }
-                .listStyle(.insetGrouped)
             }
+            .listStyle(.insetGrouped)
+            .listSectionSpacing(8)
+            .contentMargins(.top, 4, for: .scrollContent)
         }
     }
 
@@ -183,8 +201,8 @@ struct PantryView: View {
                     }
                 }
             }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 4)
         }
     }
 
