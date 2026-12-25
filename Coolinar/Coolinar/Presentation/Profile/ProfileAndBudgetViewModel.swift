@@ -21,6 +21,7 @@ final class ProfileAndBudgetViewModel {
     private let fridgeRepository: FridgeRepository
 
     var settings: PlannerSettings
+    private(set) var budgetSummary: BudgetSummary
     private(set) var plannedWeeklyCost: Double = 0
     private(set) var actualWeeklySpent: Double = 0
     private(set) var actualMonthlySpent: Double = 0
@@ -28,6 +29,12 @@ final class ProfileAndBudgetViewModel {
     private(set) var spendingByCategory: [CategorySpending] = []
     private(set) var recentPurchases: [PurchaseRecord] = []
     var errorMessage: String?
+
+    private var allLoadedRecords: [PurchaseRecord] = []
+    private var upcomingPlannedSlots: [MealSlot] = []
+    private var cachedRecipesByID: [UUID: Recipe] = [:]
+    private var cachedProductsByID: [UUID: Product] = [:]
+    private var cachedFridgeItems: [FridgeItem] = []
 
     init(dependencies: AppDependencies) {
         self.dependencies = dependencies
@@ -37,7 +44,14 @@ final class ProfileAndBudgetViewModel {
         self.recipeRepository = dependencies.recipeRepository
         self.productRepository = dependencies.productRepository
         self.fridgeRepository = dependencies.fridgeRepository
-        self.settings = PlannerSettings(householdID: dependencies.currentHouseholdID)
+        let initialSettings = PlannerSettings(householdID: dependencies.currentHouseholdID)
+        self.settings = initialSettings
+        self.budgetSummary = BudgetEngine.summarize(
+            period: initialSettings.budgetPeriod,
+            limit: initialSettings.activeBudgetLimit,
+            records: [],
+            plannedRemainingCost: 0
+        )
     }
 
     var currencySymbol: String {
@@ -49,15 +63,18 @@ final class ProfileAndBudgetViewModel {
             let calendar = Calendar.current
             let now = Date()
             let startOfToday = calendar.startOfDay(for: now)
+            let endOfToday = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now
             let weekAhead = calendar.date(byAdding: .day, value: 7, to: startOfToday) ?? now
-            let weekAgo = calendar.date(byAdding: .day, value: -7, to: now) ?? now
+            let weekAgo = calendar.date(byAdding: .day, value: -7, to: startOfToday) ?? now
+            let monthBounds = BudgetEngine.periodBounds(for: .month, now: now, calendar: calendar)
+            let slotsEnd = max(weekAhead, monthBounds.endExclusive)
 
-            let startOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+            let startOfMonth = monthBounds.start
             let startOfPrevMonth = calendar.date(byAdding: .month, value: -1, to: startOfMonth) ?? now
 
             async let settingsTask = plannerSettingsRepository.fetch(householdID: householdID)
-            async let recordsTask = purchaseHistoryRepository.fetchRecords(householdID: householdID, from: startOfPrevMonth, to: now)
-            async let slotsTask = mealPlanRepository.fetchSlots(householdID: householdID, from: startOfToday, to: weekAhead)
+            async let recordsTask = purchaseHistoryRepository.fetchRecords(householdID: householdID, from: startOfPrevMonth, to: endOfToday)
+            async let slotsTask = mealPlanRepository.fetchSlots(householdID: householdID, from: startOfToday, to: slotsEnd)
             async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
             async let productsTask = productRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
@@ -69,32 +86,19 @@ final class ProfileAndBudgetViewModel {
             self.settings = loadedSettings
             CoolinarCurrency.currentCode = loadedSettings.currency
             self.recentPurchases = records
+            self.allLoadedRecords = records
+            self.upcomingPlannedSlots = slots.filter { $0.deletedAt == nil && $0.status == .planned }
 
             let recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
             let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
+            self.cachedRecipesByID = recipesByID
+            self.cachedProductsByID = productsByID
+            self.cachedFridgeItems = fridge
 
             // Плановая стоимость меню на ближайшие 7 дней
             var planned: Double = 0
-            for slot in slots where slot.deletedAt == nil && slot.status == .planned {
-                if let recipeID = slot.recipeID, let recipe = recipesByID[recipeID] {
-                    let est = CostAndDeductionEngine.estimateRecipeCost(
-                        recipe: recipe,
-                        servings: slot.servings,
-                        productsByID: productsByID,
-                        fridgeItems: fridge
-                    )
-                    planned += est.totalCost ?? 0
-                } else if let productID = slot.productID,
-                          let qty = slot.productQuantityInBaseUnit,
-                          qty > 0,
-                          let product = productsByID[productID] {
-                    let est = CostAndDeductionEngine.estimateProductSlotCost(
-                        product: product,
-                        quantityInBaseUnit: qty,
-                        fridgeItems: fridge
-                    )
-                    planned += est.totalCost ?? 0
-                }
+            for slot in self.upcomingPlannedSlots where slot.date < weekAhead {
+                planned += estimatedCost(for: slot)
             }
             self.plannedWeeklyCost = planned
 
@@ -120,9 +124,72 @@ final class ProfileAndBudgetViewModel {
             self.spendingByCategory = totalsByCat
                 .map { CategorySpending(category: $0.key, amount: $0.value, share: $0.value / totalMonth) }
                 .sorted { $0.amount > $1.amount }
+
+            recalculateBudgetSummary(now: now)
         } catch {
             errorMessage = "Не удалось загрузить статистику: \(error.localizedDescription)"
         }
+    }
+
+    func setBudgetPeriod(_ period: BudgetPeriod) async {
+        settings.budgetPeriod = period
+        recalculateBudgetSummary()
+        await saveSettings()
+    }
+
+    func setBudgetLimit(_ limit: Double?, for period: BudgetPeriod) async {
+        let normalized = limit.flatMap { $0 > 0 ? $0 : nil }
+        switch period {
+        case .week:
+            settings.weeklyBudgetLimit = normalized
+        case .month:
+            settings.monthlyBudgetLimit = normalized
+        }
+        settings.budgetPeriod = period
+        recalculateBudgetSummary()
+        await saveSettings()
+    }
+
+    private func recalculateBudgetSummary(now: Date = Date()) {
+        let calendar = Calendar.current
+        let startOfToday = calendar.startOfDay(for: now)
+        let bounds = BudgetEngine.periodBounds(for: settings.budgetPeriod, now: now, calendar: calendar)
+
+        let plannedRemaining = upcomingPlannedSlots
+            .filter { $0.date >= startOfToday && $0.date < bounds.endExclusive }
+            .reduce(0.0) { $0 + estimatedCost(for: $1) }
+
+        self.budgetSummary = BudgetEngine.summarize(
+            period: settings.budgetPeriod,
+            limit: settings.activeBudgetLimit,
+            records: allLoadedRecords,
+            plannedRemainingCost: plannedRemaining,
+            now: now,
+            calendar: calendar
+        )
+    }
+
+    private func estimatedCost(for slot: MealSlot) -> Double {
+        if let recipeID = slot.recipeID, let recipe = cachedRecipesByID[recipeID] {
+            let est = CostAndDeductionEngine.estimateRecipeCost(
+                recipe: recipe,
+                servings: slot.servings,
+                productsByID: cachedProductsByID,
+                fridgeItems: cachedFridgeItems
+            )
+            return est.totalCost ?? 0
+        } else if let productID = slot.productID,
+                  let qty = slot.productQuantityInBaseUnit,
+                  qty > 0,
+                  let product = cachedProductsByID[productID] {
+            let est = CostAndDeductionEngine.estimateProductSlotCost(
+                product: product,
+                quantityInBaseUnit: qty,
+                fridgeItems: cachedFridgeItems
+            )
+            return est.totalCost ?? 0
+        }
+        return 0
     }
 
     func saveSettings() async {

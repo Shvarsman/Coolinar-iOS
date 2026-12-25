@@ -1,7 +1,7 @@
 # QA · 01. Автотесты (Unit & XCUITest)
 
-**Последний полный прогон:** `2026-12-25` · ветка `develop` · фича `CLNR-9`
-**Результат:** **19 / 19 passed** (`CoolinarDomain`: **13/13**, `CoolinarSmokeUITests`: **6/6**)
+**Последний полный прогон:** `2026-12-26` · ветка `develop` · фича `CLNR-10`
+**Результат:** **22 / 22 passed** (`CoolinarDomain`: **15/15**, `CoolinarSmokeUITests`: **7/7**)
 
 ---
 
@@ -37,6 +37,8 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test \
 | `TC-A11` | `dayNutritionSummary` | Дневная сводка КБЖУ по слотам меню: `perServingSum` (по 1 порции блюда) и `totalPlanned` (все порции) | ✅ Passed |
 | `TC-A17` | `productSlotNutritionAndDaySummary` | `CLNR-9`: расчёт КБЖУ отдельного продукта (г, мл, шт с `gramsPerPiece`, пропуск шт без веса) и дневная сводка «рецепт + Творог 200 г + Банан 1 шт» | ✅ Passed |
 | `TC-A18` | `productSlotShoppingDeficitAndDeduction` | `CLNR-9`: дефицит в Покупках для `.planned` и пропуск `.consumed` продуктовых слотов + `deductProduct` (с clamp до `0`) и `restoreProduct` | ✅ Passed |
+| `TC-A20` | `weeklyBudgetProgressAndForecast` | `CLNR-10`: границы недели Пн–Вс, отсечение трат прошлой недели, `remainingTotal`, `remainingPerDay`, `paceProjection`, `planProjection`, состояния `.onTrack` / `.warning` / `.exceeded` | ✅ Passed |
+| `TC-A21` | `monthlyBudgetAndNoLimitSummary` | `CLNR-10`: границы месяца, игнорирование записей прошлого месяца, `.noLimit` и прогноз по плану меню при нулевых фактических тратах | ✅ Passed |
 
 ---
 
@@ -52,3 +54,4 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test \
 | `TC-A15` | `test04_ShoppingToPantryAndCookingDeduction` | Рецепт → завтрак → отметка покупки с ценой `15` → «В запасы» (`100 г`) → готовка → «Готово 1 из 1» и списание в `0` («Холодильник пуст») | ~63 с | ✅ Passed |
 | `TC-A16` | `test05_PantrySwitchingWeightedAndPieceProductsResetsState` | Регрессия `CLNR-16`: переключение между весовым («Абрикос», `500 г`) и штучным («Ананасы консервированные», `1 шт`) продуктом и обратно сбрасывает `@State` карточки (единицы и остаток) | ~35 с | ✅ Passed |
 | `TC-A19` | `test06_QuickAddProductToMenuDeductsPantryAndShowsKBJU` | `CLNR-9`: добавление «Абрикос» (`500 г`) в Запасы → быстрое добавление в завтрак (режим «Продукт», `100 г`, списание) → слот, `Готово 1 из 1`, `КБЖУ ДНЯ` → остаток `400 г` в Запасах | ~38 с | ✅ Passed |
+| `TC-A22` | `test07_BudgetLimitConfigurationAndProgressDisplay` | `CLNR-10`: Профиль → «Бюджет и статистика» → недельный лимит `100 BYN` (проверка метрик) → месячный лимит `400 BYN` → возврат на неделю (`100 BYN` сохранён независимо) | ~31 с | ✅ Passed |

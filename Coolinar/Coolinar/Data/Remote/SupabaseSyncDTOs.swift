@@ -69,6 +69,9 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
     let cookingWeekdays: [Int]
     let enabledMealTypes: [String]
     let currency: String
+    let budgetPeriod: String?
+    let weeklyBudgetLimit: Double?
+    let monthlyBudgetLimit: Double?
     let updatedAt: String
 
     enum CodingKeys: String, CodingKey {
@@ -77,6 +80,9 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
         case cookingWeekdays = "cooking_weekdays"
         case enabledMealTypes = "enabled_meal_types"
         case currency
+        case budgetPeriod = "budget_period"
+        case weeklyBudgetLimit = "weekly_budget_limit"
+        case monthlyBudgetLimit = "monthly_budget_limit"
         case updatedAt = "updated_at"
     }
 
@@ -86,7 +92,23 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
         self.cookingWeekdays = domain.cookingWeekdays
         self.enabledMealTypes = domain.enabledMealTypes.map(\.rawValue)
         self.currency = domain.currency
+        self.budgetPeriod = domain.budgetPeriod.rawValue
+        self.weeklyBudgetLimit = domain.weeklyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
+        self.monthlyBudgetLimit = domain.monthlyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
         self.updatedAt = PostgresDateCodec.formatTimestamp(domain.updatedAt)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(householdID, forKey: .householdID)
+        try container.encode(defaultServings, forKey: .defaultServings)
+        try container.encode(cookingWeekdays, forKey: .cookingWeekdays)
+        try container.encode(enabledMealTypes, forKey: .enabledMealTypes)
+        try container.encode(currency, forKey: .currency)
+        try container.encode(budgetPeriod ?? BudgetPeriod.week.rawValue, forKey: .budgetPeriod)
+        try container.encode(weeklyBudgetLimit, forKey: .weeklyBudgetLimit)
+        try container.encode(monthlyBudgetLimit, forKey: .monthlyBudgetLimit)
+        try container.encode(updatedAt, forKey: .updatedAt)
     }
 
     func toDomain() -> PlannerSettings {
@@ -97,6 +119,9 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
             cookingWeekdays: cookingWeekdays,
             enabledMealTypes: mealTypes.isEmpty ? [.breakfast, .lunch, .dinner] : mealTypes,
             currency: currency,
+            budgetPeriod: budgetPeriod.flatMap(BudgetPeriod.init(rawValue:)) ?? .week,
+            weeklyBudgetLimit: weeklyBudgetLimit,
+            monthlyBudgetLimit: monthlyBudgetLimit,
             updatedAt: PostgresDateCodec.parseTimestamp(updatedAt) ?? Date()
         )
     }

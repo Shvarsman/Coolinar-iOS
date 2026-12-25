@@ -371,4 +371,55 @@ final class CoolinarSmokeUITests: XCTestCase {
         expectation(for: updatedQtyPredicate, evaluatedWith: pantryRow)
         waitForExpectations(timeout: 5)
     }
+
+    // MARK: - 7. Бюджет: настройка лимитов на неделю и месяц независимо
+
+    func test07_BudgetLimitConfigurationAndProgressDisplay() {
+        let app = launchApp(showOnboarding: false)
+
+        let profileButton = app.buttons["menu.profileButton"]
+        XCTAssertTrue(profileButton.waitForExistence(timeout: 5))
+        profileButton.tap()
+
+        let budgetLink = app.buttons["profile.budgetLink"]
+        XCTAssertTrue(budgetLink.waitForExistence(timeout: 5))
+        budgetLink.tap()
+
+        let setLimitButton = app.buttons["budget.setLimitButton"]
+        XCTAssertTrue(setLimitButton.waitForExistence(timeout: 5))
+        setLimitButton.tap()
+
+        let preset100 = app.buttons["budget.preset.100"]
+        XCTAssertTrue(preset100.waitForExistence(timeout: 5))
+        preset100.tap()
+
+        let saveLimitButton = app.buttons["budget.saveLimitButton"]
+        XCTAssertTrue(saveLimitButton.waitForExistence(timeout: 5))
+        saveLimitButton.tap()
+
+        XCTAssertTrue(app.staticTexts["budget.remainingValue"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["budget.perDayValue"].exists)
+        XCTAssertTrue(app.staticTexts["budget.forecastValue"].exists)
+        XCTAssertTrue(app.staticTexts["из 100 BYN"].waitForExistence(timeout: 5))
+
+        let monthSegment = app.segmentedControls["budget.periodPicker"].buttons["Месяц"]
+        XCTAssertTrue(monthSegment.waitForExistence(timeout: 5))
+        monthSegment.tap()
+
+        XCTAssertTrue(setLimitButton.waitForExistence(timeout: 5))
+        setLimitButton.tap()
+
+        let preset400 = app.buttons["budget.preset.400"]
+        XCTAssertTrue(preset400.waitForExistence(timeout: 5))
+        preset400.tap()
+        saveLimitButton.tap()
+
+        XCTAssertTrue(app.staticTexts["из 400 BYN"].waitForExistence(timeout: 5))
+
+        let weekSegment = app.segmentedControls["budget.periodPicker"].buttons["Неделя"]
+        XCTAssertTrue(weekSegment.waitForExistence(timeout: 5))
+        weekSegment.tap()
+
+        XCTAssertTrue(app.staticTexts["из 100 BYN"].waitForExistence(timeout: 5))
+    }
 }

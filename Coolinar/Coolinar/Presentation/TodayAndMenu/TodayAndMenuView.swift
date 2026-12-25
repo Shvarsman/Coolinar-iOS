@@ -78,6 +78,7 @@ struct TodayAndMenuView: View {
                 } label: {
                     Image(systemName: "person.crop.circle")
                 }
+                .accessibilityIdentifier("menu.profileButton")
             }
 
             ToolbarItem(placement: .principal) {

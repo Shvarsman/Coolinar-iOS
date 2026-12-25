@@ -532,4 +532,95 @@ struct CoolinarDomainTests {
         let restored = CostAndDeductionEngine.restoreProduct(productID: milk.id, quantityInBaseUnit: 100, fridgeItems: fridgeItems)
         #expect(abs((restored?.quantityInBaseUnit ?? -1) - 250) < 0.01)
     }
+
+    @Test("Calculates weekly budget progress, remaining per day, and forecast states")
+    func weeklyBudgetProgressAndForecast() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        // Среда, 24 декабря 2025 (3-й день недели Пн–Вс, осталось 5 дней включая сегодня)
+        let wednesday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 24, hour: 12))!
+        let monday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 22, hour: 10))!
+        let lastSunday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 21, hour: 18))!
+
+        let bounds = BudgetEngine.periodBounds(for: .week, now: wednesday, calendar: calendar)
+        #expect(bounds.totalDays == 7)
+        #expect(bounds.elapsedDays == 3)
+        #expect(bounds.remainingDaysIncludingToday == 5)
+
+        let recordsOnTrack = [
+            PurchaseRecord(householdID: householdID, itemName: "Прошлая неделя", quantityInBaseUnit: 1, totalPrice: 90, pricePerBaseUnit: 90, purchasedAt: lastSunday),
+            PurchaseRecord(householdID: householdID, itemName: "Хлеб", quantityInBaseUnit: 1, totalPrice: 30, pricePerBaseUnit: 30, purchasedAt: monday)
+        ]
+        let onTrack = BudgetEngine.summarize(
+            period: .week,
+            limit: 100,
+            records: recordsOnTrack,
+            plannedRemainingCost: 20,
+            now: wednesday,
+            calendar: calendar
+        )
+        #expect(abs(onTrack.actualSpent - 30) < 0.01)
+        #expect(abs((onTrack.remainingTotal ?? 0) - 70) < 0.01)
+        #expect(abs((onTrack.remainingPerDay ?? 0) - 14) < 0.01)
+        #expect(abs(onTrack.paceProjection - 70) < 0.01)
+        #expect(abs(onTrack.planProjection - 50) < 0.01)
+        #expect(abs(onTrack.projectedTotal - 70) < 0.01)
+        #expect(onTrack.healthState == .onTrack)
+
+        let recordsWarning = [
+            PurchaseRecord(householdID: householdID, itemName: "Закупка", quantityInBaseUnit: 1, totalPrice: 60, pricePerBaseUnit: 60, purchasedAt: monday)
+        ]
+        let warning = BudgetEngine.summarize(
+            period: .week,
+            limit: 100,
+            records: recordsWarning,
+            plannedRemainingCost: 0,
+            now: wednesday,
+            calendar: calendar
+        )
+        #expect(abs(warning.paceProjection - 140) < 0.01)
+        #expect(warning.healthState == .warning)
+
+        let recordsExceeded = [
+            PurchaseRecord(householdID: householdID, itemName: "Большая закупка", quantityInBaseUnit: 1, totalPrice: 120, pricePerBaseUnit: 120, purchasedAt: monday)
+        ]
+        let exceeded = BudgetEngine.summarize(
+            period: .week,
+            limit: 100,
+            records: recordsExceeded,
+            plannedRemainingCost: 0,
+            now: wednesday,
+            calendar: calendar
+        )
+        #expect(abs((exceeded.remainingTotal ?? 0) - (-20)) < 0.01)
+        #expect((exceeded.remainingPerDay ?? -1) == 0)
+        #expect(exceeded.healthState == .exceeded)
+    }
+
+    @Test("Calculates monthly budget summary, handles no limit, and uses plan projection when spent is zero")
+    func monthlyBudgetAndNoLimitSummary() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let firstOfMonth = calendar.date(from: DateComponents(year: 2025, month: 12, day: 1, hour: 12))!
+        let prevMonth = calendar.date(from: DateComponents(year: 2025, month: 11, day: 30, hour: 20))!
+
+        let records = [
+            PurchaseRecord(householdID: householdID, itemName: "Ноябрь", quantityInBaseUnit: 1, totalPrice: 200, pricePerBaseUnit: 200, purchasedAt: prevMonth)
+        ]
+
+        let noLimit = BudgetEngine.summarize(
+            period: .month,
+            limit: nil,
+            records: records,
+            plannedRemainingCost: 150,
+            now: firstOfMonth,
+            calendar: calendar
+        )
+        #expect(noLimit.bounds.totalDays == 31)
+        #expect(noLimit.bounds.elapsedDays == 1)
+        #expect(noLimit.bounds.remainingDaysIncludingToday == 31)
+        #expect(noLimit.actualSpent == 0)
+        #expect(noLimit.healthState == .noLimit)
+        #expect(abs(noLimit.projectedTotal - 150) < 0.01)
+    }
 }

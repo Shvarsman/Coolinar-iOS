@@ -39,13 +39,18 @@ struct ProfileSettingsView: View {
                         HStack {
                             Label("Бюджет и статистика", systemImage: "chart.bar.fill")
                             Spacer()
-                            if viewModel.actualMonthlySpent > 0 {
+                            if let limit = viewModel.budgetSummary.limit {
+                                Text("\(Int(viewModel.budgetSummary.actualSpent.rounded())) / \(Int(limit.rounded())) \(viewModel.currencySymbol)")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(budgetSummaryTint(viewModel.budgetSummary.healthState))
+                            } else if viewModel.actualMonthlySpent > 0 {
                                 Text("\(Int(viewModel.actualMonthlySpent.rounded())) \(viewModel.currencySymbol)")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
                         }
                     }
+                    .accessibilityIdentifier("profile.budgetLink")
                 }
 
                 Section("Настройки планировщика") {
@@ -335,6 +340,15 @@ struct ProfileSettingsView: View {
             }
         } header: {
             Text("Аккаунт и облако")
+        }
+    }
+
+    private func budgetSummaryTint(_ state: BudgetHealthState) -> Color {
+        switch state {
+        case .noLimit: return .secondary
+        case .onTrack: return CoolinarTheme.olive
+        case .warning: return CoolinarTheme.warmAmber
+        case .exceeded: return .red
         }
     }
 

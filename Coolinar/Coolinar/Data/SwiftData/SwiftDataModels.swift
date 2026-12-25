@@ -420,6 +420,9 @@ final class PlannerSettingsEntity {
     var cookingWeekdaysData: Data
     var enabledMealTypesData: Data
     var currency: String
+    var budgetPeriodRaw: String = BudgetPeriod.week.rawValue
+    var weeklyBudgetLimit: Double?
+    var monthlyBudgetLimit: Double?
     var updatedAt: Date
 
     init(from domain: PlannerSettings) {
@@ -428,6 +431,9 @@ final class PlannerSettingsEntity {
         self.cookingWeekdaysData = (try? JSONEncoder().encode(domain.cookingWeekdays)) ?? Data()
         self.enabledMealTypesData = (try? JSONEncoder().encode(domain.enabledMealTypes)) ?? Data()
         self.currency = domain.currency
+        self.budgetPeriodRaw = domain.budgetPeriod.rawValue
+        self.weeklyBudgetLimit = domain.weeklyBudgetLimit
+        self.monthlyBudgetLimit = domain.monthlyBudgetLimit
         self.updatedAt = domain.updatedAt
     }
 
@@ -436,6 +442,9 @@ final class PlannerSettingsEntity {
         cookingWeekdaysData = (try? JSONEncoder().encode(domain.cookingWeekdays)) ?? Data()
         enabledMealTypesData = (try? JSONEncoder().encode(domain.enabledMealTypes)) ?? Data()
         currency = domain.currency
+        budgetPeriodRaw = domain.budgetPeriod.rawValue
+        weeklyBudgetLimit = domain.weeklyBudgetLimit
+        monthlyBudgetLimit = domain.monthlyBudgetLimit
         updatedAt = domain.updatedAt
     }
 
@@ -448,6 +457,9 @@ final class PlannerSettingsEntity {
             cookingWeekdays: weekdays,
             enabledMealTypes: mealTypes,
             currency: currency,
+            budgetPeriod: BudgetPeriod(rawValue: budgetPeriodRaw) ?? .week,
+            weeklyBudgetLimit: weeklyBudgetLimit,
+            monthlyBudgetLimit: monthlyBudgetLimit,
             updatedAt: updatedAt
         )
     }

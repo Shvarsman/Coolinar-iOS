@@ -604,13 +604,41 @@ public enum CoolinarCurrency {
     }
 }
 
+public enum BudgetPeriod: String, Codable, Sendable, CaseIterable, Hashable {
+    case week
+    case month
+
+    public var localizedTitle: String {
+        switch self {
+        case .week: return "Неделя"
+        case .month: return "Месяц"
+        }
+    }
+
+    public var genitiveTitle: String {
+        switch self {
+        case .week: return "неделю"
+        case .month: return "месяц"
+        }
+    }
+}
+
 public struct PlannerSettings: Codable, Sendable, Hashable {
     public let householdID: UUID
     public var defaultServings: Int
     public var cookingWeekdays: [Int]
     public var enabledMealTypes: [MealType]
     public var currency: String
+    public var budgetPeriod: BudgetPeriod
+    public var weeklyBudgetLimit: Double?
+    public var monthlyBudgetLimit: Double?
     public var updatedAt: Date
+
+    public var activeBudgetLimit: Double? {
+        let candidate = budgetPeriod == .week ? weeklyBudgetLimit : monthlyBudgetLimit
+        guard let candidate, candidate > 0 else { return nil }
+        return candidate
+    }
 
     public init(
         householdID: UUID,
@@ -618,6 +646,9 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         cookingWeekdays: [Int] = [1, 3, 6],
         enabledMealTypes: [MealType] = [.breakfast, .lunch, .dinner],
         currency: String = CoolinarCurrency.defaultCode,
+        budgetPeriod: BudgetPeriod = .week,
+        weeklyBudgetLimit: Double? = nil,
+        monthlyBudgetLimit: Double? = nil,
         updatedAt: Date = Date()
     ) {
         self.householdID = householdID
@@ -625,6 +656,9 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         self.cookingWeekdays = cookingWeekdays
         self.enabledMealTypes = enabledMealTypes
         self.currency = currency
+        self.budgetPeriod = budgetPeriod
+        self.weeklyBudgetLimit = weeklyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
+        self.monthlyBudgetLimit = monthlyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
         self.updatedAt = updatedAt
     }
 }
