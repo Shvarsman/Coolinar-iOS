@@ -78,6 +78,7 @@ struct PantryView: View {
                     await viewModel.removeFromFridge(item, allowUndo: false)
                 }
             )
+            .id(item.id)
         }
         .alert("Ошибка", isPresented: Binding(
             get: { viewModel.errorMessage != nil },
@@ -264,11 +265,13 @@ private struct ProductDetailSheet: View {
                     dismiss()
                 }
             )
+            .id(item.product.id)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") { dismiss() }
                         .foregroundStyle(.primary)
+                        .accessibilityIdentifier("productCard.closeButton")
                 }
             }
         }

@@ -4,6 +4,9 @@ import SwiftUI
 /// (используется и в `PantryView -> ProductDetailSheet`, и в `ProductPickerSheet`).
 struct ProductCardEditorView: View {
     let product: Product
+    let initialQuantityInBaseUnit: Double
+    let initialPricePerBaseUnit: Double?
+    let initialExpiresAt: Date?
     let primaryButtonTitle: String
     let showDeleteButton: Bool
     let onSave: (Double, MeasurementUnit, Double?, Date?) async -> Void
@@ -27,12 +30,15 @@ struct ProductCardEditorView: View {
         onDelete: (() async -> Void)? = nil
     ) {
         self.product = product
+        self.initialQuantityInBaseUnit = initialQuantityInBaseUnit
+        self.initialPricePerBaseUnit = initialPricePerBaseUnit
+        self.initialExpiresAt = initialExpiresAt
         self.primaryButtonTitle = primaryButtonTitle
         self.showDeleteButton = showDeleteButton
         self.onSave = onSave
         self.onDelete = onDelete
 
-        let displayUnit = product.defaultDisplayUnit
+        let displayUnit = Self.resolvedDisplayUnit(for: product)
         let convertedQty = UnitConverter.fromBaseUnit(
             quantity: initialQuantityInBaseUnit,
             baseUnit: product.baseUnit,
@@ -56,6 +62,44 @@ struct ProductCardEditorView: View {
         )
     }
 
+    private static func availableUnits(for baseUnit: BaseUnit) -> [MeasurementUnit] {
+        switch baseUnit {
+        case .gram: return [.gram, .kilogram]
+        case .milliliter: return [.milliliter, .liter]
+        case .piece: return [.piece]
+        }
+    }
+
+    private static func resolvedDisplayUnit(for product: Product) -> MeasurementUnit {
+        let allowed = availableUnits(for: product.baseUnit)
+        if allowed.contains(product.defaultDisplayUnit) {
+            return product.defaultDisplayUnit
+        }
+        return allowed.first ?? .piece
+    }
+
+    private func syncStateFromInputs() {
+        let displayUnit = Self.resolvedDisplayUnit(for: product)
+        let convertedQty = UnitConverter.fromBaseUnit(
+            quantity: initialQuantityInBaseUnit,
+            baseUnit: product.baseUnit,
+            to: displayUnit
+        ) ?? initialQuantityInBaseUnit
+
+        selectedUnit = displayUnit
+        quantityValue = convertedQty
+
+        if let pricePerBase = initialPricePerBaseUnit, pricePerBase > 0 {
+            let standardFactor: Double = product.baseUnit == .piece ? 1 : 1000
+            standardUnitPriceText = Self.formatDecimal(pricePerBase * standardFactor)
+        } else {
+            standardUnitPriceText = ""
+        }
+
+        hasExpiration = initialExpiresAt != nil
+        expirationDate = initialExpiresAt ?? (Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date())
+    }
+
     private static func formatDecimal(_ value: Double) -> String {
         let rounded = (value * 100).rounded() / 100
         if rounded.truncatingRemainder(dividingBy: 1) == 0 {
@@ -65,11 +109,7 @@ struct ProductCardEditorView: View {
     }
 
     private var availableUnits: [MeasurementUnit] {
-        switch product.baseUnit {
-        case .gram: return [.gram, .kilogram]
-        case .milliliter: return [.milliliter, .liter]
-        case .piece: return [.piece]
-        }
+        Self.availableUnits(for: product.baseUnit)
     }
 
     private var priceUnitLabel: String {
@@ -138,9 +178,11 @@ struct ProductCardEditorView: View {
                                 .multilineTextAlignment(.center)
                                 .keyboardType(.decimalPad)
                                 .frame(minWidth: 90)
+                                .accessibilityIdentifier("productCard.quantityField")
                             Text(selectedUnit.localizedShortTitle)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("productCard.unitLabel")
                         }
 
                         Button {
@@ -260,5 +302,8 @@ struct ProductCardEditorView: View {
             .padding()
         }
         .background(CoolinarTheme.warmBackground)
+        .onChange(of: product.id) { _, _ in
+            syncStateFromInputs()
+        }
     }
 }

@@ -1,7 +1,7 @@
 # QA · 01. Автотесты (Unit & XCUITest)
 
-**Последний полный прогон:** `2026-12-25` · ветка `develop` · коммит `fe26b83`
-**Результат:** **15 / 15 passed** (`CoolinarDomain`: **11/11**, `CoolinarSmokeUITests`: **4/4**)
+**Последний полный прогон:** `2026-12-25` · ветка `develop` · багфикс `CLNR-16`
+**Результат:** **16 / 16 passed** (`CoolinarDomain`: **11/11**, `CoolinarSmokeUITests`: **5/5**)
 
 ---
 
@@ -44,7 +44,8 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test \
 
 | ID | Метод теста | Сценарий | Время (последний прогон) | Статус |
 |---|---|---|---|---|
-| `TC-A12` | `test01_OnboardingFlowLeadsToHome` | 3-шаговый онбординг («Далее» → «Далее» → «Начать пользоваться») → отображаются 4 вкладки `TabView` | ~11 с | ✅ Passed |
-| `TC-A13` | `test02_PantryAddEditAndDeleteProduct` | Запасы: добавление «Абрикос» (500 г) → увеличение (+50 г → 550 г) → удаление с подтверждением → пустое состояние | ~33 с | ✅ Passed |
-| `TC-A14` | `test03_RecipeToMenuGeneratesShoppingDeficit` | Создание рецепта «Apricot Tart» (100 г «Абрикос») → добавление на завтрак → проверка дефицита `100 г` в «Покупках» | ~35 с | ✅ Passed |
-| `TC-A15` | `test04_ShoppingToPantryAndCookingDeduction` | Рецепт → завтрак → отметка покупки с ценой `15` → «В запасы» (`100 г`) → готовка → «Готово 1 из 1» и списание в `0` («Холодильник пуст») | ~61 с | ✅ Passed |
+| `TC-A12` | `test01_OnboardingFlowLeadsToHome` | 3-шаговый онбординг («Далее» → «Далее» → «Начать пользоваться») → отображаются 4 вкладки `TabView` | ~14 с | ✅ Passed |
+| `TC-A13` | `test02_PantryAddEditAndDeleteProduct` | Запасы: добавление «Абрикос» (500 г) → увеличение (+50 г → 550 г) → удаление с подтверждением → пустое состояние | ~29 с | ✅ Passed |
+| `TC-A14` | `test03_RecipeToMenuGeneratesShoppingDeficit` | Создание рецепта «Apricot Tart» (100 г «Абрикос») → добавление на завтрак → проверка дефицита `100 г` в «Покупках» | ~37 с | ✅ Passed |
+| `TC-A15` | `test04_ShoppingToPantryAndCookingDeduction` | Рецепт → завтрак → отметка покупки с ценой `15` → «В запасы» (`100 г`) → готовка → «Готово 1 из 1» и списание в `0` («Холодильник пуст») | ~63 с | ✅ Passed |
+| `TC-A16` | `test05_PantrySwitchingWeightedAndPieceProductsResetsState` | Регрессия `CLNR-16`: переключение между весовым («Абрикос», `500 г`) и штучным («Ананасы консервированные», `1 шт`) продуктом и обратно сбрасывает `@State` карточки (единицы и остаток) | ~35 с | ✅ Passed |

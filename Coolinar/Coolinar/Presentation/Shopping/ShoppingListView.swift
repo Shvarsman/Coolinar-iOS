@@ -130,6 +130,7 @@ struct ShoppingListView: View {
                     totalPrice: totalPrice
                 )
             }
+            .id(req.id)
         }
         .sheet(isPresented: $isShowingAddManual) {
             ShoppingProductPickerSheet(

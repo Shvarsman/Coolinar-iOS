@@ -234,4 +234,78 @@ final class CoolinarSmokeUITests: XCTestCase {
         tapTab("Запасы", in: app)
         XCTAssertTrue(app.staticTexts["Холодильник пуст"].waitForExistence(timeout: 5))
     }
+
+    // MARK: - 5. Запасы: переключение между весовым и штучным продуктом сбрасывает состояние карточки
+
+    func test05_PantrySwitchingWeightedAndPieceProductsResetsState() {
+        let app = launchApp(showOnboarding: false)
+        tapTab("Запасы", in: app)
+
+        // 1. Добавляем весовой продукт («Абрикос», 500 г)
+        let addButton = app.buttons["pantry.addButton"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        addButton.tap()
+
+        let apricotPicker = app.buttons["picker.product.Абрикос"]
+        XCTAssertTrue(apricotPicker.waitForExistence(timeout: 5))
+        apricotPicker.tap()
+
+        let saveCardButton = app.buttons["productCard.saveButton"]
+        scrollToElement(saveCardButton, in: app)
+        XCTAssertTrue(saveCardButton.waitForExistence(timeout: 5))
+        saveCardButton.tap()
+
+        let apricotRow = app.buttons["pantry.row.Абрикос"]
+        XCTAssertTrue(apricotRow.waitForExistence(timeout: 5))
+
+        // 2. Добавляем штучный продукт («Ананасы консервированные», 1 шт)
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        addButton.tap()
+
+        let pineapplePicker = app.buttons["picker.product.Ананасы консервированные"]
+        XCTAssertTrue(pineapplePicker.waitForExistence(timeout: 5))
+        pineapplePicker.tap()
+
+        scrollToElement(saveCardButton, in: app)
+        XCTAssertTrue(saveCardButton.waitForExistence(timeout: 5))
+        saveCardButton.tap()
+
+        let pineappleRow = app.buttons["pantry.row.Ананасы консервированные"]
+        XCTAssertTrue(pineappleRow.waitForExistence(timeout: 5))
+
+        // 3. Открываем весовой продукт -> закрываем
+        apricotRow.tap()
+
+        let unitLabel = app.staticTexts["productCard.unitLabel"]
+        let quantityField = app.textFields["productCard.quantityField"]
+        XCTAssertTrue(unitLabel.waitForExistence(timeout: 5))
+        XCTAssertTrue(quantityField.waitForExistence(timeout: 5))
+        XCTAssertEqual(unitLabel.label, "г")
+        XCTAssertEqual(quantityField.value as? String, "500")
+
+        let closeButton = app.buttons["productCard.closeButton"]
+        XCTAssertTrue(closeButton.waitForExistence(timeout: 5))
+        closeButton.tap()
+
+        // 4. Сразу открываем штучный продукт -> должны быть шт и 1 (не г и 500)
+        XCTAssertTrue(pineappleRow.waitForExistence(timeout: 5))
+        pineappleRow.tap()
+
+        XCTAssertTrue(unitLabel.waitForExistence(timeout: 5))
+        XCTAssertTrue(quantityField.waitForExistence(timeout: 5))
+        XCTAssertEqual(unitLabel.label, "шт")
+        XCTAssertEqual(quantityField.value as? String, "1")
+
+        XCTAssertTrue(closeButton.waitForExistence(timeout: 5))
+        closeButton.tap()
+
+        // 5. Снова открываем весовой продукт -> должны быть г и 500
+        XCTAssertTrue(apricotRow.waitForExistence(timeout: 5))
+        apricotRow.tap()
+
+        XCTAssertTrue(unitLabel.waitForExistence(timeout: 5))
+        XCTAssertTrue(quantityField.waitForExistence(timeout: 5))
+        XCTAssertEqual(unitLabel.label, "г")
+        XCTAssertEqual(quantityField.value as? String, "500")
+    }
 }

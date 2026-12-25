@@ -153,42 +153,45 @@ struct TodayAndMenuView: View {
             )
         }
         .sheet(item: $slotSheetRequest) { request in
-            switch request {
-            case .add(let mealType):
-                AddMealSlotSheet(
-                    date: viewModel.selectedDate,
-                    initialMealType: mealType,
-                    initialServings: viewModel.settings.defaultServings,
-                    recipes: viewModel.allRecipes,
-                    productsByID: viewModel.productsByID,
-                    fridgeItems: viewModel.fridgeItems,
-                    sheetTitle: "Добавить на \(mealType.localizedTitle.lowercased())"
-                ) { chosenType, recipe, servings in
-                    await viewModel.addSlot(
+            Group {
+                switch request {
+                case .add(let mealType):
+                    AddMealSlotSheet(
                         date: viewModel.selectedDate,
-                        mealType: chosenType,
-                        recipe: recipe,
-                        servings: servings
-                    )
-                }
-            case .replace(let existing):
-                AddMealSlotSheet(
-                    date: existing.slot.date,
-                    initialMealType: existing.slot.mealType,
-                    initialServings: existing.slot.servings,
-                    recipes: viewModel.allRecipes,
-                    productsByID: viewModel.productsByID,
-                    fridgeItems: viewModel.fridgeItems,
-                    sheetTitle: "Заменить блюдо"
-                ) { chosenType, recipe, servings in
-                    await viewModel.replaceSlot(
-                        existing.slot,
-                        with: recipe,
-                        mealType: chosenType,
-                        servings: servings
-                    )
+                        initialMealType: mealType,
+                        initialServings: viewModel.settings.defaultServings,
+                        recipes: viewModel.allRecipes,
+                        productsByID: viewModel.productsByID,
+                        fridgeItems: viewModel.fridgeItems,
+                        sheetTitle: "Добавить на \(mealType.localizedTitle.lowercased())"
+                    ) { chosenType, recipe, servings in
+                        await viewModel.addSlot(
+                            date: viewModel.selectedDate,
+                            mealType: chosenType,
+                            recipe: recipe,
+                            servings: servings
+                        )
+                    }
+                case .replace(let existing):
+                    AddMealSlotSheet(
+                        date: existing.slot.date,
+                        initialMealType: existing.slot.mealType,
+                        initialServings: existing.slot.servings,
+                        recipes: viewModel.allRecipes,
+                        productsByID: viewModel.productsByID,
+                        fridgeItems: viewModel.fridgeItems,
+                        sheetTitle: "Заменить блюдо"
+                    ) { chosenType, recipe, servings in
+                        await viewModel.replaceSlot(
+                            existing.slot,
+                            with: recipe,
+                            mealType: chosenType,
+                            servings: servings
+                        )
+                    }
                 }
             }
+            .id(request.id)
         }
         .sheet(item: $editingServingsSlot) { item in
             EditSlotServingsSheet(
@@ -197,6 +200,7 @@ struct TodayAndMenuView: View {
             ) { newServings in
                 await viewModel.updateSlotServings(item.slot, servings: newServings)
             }
+            .id(item.id)
         }
     }
 

@@ -46,6 +46,7 @@ struct ProductPickerSheet: View {
                             dismiss()
                         }
                     )
+                    .id(product.id)
                 } else if isCreatingCustom {
                     customProductForm
                 } else {
