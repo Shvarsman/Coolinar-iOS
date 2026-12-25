@@ -25,9 +25,10 @@ Backlog → Todo → In Progress → Ready for Testing → Testing → Ready for
 
 | Документ | Область | Авто | Ручные |
 |---|---|---|---|
-| [01-automated-tests.md](01-automated-tests.md) | Unit (`CoolinarDomain`) + Smoke UI (`XCUITest`) | 16 (`✅ 16/16`) | — |
+| [01-automated-tests.md](01-automated-tests.md) | Unit (`CoolinarDomain`) + Smoke UI (`XCUITest`) | 19 (`✅ 19/19`) | — |
 | [02-manual-v1-core.md](02-manual-v1-core.md) | Базовые сценарии Core v1.0 | — | 20 (`TC-M01`..`TC-M20`) |
 | [03-clnr-8-kbju.md](03-clnr-8-kbju.md) | CLNR-8: КБЖУ продуктов, рецептов и дня | 3 Unit + 1 DB + 4 UI regression (`✅`) | 7 (`TC-M21`..`TC-M27`) |
+| [04-clnr-9-quick-product.md](04-clnr-9-quick-product.md) | CLNR-9: Быстрое добавление продукта в меню | 2 Unit + 1 DB + 1 UI (`✅`) | 7 (`TC-M28`..`TC-M34`) |
 
 ## Правило для каждой следующей задачи
 

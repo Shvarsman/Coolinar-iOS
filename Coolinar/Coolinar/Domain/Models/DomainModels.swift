@@ -427,19 +427,27 @@ public struct MealSlot: Identifiable, Codable, Sendable, Hashable {
     public let householdID: UUID
     public var date: Date
     public var mealType: MealType
-    public let recipeID: UUID
+    public let recipeID: UUID?
+    public let productID: UUID?
+    public var productQuantityInBaseUnit: Double?
     public var servings: Int
     public var status: MealSlotStatus
     public var preparedDishID: UUID?
     public var updatedAt: Date
     public var deletedAt: Date?
 
+    public var isProductSlot: Bool {
+        productID != nil && recipeID == nil
+    }
+
     public init(
         id: UUID = UUID(),
         householdID: UUID,
         date: Date,
         mealType: MealType,
-        recipeID: UUID,
+        recipeID: UUID? = nil,
+        productID: UUID? = nil,
+        productQuantityInBaseUnit: Double? = nil,
         servings: Int = 2,
         status: MealSlotStatus = .planned,
         preparedDishID: UUID? = nil,
@@ -451,6 +459,8 @@ public struct MealSlot: Identifiable, Codable, Sendable, Hashable {
         self.date = date
         self.mealType = mealType
         self.recipeID = recipeID
+        self.productID = productID
+        self.productQuantityInBaseUnit = productQuantityInBaseUnit.map { max(0, $0) }
         self.servings = max(1, servings)
         self.status = status
         self.preparedDishID = preparedDishID

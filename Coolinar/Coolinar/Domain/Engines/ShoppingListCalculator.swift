@@ -77,42 +77,50 @@ public enum ShoppingListCalculator {
             .sorted { $0.date < $1.date }
 
         for slot in activeSlots {
-            guard let recipe = recipesByID[slot.recipeID], recipe.deletedAt == nil else {
-                continue
-            }
-
-            // Покрываем слот уже готовыми порциями в холодильнике, если они есть
-            let alreadyPrepared = remainingPreparedByRecipe[slot.recipeID, default: 0]
-            let uncoveredServings: Int
-            if alreadyPrepared >= slot.servings {
-                remainingPreparedByRecipe[slot.recipeID] = alreadyPrepared - slot.servings
-                uncoveredServings = 0
-            } else {
-                remainingPreparedByRecipe[slot.recipeID] = 0
-                uncoveredServings = slot.servings - alreadyPrepared
-            }
-
-            guard uncoveredServings > 0 else { continue }
-
-            let scale = Double(uncoveredServings) / Double(max(1, recipe.baseServings))
-
-            for ingredient in recipe.ingredients where !ingredient.isOptional {
-                guard let product = productsByID[ingredient.productID], product.deletedAt == nil else {
+            if let recipeID = slot.recipeID {
+                guard let recipe = recipesByID[recipeID], recipe.deletedAt == nil else {
                     continue
                 }
 
-                if let exactBaseQty = UnitConverter.toBaseUnit(
-                    quantity: ingredient.quantity * scale,
-                    from: ingredient.unit,
-                    expectedBaseUnit: product.baseUnit
-                ) {
-                    neededByProduct[product.id, default: 0] += exactBaseQty
-                } else if !ingredient.unit.isExact {
-                    // Оценочная единица: добавляется в напоминание «проверить дома», если продукта нет в холодильнике
-                    if reminderByProduct[product.id] == nil {
-                        reminderByProduct[product.id] = ingredient.unit
+                // Покрываем слот уже готовыми порциями в холодильнике, если они есть
+                let alreadyPrepared = remainingPreparedByRecipe[recipeID, default: 0]
+                let uncoveredServings: Int
+                if alreadyPrepared >= slot.servings {
+                    remainingPreparedByRecipe[recipeID] = alreadyPrepared - slot.servings
+                    uncoveredServings = 0
+                } else {
+                    remainingPreparedByRecipe[recipeID] = 0
+                    uncoveredServings = slot.servings - alreadyPrepared
+                }
+
+                guard uncoveredServings > 0 else { continue }
+
+                let scale = Double(uncoveredServings) / Double(max(1, recipe.baseServings))
+
+                for ingredient in recipe.ingredients where !ingredient.isOptional {
+                    guard let product = productsByID[ingredient.productID], product.deletedAt == nil else {
+                        continue
+                    }
+
+                    if let exactBaseQty = UnitConverter.toBaseUnit(
+                        quantity: ingredient.quantity * scale,
+                        from: ingredient.unit,
+                        expectedBaseUnit: product.baseUnit
+                    ) {
+                        neededByProduct[product.id, default: 0] += exactBaseQty
+                    } else if !ingredient.unit.isExact {
+                        // Оценочная единица: добавляется в напоминание «проверить дома», если продукта нет в холодильнике
+                        if reminderByProduct[product.id] == nil {
+                            reminderByProduct[product.id] = ingredient.unit
+                        }
                     }
                 }
+            } else if let productID = slot.productID,
+                      let qty = slot.productQuantityInBaseUnit,
+                      qty > 0,
+                      let product = productsByID[productID],
+                      product.deletedAt == nil {
+                neededByProduct[product.id, default: 0] += qty
             }
         }
 

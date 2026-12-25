@@ -223,13 +223,14 @@ struct CookingSetupView: View {
 
         // Сначала неприготовленные блюда выбранного дня — выбраны по умолчанию
         for item in selectedDayPending {
+            guard let recipe = item.recipe else { continue }
             seenSlotIDs.insert(item.slot.id)
-            seenRecipeIDs.insert(item.recipe.id)
+            seenRecipeIDs.insert(recipe.id)
             builtMenu.append(
                 CookingSelection(
                     id: item.slot.id,
                     slot: item.slot,
-                    recipe: item.recipe,
+                    recipe: recipe,
                     servings: item.slot.servings,
                     isSelected: true,
                     subtitle: "\(item.slot.mealType.localizedTitle) • \(item.slot.date.formatted(.dateTime.day().month(.abbreviated).locale(ruLocale)))"
@@ -239,13 +240,14 @@ struct CookingSetupView: View {
 
         // Затем ближайшие запланированные слоты других дней
         for item in upcomingPending where !seenSlotIDs.contains(item.slot.id) {
+            guard let recipe = item.recipe else { continue }
             seenSlotIDs.insert(item.slot.id)
-            seenRecipeIDs.insert(item.recipe.id)
+            seenRecipeIDs.insert(recipe.id)
             builtMenu.append(
                 CookingSelection(
                     id: item.slot.id,
                     slot: item.slot,
-                    recipe: item.recipe,
+                    recipe: recipe,
                     servings: item.slot.servings,
                     isSelected: selectedDayPending.isEmpty && builtMenu.isEmpty,
                     subtitle: "\(item.slot.mealType.localizedTitle) • \(item.slot.date.formatted(.dateTime.day().month(.abbreviated).locale(ruLocale)))"

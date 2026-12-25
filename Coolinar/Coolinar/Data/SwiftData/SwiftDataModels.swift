@@ -259,7 +259,9 @@ final class MealSlotEntity {
     var householdID: UUID
     var date: Date
     var mealTypeRaw: String
-    var recipeID: UUID
+    var recipeID: UUID?
+    var productID: UUID?
+    var productQuantityInBaseUnit: Double?
     var servings: Int
     var statusRaw: String
     var preparedDishID: UUID?
@@ -272,6 +274,8 @@ final class MealSlotEntity {
         self.date = domain.date
         self.mealTypeRaw = domain.mealType.rawValue
         self.recipeID = domain.recipeID
+        self.productID = domain.productID
+        self.productQuantityInBaseUnit = domain.productQuantityInBaseUnit
         self.servings = domain.servings
         self.statusRaw = domain.status.rawValue
         self.preparedDishID = domain.preparedDishID
@@ -282,6 +286,9 @@ final class MealSlotEntity {
     func apply(from domain: MealSlot) {
         date = domain.date
         mealTypeRaw = domain.mealType.rawValue
+        recipeID = domain.recipeID
+        productID = domain.productID
+        productQuantityInBaseUnit = domain.productQuantityInBaseUnit
         servings = domain.servings
         statusRaw = domain.status.rawValue
         preparedDishID = domain.preparedDishID
@@ -296,6 +303,8 @@ final class MealSlotEntity {
             date: date,
             mealType: MealType(rawValue: mealTypeRaw) ?? .dinner,
             recipeID: recipeID,
+            productID: productID,
+            productQuantityInBaseUnit: productQuantityInBaseUnit,
             servings: servings,
             status: MealSlotStatus(rawValue: statusRaw) ?? .planned,
             preparedDishID: preparedDishID,

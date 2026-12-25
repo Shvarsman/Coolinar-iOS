@@ -197,7 +197,7 @@ struct CoolinarDomainTests {
         )
 
         #expect(plan.count == 2)
-        let uniqueRecipeIDs = Set(plan.map(\.recipeID))
+        let uniqueRecipeIDs = Set(plan.compactMap(\.recipeID))
         #expect(uniqueRecipeIDs.count == 2)
     }
 
@@ -413,5 +413,123 @@ struct CoolinarDomainTests {
         #expect(summary.totalSlotsCount == 2)
         #expect(abs(summary.perServingSum.calories - 350) < 0.01)
         #expect(abs(summary.totalPlanned.calories - 525) < 0.01)
+    }
+
+    @Test("Estimates product nutrition and combines recipe with product slots in daily summary")
+    func productSlotNutritionAndDaySummary() {
+        let oats = Product(
+            householdID: householdID,
+            name: "Овсянка",
+            category: .grains,
+            baseUnit: .gram,
+            caloriesPer100: 350,
+            proteinPer100: 12,
+            fatPer100: 6,
+            carbsPer100: 62
+        )
+        let cottageCheese = Product(
+            householdID: householdID,
+            name: "Творог",
+            category: .dairy,
+            baseUnit: .gram,
+            caloriesPer100: 100,
+            proteinPer100: 18,
+            fatPer100: 2,
+            carbsPer100: 3
+        )
+        let banana = Product(
+            householdID: householdID,
+            name: "Банан",
+            category: .fruits,
+            baseUnit: .piece,
+            caloriesPer100: 90,
+            proteinPer100: 1,
+            fatPer100: 0.3,
+            carbsPer100: 23,
+            gramsPerPiece: 120
+        )
+        let unknownPiece = Product(
+            householdID: householdID,
+            name: "Фрукт без веса",
+            category: .fruits,
+            baseUnit: .piece,
+            caloriesPer100: 50,
+            proteinPer100: 1,
+            fatPer100: 0,
+            carbsPer100: 12
+        )
+        let porridge = Recipe(
+            householdID: householdID,
+            title: "Каша",
+            category: .breadBaking,
+            baseServings: 1,
+            ingredients: [RecipeIngredient(productID: oats.id, quantity: 100, unit: .gram)]
+        )
+
+        let cheeseMacros = NutritionEngine.estimateProductNutrition(product: cottageCheese, quantityInBaseUnit: 200)
+        #expect(cheeseMacros != nil)
+        #expect(abs((cheeseMacros?.calories ?? 0) - 200) < 0.01)
+        #expect(abs((cheeseMacros?.protein ?? 0) - 36) < 0.01)
+
+        let bananaMacros = NutritionEngine.estimateProductNutrition(product: banana, quantityInBaseUnit: 1)
+        #expect(bananaMacros != nil)
+        #expect(abs((bananaMacros?.calories ?? 0) - 108) < 0.01)
+
+        #expect(NutritionEngine.estimateProductNutrition(product: unknownPiece, quantityInBaseUnit: 1) == nil)
+
+        let now = Date()
+        let slots = [
+            MealSlot(householdID: householdID, date: now, mealType: .breakfast, recipeID: porridge.id, servings: 1),
+            MealSlot(householdID: householdID, date: now, mealType: .snack, productID: cottageCheese.id, productQuantityInBaseUnit: 200, servings: 1, status: .consumed),
+            MealSlot(householdID: householdID, date: now, mealType: .snack, productID: banana.id, productQuantityInBaseUnit: 1, servings: 1, status: .planned)
+        ]
+
+        let summary = NutritionEngine.summarizeDayNutrition(
+            slots: slots,
+            recipesByID: [porridge.id: porridge],
+            productsByID: [oats.id: oats, cottageCheese.id: cottageCheese, banana.id: banana]
+        )
+
+        #expect(summary.coveredSlotsCount == 3)
+        #expect(summary.totalSlotsCount == 3)
+        #expect(abs(summary.perServingSum.calories - 658) < 0.01)
+        #expect(abs(summary.totalPlanned.calories - 658) < 0.01)
+    }
+
+    @Test("Calculates shopping deficit for planned product slots and deducts/restores fridge stock")
+    func productSlotShoppingDeficitAndDeduction() {
+        let milk = Product(householdID: householdID, name: "Молоко", category: .dairy, baseUnit: .milliliter)
+        let banana = Product(householdID: householdID, name: "Банан", category: .fruits, baseUnit: .piece)
+        let fridgeItems = [
+            FridgeItem(householdID: householdID, productID: milk.id, quantityInBaseUnit: 150, lastPricePerBaseUnit: 0.004)
+        ]
+
+        let now = Date()
+        let slots = [
+            MealSlot(householdID: householdID, date: now, mealType: .snack, productID: milk.id, productQuantityInBaseUnit: 300, servings: 1, status: .planned),
+            MealSlot(householdID: householdID, date: now, mealType: .snack, productID: banana.id, productQuantityInBaseUnit: 2, servings: 1, status: .consumed)
+        ]
+
+        let result = ShoppingListCalculator.calculate(
+            mealSlots: slots,
+            recipesByID: [:],
+            productsByID: [milk.id: milk, banana.id: banana],
+            fridgeItems: fridgeItems,
+            preparedDishes: [],
+            manualItems: []
+        )
+
+        #expect(result.requirements.count == 1)
+        #expect(result.requirements[0].product.id == milk.id)
+        #expect(abs(result.requirements[0].deficitInBaseUnit - 150) < 0.01)
+
+        let deducted = CostAndDeductionEngine.deductProduct(productID: milk.id, quantityInBaseUnit: 100, fridgeItems: fridgeItems)
+        #expect(abs((deducted?.quantityInBaseUnit ?? -1) - 50) < 0.01)
+
+        let clamped = CostAndDeductionEngine.deductProduct(productID: milk.id, quantityInBaseUnit: 500, fridgeItems: fridgeItems)
+        #expect((clamped?.quantityInBaseUnit ?? -1) == 0)
+
+        let restored = CostAndDeductionEngine.restoreProduct(productID: milk.id, quantityInBaseUnit: 100, fridgeItems: fridgeItems)
+        #expect(abs((restored?.quantityInBaseUnit ?? -1) - 250) < 0.01)
     }
 }

@@ -308,4 +308,67 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertEqual(unitLabel.label, "г")
         XCTAssertEqual(quantityField.value as? String, "500")
     }
+
+    // MARK: - 6. Меню: быстрое добавление продукта из Запасов без рецепта, списание и КБЖУ
+
+    func test06_QuickAddProductToMenuDeductsPantryAndShowsKBJU() {
+        let app = launchApp(showOnboarding: false)
+        tapTab("Запасы", in: app)
+
+        // 1. Добавляем «Абрикос» (500 г) в Запасы
+        let addButton = app.buttons["pantry.addButton"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        addButton.tap()
+
+        let apricotPicker = app.buttons["picker.product.Абрикос"]
+        XCTAssertTrue(apricotPicker.waitForExistence(timeout: 5))
+        apricotPicker.tap()
+
+        let saveCardButton = app.buttons["productCard.saveButton"]
+        scrollToElement(saveCardButton, in: app)
+        XCTAssertTrue(saveCardButton.waitForExistence(timeout: 5))
+        saveCardButton.tap()
+
+        let pantryRow = app.buttons["pantry.row.Абрикос"]
+        XCTAssertTrue(pantryRow.waitForExistence(timeout: 5))
+        XCTAssertEqual(pantryRow.value as? String, "500 г")
+
+        // 2. Переходим на «Главная» и добавляем продукт в завтрак
+        tapTab("Главная", in: app)
+
+        let emptyBreakfast = app.buttons["menu.emptySlot.breakfast"]
+        XCTAssertTrue(emptyBreakfast.waitForExistence(timeout: 5))
+        emptyBreakfast.tap()
+
+        // Когда рецептов нет, режим «Продукт» активен по умолчанию; на всякий случай переключаем
+        let productModeButton = app.segmentedControls["menu.addModePicker"].buttons["Продукт"]
+        if productModeButton.waitForExistence(timeout: 3) && !productModeButton.isSelected {
+            productModeButton.tap()
+        }
+
+        let pickApricot = app.buttons["menu.pickProduct.Абрикос"]
+        XCTAssertTrue(pickApricot.waitForExistence(timeout: 5))
+        pickApricot.tap()
+
+        let addProductSlotButton = app.buttons["menu.productSlot.addButton"]
+        scrollToElement(addProductSlotButton, in: app)
+        XCTAssertTrue(addProductSlotButton.waitForExistence(timeout: 5))
+        addProductSlotButton.tap()
+
+        // 3. Проверяем слот, статус и карточку КБЖУ дня
+        XCTAssertTrue(app.buttons["menu.slot.Абрикос"].waitForExistence(timeout: 5))
+
+        let summarySubtitle = app.staticTexts["menu.daySummarySubtitle"]
+        XCTAssertTrue(summarySubtitle.waitForExistence(timeout: 5))
+        XCTAssertEqual(summarySubtitle.label, "Готово 1 из 1")
+
+        XCTAssertTrue(app.otherElements["menu.dayNutritionCard"].waitForExistence(timeout: 5) || app.staticTexts["КБЖУ ДНЯ"].waitForExistence(timeout: 5))
+
+        // 4. Проверяем списание 100 г из Запасов (500 г → 400 г)
+        tapTab("Запасы", in: app)
+        XCTAssertTrue(pantryRow.waitForExistence(timeout: 5))
+        let updatedQtyPredicate = NSPredicate(format: "value == %@", "400 г")
+        expectation(for: updatedQtyPredicate, evaluatedWith: pantryRow)
+        waitForExpectations(timeout: 5)
+    }
 }

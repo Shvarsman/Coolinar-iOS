@@ -443,7 +443,9 @@ struct RemoteMealSlotDTO: Codable, Sendable {
     let householdID: UUID
     let date: String
     let mealType: String
-    let recipeID: UUID
+    let recipeID: UUID?
+    let productID: UUID?
+    let productQuantityInBaseUnit: Double?
     let servings: Int
     let status: String
     let preparedDishID: UUID?
@@ -456,6 +458,8 @@ struct RemoteMealSlotDTO: Codable, Sendable {
         case date
         case mealType = "meal_type"
         case recipeID = "recipe_id"
+        case productID = "product_id"
+        case productQuantityInBaseUnit = "product_quantity_in_base_unit"
         case servings
         case status
         case preparedDishID = "prepared_dish_id"
@@ -469,11 +473,29 @@ struct RemoteMealSlotDTO: Codable, Sendable {
         self.date = PostgresDateCodec.formatDateOnly(domain.date)
         self.mealType = domain.mealType.rawValue
         self.recipeID = domain.recipeID
+        self.productID = domain.productID
+        self.productQuantityInBaseUnit = domain.productQuantityInBaseUnit
         self.servings = max(1, domain.servings)
         self.status = domain.status.rawValue
         self.preparedDishID = domain.preparedDishID
         self.updatedAt = PostgresDateCodec.formatTimestamp(domain.updatedAt)
         self.deletedAt = domain.deletedAt.map(PostgresDateCodec.formatTimestamp)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(householdID, forKey: .householdID)
+        try container.encode(date, forKey: .date)
+        try container.encode(mealType, forKey: .mealType)
+        try container.encode(recipeID, forKey: .recipeID)
+        try container.encode(productID, forKey: .productID)
+        try container.encode(productQuantityInBaseUnit, forKey: .productQuantityInBaseUnit)
+        try container.encode(servings, forKey: .servings)
+        try container.encode(status, forKey: .status)
+        try container.encode(preparedDishID, forKey: .preparedDishID)
+        try container.encode(updatedAt, forKey: .updatedAt)
+        try container.encode(deletedAt, forKey: .deletedAt)
     }
 
     func toDomain() -> MealSlot {
@@ -483,6 +505,8 @@ struct RemoteMealSlotDTO: Codable, Sendable {
             date: PostgresDateCodec.parseDateOnly(date) ?? Date(),
             mealType: MealType(rawValue: mealType) ?? .dinner,
             recipeID: recipeID,
+            productID: productID,
+            productQuantityInBaseUnit: productQuantityInBaseUnit,
             servings: max(1, servings),
             status: MealSlotStatus(rawValue: status) ?? .planned,
             preparedDishID: preparedDishID,

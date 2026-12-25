@@ -83,6 +83,63 @@ public enum CostAndDeductionEngine {
         )
     }
 
+    public static func estimateProductSlotCost(
+        product: Product,
+        quantityInBaseUnit: Double,
+        fridgeItems: [FridgeItem]
+    ) -> RecipeCostEstimate {
+        let needed = max(0, quantityInBaseUnit)
+        let fridgeItem = fridgeItems
+            .filter { $0.deletedAt == nil && $0.productID == product.id }
+            .max(by: { $0.updatedAt < $1.updatedAt })
+        let available = fridgeItem?.quantityInBaseUnit ?? 0
+        let totalCost = fridgeItem?.lastPricePerBaseUnit.map { $0 * needed }
+        let isAvailable = available + 0.0001 >= needed
+
+        return RecipeCostEstimate(
+            totalCost: totalCost,
+            costPerServing: totalCost,
+            hasMissingPrices: totalCost == nil,
+            availability: isAvailable ? .readyToCook : .missingIngredients(count: 1)
+        )
+    }
+
+    public static func deductProduct(
+        productID: UUID,
+        quantityInBaseUnit: Double,
+        fridgeItems: [FridgeItem],
+        now: Date = Date()
+    ) -> FridgeItem? {
+        guard var item = fridgeItems
+            .filter({ $0.deletedAt == nil && $0.productID == productID })
+            .max(by: { $0.updatedAt < $1.updatedAt })
+        else {
+            return nil
+        }
+
+        item.quantityInBaseUnit = max(0, item.quantityInBaseUnit - max(0, quantityInBaseUnit))
+        item.updatedAt = now
+        return item
+    }
+
+    public static func restoreProduct(
+        productID: UUID,
+        quantityInBaseUnit: Double,
+        fridgeItems: [FridgeItem],
+        now: Date = Date()
+    ) -> FridgeItem? {
+        guard var item = fridgeItems
+            .filter({ $0.deletedAt == nil && $0.productID == productID })
+            .max(by: { $0.updatedAt < $1.updatedAt })
+        else {
+            return nil
+        }
+
+        item.quantityInBaseUnit = item.quantityInBaseUnit + max(0, quantityInBaseUnit)
+        item.updatedAt = now
+        return item
+    }
+
     /// Атомарное списание ингредиентов для одного или нескольких блюд без создания `PreparedDish`.
     public static func deductIngredients(
         dishes: [(recipe: Recipe, servings: Int)],

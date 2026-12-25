@@ -76,11 +76,21 @@ final class ProfileAndBudgetViewModel {
             // Плановая стоимость меню на ближайшие 7 дней
             var planned: Double = 0
             for slot in slots where slot.deletedAt == nil && slot.status == .planned {
-                if let recipe = recipesByID[slot.recipeID] {
+                if let recipeID = slot.recipeID, let recipe = recipesByID[recipeID] {
                     let est = CostAndDeductionEngine.estimateRecipeCost(
                         recipe: recipe,
                         servings: slot.servings,
                         productsByID: productsByID,
+                        fridgeItems: fridge
+                    )
+                    planned += est.totalCost ?? 0
+                } else if let productID = slot.productID,
+                          let qty = slot.productQuantityInBaseUnit,
+                          qty > 0,
+                          let product = productsByID[productID] {
+                    let est = CostAndDeductionEngine.estimateProductSlotCost(
+                        product: product,
+                        quantityInBaseUnit: qty,
                         fridgeItems: fridge
                     )
                     planned += est.totalCost ?? 0

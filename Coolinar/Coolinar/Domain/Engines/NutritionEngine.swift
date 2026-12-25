@@ -151,6 +151,34 @@ public enum NutritionEngine {
         )
     }
 
+    public static func estimateProductNutrition(
+        product: Product,
+        quantityInBaseUnit: Double
+    ) -> NutritionMacros? {
+        guard product.hasNutrition, quantityInBaseUnit > 0 else {
+            return nil
+        }
+
+        let gramsOrMl: Double
+        switch product.baseUnit {
+        case .gram, .milliliter:
+            gramsOrMl = quantityInBaseUnit
+        case .piece:
+            guard let gramsPerPiece = product.gramsPerPiece, gramsPerPiece > 0 else {
+                return nil
+            }
+            gramsOrMl = quantityInBaseUnit * gramsPerPiece
+        }
+
+        let factor = gramsOrMl / 100.0
+        return NutritionMacros(
+            calories: (product.caloriesPer100 ?? 0) * factor,
+            protein: (product.proteinPer100 ?? 0) * factor,
+            fat: (product.fatPer100 ?? 0) * factor,
+            carbs: (product.carbsPer100 ?? 0) * factor
+        )
+    }
+
     public static func summarizeDayNutrition(
         slots: [MealSlot],
         recipesByID: [UUID: Recipe],
@@ -165,23 +193,34 @@ public enum NutritionEngine {
         var hasMultiServing = false
 
         for slot in activeSlots {
-            let servings = max(1, slot.servings)
-            if servings > 1 { hasMultiServing = true }
+            if let recipeID = slot.recipeID {
+                let servings = max(1, slot.servings)
+                if servings > 1 { hasMultiServing = true }
 
-            guard let recipe = recipesByID[slot.recipeID], recipe.deletedAt == nil else {
-                continue
+                guard let recipe = recipesByID[recipeID], recipe.deletedAt == nil else {
+                    continue
+                }
+
+                let estimate = estimateRecipeNutrition(
+                    recipe: recipe,
+                    servings: servings,
+                    productsByID: productsByID
+                )
+                guard estimate.hasData else { continue }
+
+                perServingSum = perServingSum + estimate.perServing
+                totalPlanned = totalPlanned + estimate.total
+                coveredSlots += 1
+            } else if let productID = slot.productID,
+                      let qty = slot.productQuantityInBaseUnit,
+                      qty > 0,
+                      let product = productsByID[productID],
+                      product.deletedAt == nil,
+                      let macros = estimateProductNutrition(product: product, quantityInBaseUnit: qty) {
+                perServingSum = perServingSum + macros
+                totalPlanned = totalPlanned + macros
+                coveredSlots += 1
             }
-
-            let estimate = estimateRecipeNutrition(
-                recipe: recipe,
-                servings: servings,
-                productsByID: productsByID
-            )
-            guard estimate.hasData else { continue }
-
-            perServingSum = perServingSum + estimate.perServing
-            totalPlanned = totalPlanned + estimate.total
-            coveredSlots += 1
         }
 
         return DayNutritionSummary(
