@@ -102,6 +102,7 @@ final class TodayAndMenuViewModel {
     private(set) var recipesByID: [UUID: Recipe] = [:]
     private(set) var productsByID: [UUID: Product] = [:]
     private(set) var fridgeItems: [FridgeItem] = []
+    private(set) var chronologicalAvailabilityBySlotID: [UUID: RecipeAvailability] = [:]
     private(set) var settings: PlannerSettings
     var errorMessage: String?
 
@@ -285,7 +286,8 @@ final class TodayAndMenuViewModel {
             if slot.status.isCooked {
                 state = .cooked
             } else {
-                switch estimate.availability {
+                let resolvedAvailability = chronologicalAvailabilityBySlotID[slot.id] ?? estimate.availability
+                switch resolvedAvailability {
                 case .readyToCook:
                     state = .readyToCook
                 case .missingIngredients(let count):
@@ -319,7 +321,8 @@ final class TodayAndMenuViewModel {
             if slot.status.isCooked {
                 state = .cooked
             } else {
-                switch estimate.availability {
+                let resolvedAvailability = chronologicalAvailabilityBySlotID[slot.id] ?? estimate.availability
+                switch resolvedAvailability {
                 case .readyToCook:
                     state = .readyToCook
                 case .missingIngredients(let count):
@@ -364,6 +367,12 @@ final class TodayAndMenuViewModel {
             self.recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
             self.productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
             self.fridgeItems = fridge
+            self.chronologicalAvailabilityBySlotID = CostAndDeductionEngine.evaluateChronologicalAvailability(
+                slots: slots,
+                recipesByID: self.recipesByID,
+                productsByID: self.productsByID,
+                fridgeItems: fridge
+            )
             self.settings = loadedSettings
         } catch {
             errorMessage = "Не удалось загрузить меню: \(error.localizedDescription)"

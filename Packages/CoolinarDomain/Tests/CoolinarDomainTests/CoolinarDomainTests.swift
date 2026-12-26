@@ -1030,4 +1030,76 @@ struct CoolinarDomainTests {
         let pcsRestock = CostAndDeductionEngine.defaultRestockQuantity(for: .piece)
         #expect(pcsRestock.quantityInBaseUnit == 1 && pcsRestock.displayUnit == .piece)
     }
+
+    // MARK: - Chronological Availability (TC-A33)
+
+    @Test("Reserves pantry stock chronologically across days and meal types without mutating fridge items")
+    func chronologicalAvailabilityReservesStockAcrossDays() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = calendar.date(from: DateComponents(year: 2025, month: 12, day: 20, hour: 12))!
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
+        let dayAfter = calendar.date(byAdding: .day, value: 2, to: today)!
+
+        let apple = Product(householdID: householdID, name: "Яблоко", category: .fruits, baseUnit: .piece)
+        let chicken = Product(householdID: householdID, name: "Куриное филе", category: .poultry, baseUnit: .gram)
+        let productsByID = [apple.id: apple, chicken.id: chicken]
+
+        let charlotte = Recipe(
+            householdID: householdID,
+            title: "Шарлотка",
+            category: .breadBaking,
+            baseServings: 1,
+            ingredients: [RecipeIngredient(productID: apple.id, quantity: 3, unit: .piece)]
+        )
+        let chickenDish = Recipe(
+            householdID: householdID,
+            title: "Курица",
+            category: .mainPoultry,
+            baseServings: 1,
+            ingredients: [RecipeIngredient(productID: chicken.id, quantity: 200, unit: .gram)]
+        )
+        let recipesByID = [charlotte.id: charlotte, chickenDish.id: chickenDish]
+
+        let fridge = [
+            FridgeItem(householdID: householdID, productID: apple.id, quantityInBaseUnit: 3),
+            FridgeItem(householdID: householdID, productID: chicken.id, quantityInBaseUnit: 300)
+        ]
+
+        // 1. Вчерашний, приготовленный и удалённый слоты НЕ должны отбирать остаток у будущих планов
+        let yesterdaySlot = MealSlot(householdID: householdID, date: yesterday, mealType: .snack, productID: apple.id, productQuantityInBaseUnit: 2, status: .planned)
+        let cookedSlot = MealSlot(householdID: householdID, date: today, mealType: .breakfast, productID: apple.id, productQuantityInBaseUnit: 3, status: .consumed)
+        let deletedSlot = MealSlot(householdID: householdID, date: today, mealType: .lunch, productID: apple.id, productQuantityInBaseUnit: 3, status: .planned, deletedAt: today)
+
+        // 2. Яблоки: завтра шарлотка (3 шт) -> ready, послезавтра яблоко (1 шт) -> missing
+        let tomorrowCharlotte = MealSlot(householdID: householdID, date: tomorrow, mealType: .dinner, recipeID: charlotte.id, servings: 1, status: .planned)
+        let dayAfterApple = MealSlot(householdID: householdID, date: dayAfter, mealType: .snack, productID: apple.id, productQuantityInBaseUnit: 1, status: .planned)
+
+        // 3. Курица: в один день завтрак (200 г) бронирует раньше ужина (200 г)
+        let breakfastChicken = MealSlot(householdID: householdID, date: tomorrow, mealType: .breakfast, recipeID: chickenDish.id, servings: 1, status: .planned)
+        let dinnerChicken = MealSlot(householdID: householdID, date: tomorrow, mealType: .dinner, recipeID: chickenDish.id, servings: 1, status: .planned)
+
+        let availability = CostAndDeductionEngine.evaluateChronologicalAvailability(
+            slots: [yesterdaySlot, cookedSlot, deletedSlot, dayAfterApple, dinnerChicken, tomorrowCharlotte, breakfastChicken],
+            recipesByID: recipesByID,
+            productsByID: productsByID,
+            fridgeItems: fridge,
+            from: today,
+            calendar: calendar
+        )
+
+        #expect(availability[yesterdaySlot.id] == nil)
+        #expect(availability[cookedSlot.id] == nil)
+        #expect(availability[deletedSlot.id] == nil)
+
+        #expect(availability[tomorrowCharlotte.id] == .readyToCook)
+        #expect(availability[dayAfterApple.id] == .missingIngredients(count: 1))
+        #expect(availability[breakfastChicken.id] == .readyToCook)
+        #expect(availability[dinnerChicken.id] == .missingIngredients(count: 1))
+
+        // Реальные остатки не изменились
+        #expect(fridge[0].quantityInBaseUnit == 3)
+        #expect(fridge[1].quantityInBaseUnit == 300)
+    }
 }

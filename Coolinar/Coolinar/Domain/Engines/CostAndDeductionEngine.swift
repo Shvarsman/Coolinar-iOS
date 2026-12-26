@@ -348,4 +348,101 @@ public enum CostAndDeductionEngine {
         case .piece: return (1, .piece)
         }
     }
+
+    // MARK: - Хронологическое бронирование остатков по дням
+
+    /// Рассчитывает виртуальное наличие продуктов для активных запланированных слотов (`.planned`)
+    /// начиная с `referenceDate` в порядке `(день, приём пищи, updatedAt, id)`.
+    /// Реальные `fridgeItems` не изменяются.
+    public static func evaluateChronologicalAvailability(
+        slots: [MealSlot],
+        recipesByID: [UUID: Recipe],
+        productsByID: [UUID: Product],
+        fridgeItems: [FridgeItem],
+        from referenceDate: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [UUID: RecipeAvailability] {
+        let startDay = calendar.startOfDay(for: referenceDate)
+        let fridgeByProduct = Dictionary(
+            fridgeItems.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
+            uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }
+        )
+        var remainingByProductID: [UUID: Double] = fridgeByProduct.mapValues { max(0, $0.quantityInBaseUnit) }
+
+        let mealOrder: [MealType: Int] = [.breakfast: 0, .lunch: 1, .dinner: 2, .snack: 3]
+        let plannedSlots = slots
+            .filter { slot in
+                slot.deletedAt == nil &&
+                slot.status == .planned &&
+                calendar.startOfDay(for: slot.date) >= startDay
+            }
+            .sorted { lhs, rhs in
+                let lDay = calendar.startOfDay(for: lhs.date)
+                let rDay = calendar.startOfDay(for: rhs.date)
+                if lDay != rDay { return lDay < rDay }
+                let lOrder = mealOrder[lhs.mealType] ?? 9
+                let rOrder = mealOrder[rhs.mealType] ?? 9
+                if lOrder != rOrder { return lOrder < rOrder }
+                if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt < rhs.updatedAt }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+
+        var result: [UUID: RecipeAvailability] = [:]
+
+        for slot in plannedSlots {
+            if let recipeID = slot.recipeID, let recipe = recipesByID[recipeID] {
+                let scale = Double(max(1, slot.servings)) / Double(max(1, recipe.baseServings))
+                var requiredByProductID: [UUID: Double] = [:]
+                var optionalOnlyProductIDs: Set<UUID> = []
+
+                for ingredient in recipe.ingredients {
+                    guard let product = productsByID[ingredient.productID],
+                          product.deletedAt == nil,
+                          let exactNeeded = UnitConverter.toBaseUnit(
+                            quantity: ingredient.quantity * scale,
+                            from: ingredient.unit,
+                            expectedBaseUnit: product.baseUnit
+                          ), exactNeeded > 0 else {
+                        continue
+                    }
+
+                    requiredByProductID[product.id, default: 0] += exactNeeded
+                    if !ingredient.isOptional {
+                        optionalOnlyProductIDs.remove(product.id)
+                    } else if requiredByProductID[product.id] == exactNeeded {
+                        optionalOnlyProductIDs.insert(product.id)
+                    }
+                }
+
+                var missingCount = 0
+                for (productID, needed) in requiredByProductID {
+                    if !optionalOnlyProductIDs.contains(productID) {
+                        let available = remainingByProductID[productID] ?? 0
+                        if available + 0.0001 < needed {
+                            missingCount += 1
+                        }
+                    }
+                }
+
+                result[slot.id] = missingCount == 0 ? .readyToCook : .missingIngredients(count: missingCount)
+
+                for (productID, needed) in requiredByProductID {
+                    let available = remainingByProductID[productID] ?? 0
+                    remainingByProductID[productID] = max(0, available - needed)
+                }
+            } else if let productID = slot.productID,
+                      slot.recipeID == nil,
+                      let qty = slot.productQuantityInBaseUnit,
+                      qty > 0,
+                      let product = productsByID[productID],
+                      product.deletedAt == nil {
+                let available = remainingByProductID[productID] ?? 0
+                let isAvailable = available + 0.0001 >= qty
+                result[slot.id] = isAvailable ? .readyToCook : .missingIngredients(count: 1)
+                remainingByProductID[productID] = max(0, available - qty)
+            }
+        }
+
+        return result
+    }
 }

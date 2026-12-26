@@ -721,4 +721,87 @@ final class CoolinarSmokeUITests: XCTestCase {
         tapTab("Покупки", in: app)
         XCTAssertTrue(app.staticTexts["Ананасы консервированные"].waitForExistence(timeout: 5))
     }
+
+    // MARK: - 13. Хронологическое бронирование остатков по дням и приёмам пищи (TC-A34)
+
+    func test13_ChronologicalAvailabilityAcrossDays() {
+        let app = launchApp(showOnboarding: false)
+        tapTab("Запасы", in: app)
+
+        // 1. Добавляем «Ананасы консервированные» (1 шт)
+        let addButton = app.buttons["pantry.addButton"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        addButton.tap()
+
+        let pineapplePicker = app.buttons["picker.product.Ананасы консервированные"]
+        XCTAssertTrue(pineapplePicker.waitForExistence(timeout: 5))
+        pineapplePicker.tap()
+
+        let saveCardButton = app.buttons["productCard.saveButton"]
+        scrollToElement(saveCardButton, in: app)
+        XCTAssertTrue(saveCardButton.waitForExistence(timeout: 5))
+        saveCardButton.tap()
+
+        let pantryRow = app.buttons["pantry.row.Ананасы консервированные"]
+        XCTAssertTrue(pantryRow.waitForExistence(timeout: 5))
+        XCTAssertEqual(pantryRow.value as? String, "1 шт")
+
+        // 2. Переходим на «Главная» -> «Следующая неделя» (автосписание выключено)
+        tapTab("Главная", in: app)
+        let moreActions = app.buttons["menu.moreActionsButton"]
+        XCTAssertTrue(moreActions.waitForExistence(timeout: 5))
+        moreActions.tap()
+
+        let nextWeekButton = app.buttons["Следующая неделя"]
+        XCTAssertTrue(nextWeekButton.waitForExistence(timeout: 5))
+        nextWeekButton.tap()
+
+        // 3. Добавляем 1 шт на завтрак -> продуктов хватает
+        let emptyBreakfast = app.buttons["menu.emptySlot.breakfast"]
+        XCTAssertTrue(emptyBreakfast.waitForExistence(timeout: 5))
+        emptyBreakfast.tap()
+
+        let productModeButton = app.segmentedControls["menu.addModePicker"].buttons["Продукт"]
+        if productModeButton.waitForExistence(timeout: 3) && !productModeButton.isSelected {
+            productModeButton.tap()
+        }
+
+        let pickPineapple = app.buttons["menu.pickProduct.Ананасы консервированные"]
+        XCTAssertTrue(pickPineapple.waitForExistence(timeout: 5))
+        pickPineapple.tap()
+
+        let addProductSlotButton = app.buttons["menu.productSlot.addButton"]
+        scrollToElement(addProductSlotButton, in: app)
+        XCTAssertTrue(addProductSlotButton.waitForExistence(timeout: 5))
+        addProductSlotButton.tap()
+
+        let summarySubtitle = app.staticTexts["menu.daySummarySubtitle"]
+        XCTAssertTrue(summarySubtitle.waitForExistence(timeout: 5))
+        XCTAssertEqual(summarySubtitle.label, "Готово 0 из 1")
+
+        // 4. Добавляем ещё 1 шт на обед -> второй слот заранее показывает нехватку
+        let emptyLunch = app.buttons["menu.emptySlot.lunch"]
+        XCTAssertTrue(emptyLunch.waitForExistence(timeout: 5))
+        emptyLunch.tap()
+
+        if productModeButton.waitForExistence(timeout: 3) && !productModeButton.isSelected {
+            productModeButton.tap()
+        }
+
+        XCTAssertTrue(pickPineapple.waitForExistence(timeout: 5))
+        pickPineapple.tap()
+
+        scrollToElement(addProductSlotButton, in: app)
+        XCTAssertTrue(addProductSlotButton.waitForExistence(timeout: 5))
+        addProductSlotButton.tap()
+
+        let missingPredicate = NSPredicate(format: "label == %@", "Готово 0 из 2 · Не хватает продуктов")
+        expectation(for: missingPredicate, evaluatedWith: summarySubtitle)
+        waitForExpectations(timeout: 5)
+
+        // 5. Реальные остатки в «Запасах» не списались
+        tapTab("Запасы", in: app)
+        XCTAssertTrue(pantryRow.waitForExistence(timeout: 5))
+        XCTAssertEqual(pantryRow.value as? String, "1 шт")
+    }
 }

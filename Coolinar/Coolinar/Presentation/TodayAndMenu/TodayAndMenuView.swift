@@ -674,6 +674,7 @@ struct TodayAndMenuView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("menu.slot.\(item.title)")
+            .accessibilityValue(item.availability.title)
 
             Menu {
                 slotActionsMenu(for: item)
