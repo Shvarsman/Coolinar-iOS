@@ -33,12 +33,20 @@ struct PurchasePriceSheet: View {
         _selectedUnit = State(initialValue: displayUnit)
 
         if let price = existingPending?.totalPrice, price > 0 {
-            _totalPriceText = State(initialValue: String(Int(price.rounded())))
+            _totalPriceText = State(initialValue: Self.formatEditableAmount(price))
         } else if let est = requirement.estimatedTotalPrice, est > 0 {
-            _totalPriceText = State(initialValue: String(Int(est.rounded())))
+            _totalPriceText = State(initialValue: Self.formatEditableAmount(est))
         } else {
             _totalPriceText = State(initialValue: "")
         }
+    }
+
+    private static func formatEditableAmount(_ value: Double) -> String {
+        let rounded = (value * 100).rounded() / 100
+        if rounded.truncatingRemainder(dividingBy: 1) == 0 {
+            return String(Int(rounded))
+        }
+        return String(format: "%.2f", rounded)
     }
 
     private var availableUnits: [MeasurementUnit] {

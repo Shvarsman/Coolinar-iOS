@@ -895,4 +895,85 @@ final class CoolinarSmokeUITests: XCTestCase {
         tapTab("Покупки", in: app)
         XCTAssertTrue(app.staticTexts["Молоко коровье (2.5%)"].waitForExistence(timeout: 5))
     }
+
+    // MARK: - 15. Выбор предпочитаемого магазина и сравнение цен в карточке товара (TC-A38)
+
+    func test15_PreferredStoreAndProductCardStorePricesSummary() {
+        let app = launchApp(showOnboarding: false)
+
+        // 1. В Профиле выбираем предпочитаемый магазин «Green» и проверяем сохранение
+        let profileButton = app.buttons["menu.profileButton"]
+        XCTAssertTrue(profileButton.waitForExistence(timeout: 5))
+        profileButton.tap()
+
+        let storePicker = app.buttons["profile.preferredStorePicker"]
+        let storePickerControl = storePicker.exists ? storePicker : app.descendants(matching: .any)["profile.preferredStorePicker"]
+        scrollToElement(storePickerControl, in: app)
+        XCTAssertTrue(storePickerControl.waitForExistence(timeout: 5))
+        storePickerControl.tap()
+
+        let greenOption = app.buttons["Green"]
+        XCTAssertTrue(greenOption.waitForExistence(timeout: 5))
+        greenOption.tap()
+
+        let doneButton = app.navigationBars["Профиль"].buttons["Готово"]
+        XCTAssertTrue(doneButton.waitForExistence(timeout: 5))
+        doneButton.tap()
+
+        XCTAssertTrue(profileButton.waitForExistence(timeout: 5))
+        profileButton.tap()
+        scrollToElement(storePickerControl, in: app)
+        XCTAssertTrue(storePickerControl.waitForExistence(timeout: 5))
+        XCTAssertTrue(storePickerControl.label.contains("Green") || (storePickerControl.value as? String)?.contains("Green") == true)
+        doneButton.tap()
+
+        // 2. В Запасах открываем карточку «Молоко коровье» и проверяем среднюю цену и сравнение по магазинам
+        tapTab("Запасы", in: app)
+        let addButton = app.buttons["pantry.addButton"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        addButton.tap()
+
+        let pantrySearch = app.searchFields["Поиск по каталогу"]
+        XCTAssertTrue(pantrySearch.waitForExistence(timeout: 5))
+        pantrySearch.tap()
+        pantrySearch.typeText("Cow's milk")
+
+        let milkPicker = app.buttons["picker.product.Молоко коровье"]
+        XCTAssertTrue(milkPicker.waitForExistence(timeout: 5))
+        milkPicker.tap()
+
+        let variant25 = app.buttons["productCard.variant.2.5%"]
+        XCTAssertTrue(variant25.waitForExistence(timeout: 5))
+        variant25.tap()
+
+        let avgPriceLabel = app.staticTexts["productCard.avgStorePriceLabel"]
+        scrollToElement(avgPriceLabel, in: app)
+        XCTAssertTrue(avgPriceLabel.waitForExistence(timeout: 5))
+        let avg25 = avgPriceLabel.label
+
+        let disclosure = app.descendants(matching: .any)["productCard.storePricesDisclosure"]
+        scrollToElement(disclosure, in: app)
+        XCTAssertTrue(disclosure.waitForExistence(timeout: 5))
+        disclosure.tap()
+
+        let cheapestBadge = app.staticTexts["productCard.cheapestStoreBadge"]
+        scrollToElement(cheapestBadge, in: app)
+        XCTAssertTrue(cheapestBadge.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Хит!"].waitForExistence(timeout: 5))
+
+        // 3. Переключаем на «Безлактозное» -> средняя цена меняется (варианты не смешиваются)
+        let scrollView = app.scrollViews.firstMatch
+        let variantLF = app.buttons["productCard.variant.Безлактозное"]
+        for _ in 0..<5 where !variantLF.isHittable {
+            scrollView.swipeDown()
+        }
+        XCTAssertTrue(variantLF.waitForExistence(timeout: 5))
+        variantLF.tap()
+
+        scrollToElement(avgPriceLabel, in: app)
+        XCTAssertTrue(avgPriceLabel.waitForExistence(timeout: 5))
+        let changedPricePredicate = NSPredicate(format: "label != %@", avg25)
+        expectation(for: changedPricePredicate, evaluatedWith: avgPriceLabel)
+        waitForExpectations(timeout: 5)
+    }
 }

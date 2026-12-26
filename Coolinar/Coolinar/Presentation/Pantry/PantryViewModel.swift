@@ -85,6 +85,9 @@ final class PantryViewModel {
     private let fridgeRepository: FridgeRepository
     private let wasteRepository: WasteRepository
     private let shoppingRepository: ShoppingRepository
+    private let storeRepository: StoreRepository
+    private let storePriceRepository: StorePriceRepository
+    private let plannerSettingsRepository: PlannerSettingsRepository
     private let onFridgeChanged: () async -> Void
 
     var searchText: String = ""
@@ -96,6 +99,9 @@ final class PantryViewModel {
     private(set) var allVariants: [ProductVariant] = []
     private(set) var variantsByID: [UUID: ProductVariant] = [:]
     private(set) var variantsByProductID: [UUID: [ProductVariant]] = [:]
+    private(set) var stores: [Store] = []
+    private(set) var storePrices: [StoreProductPrice] = []
+    private(set) var preferredStoreID: UUID?
     private(set) var isLoading = false
     private(set) var lastRemovedBanner: PantryRemovalBanner?
     var errorMessage: String?
@@ -107,6 +113,9 @@ final class PantryViewModel {
         self.fridgeRepository = dependencies.fridgeRepository
         self.wasteRepository = dependencies.wasteRepository
         self.shoppingRepository = dependencies.shoppingRepository
+        self.storeRepository = dependencies.storeRepository
+        self.storePriceRepository = dependencies.storePriceRepository
+        self.plannerSettingsRepository = dependencies.plannerSettingsRepository
         self.onFridgeChanged = {
             await dependencies.rescheduleExpirationNotifications()
         }
@@ -148,12 +157,20 @@ final class PantryViewModel {
             async let productsTask = productRepository.fetchAll(householdID: householdID)
             async let variantsTask = productVariantRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
+            async let storesTask = storeRepository.fetchAll()
+            async let storePricesTask = storePriceRepository.fetchAll(householdID: householdID)
+            async let settingsTask = plannerSettingsRepository.fetch(householdID: householdID)
 
-            let (products, variants, fridge) = try await (productsTask, variantsTask, fridgeTask)
+            let (products, variants, fridge, loadedStores, loadedPrices, settings) = try await (
+                productsTask, variantsTask, fridgeTask, storesTask, storePricesTask, settingsTask
+            )
             self.allProducts = products
             self.allVariants = variants
             self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
             self.variantsByProductID = Dictionary(grouping: variants, by: \.productID)
+            self.stores = loadedStores
+            self.storePrices = loadedPrices
+            self.preferredStoreID = settings.preferredStoreID
 
             let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
 

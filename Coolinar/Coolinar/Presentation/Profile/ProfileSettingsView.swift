@@ -143,6 +143,22 @@ struct ProfileSettingsView: View {
                         Text("$ (USD)").tag("USD")
                         Text("€ (EUR)").tag("EUR")
                     }
+
+                    Picker("Магазин для цен", selection: Binding(
+                        get: { viewModel.settings.preferredStoreID },
+                        set: { newValue in
+                            Task {
+                                await viewModel.setPreferredStore(newValue)
+                                await onDidUpdateSettings?()
+                            }
+                        }
+                    )) {
+                        Text("Средняя по всем").tag(UUID?.none)
+                        ForEach(viewModel.stores) { store in
+                            Text(store.name).tag(UUID?.some(store.id))
+                        }
+                    }
+                    .accessibilityIdentifier("profile.preferredStorePicker")
                 }
 
                 Section("Приёмы пищи") {

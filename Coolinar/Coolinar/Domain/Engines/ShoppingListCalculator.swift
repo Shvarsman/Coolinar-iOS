@@ -64,7 +64,9 @@ public enum ShoppingListCalculator {
         fridgeItems: [FridgeItem],
         preparedDishes: [PreparedDish],
         manualItems: [ShoppingListItem],
-        variantsByID: [UUID: ProductVariant] = [:]
+        variantsByID: [UUID: ProductVariant] = [:],
+        storePrices: [StoreProductPrice] = [],
+        preferredStoreID: UUID? = nil
     ) -> ShoppingCalculationResult {
         var remainingFridge = fridgeItems
             .filter { $0.deletedAt == nil }
@@ -165,9 +167,14 @@ public enum ShoppingListCalculator {
             }
 
             if deficit > 0.0001 {
-                let pricePerBase = originalFridge.first {
-                    $0.productID == key.productID && $0.variantID == variantID && $0.lastPricePerBaseUnit != nil
-                }?.lastPricePerBaseUnit
+                let pricePerBase = StorePriceEngine.resolveUnitPrice(
+                    productID: key.productID,
+                    variantID: variantID,
+                    fridgeItems: originalFridge,
+                    variantsByID: variantsByID,
+                    storePrices: storePrices,
+                    preferredStoreID: preferredStoreID
+                )
                 requirements.append(
                     ShoppingRequirement(
                         product: product,
@@ -191,9 +198,14 @@ public enum ShoppingListCalculator {
             let deficit = max(0, needed - available)
 
             if deficit > 0.0001 {
-                let pricePerBase = originalFridge.first {
-                    $0.productID == productID && $0.lastPricePerBaseUnit != nil
-                }?.lastPricePerBaseUnit
+                let pricePerBase = StorePriceEngine.resolveUnitPrice(
+                    productID: productID,
+                    variantID: nil,
+                    fridgeItems: originalFridge,
+                    variantsByID: variantsByID,
+                    storePrices: storePrices,
+                    preferredStoreID: preferredStoreID
+                )
                 requirements.append(
                     ShoppingRequirement(
                         product: product,

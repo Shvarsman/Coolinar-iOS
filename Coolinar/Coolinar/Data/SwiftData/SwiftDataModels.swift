@@ -559,6 +559,118 @@ final class WasteRecordEntity {
 }
 
 @Model
+final class StoreEntity {
+    @Attribute(.unique) var id: UUID
+    var slug: String
+    var name: String
+    var chain: String
+    var city: String
+    var isActive: Bool
+    var updatedAt: Date
+
+    init(from domain: Store) {
+        self.id = domain.id
+        self.slug = domain.slug
+        self.name = domain.name
+        self.chain = domain.chain
+        self.city = domain.city
+        self.isActive = domain.isActive
+        self.updatedAt = domain.updatedAt
+    }
+
+    func apply(from domain: Store) {
+        slug = domain.slug
+        name = domain.name
+        chain = domain.chain
+        city = domain.city
+        isActive = domain.isActive
+        updatedAt = domain.updatedAt
+    }
+
+    func toDomain() -> Store {
+        Store(
+            id: id,
+            slug: slug,
+            name: name,
+            chain: chain,
+            city: city,
+            isActive: isActive,
+            updatedAt: updatedAt
+        )
+    }
+}
+
+@Model
+final class StoreProductPriceEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID?
+    var storeID: UUID
+    var productID: UUID
+    var variantID: UUID?
+    var pricePerBaseUnit: Double
+    var sampleSkuName: String?
+    var samplePackPrice: Double?
+    var samplePackQtyBase: Double?
+    var isPromo: Bool = false
+    var sourceRaw: String = StorePriceSource.seed.rawValue
+    var fetchedAt: Date
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    init(from domain: StoreProductPrice) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.storeID = domain.storeID
+        self.productID = domain.productID
+        self.variantID = domain.variantID
+        self.pricePerBaseUnit = domain.pricePerBaseUnit
+        self.sampleSkuName = domain.sampleSkuName
+        self.samplePackPrice = domain.samplePackPrice
+        self.samplePackQtyBase = domain.samplePackQtyBase
+        self.isPromo = domain.isPromo
+        self.sourceRaw = domain.source.rawValue
+        self.fetchedAt = domain.fetchedAt
+        self.updatedAt = domain.updatedAt
+        self.deletedAt = domain.deletedAt
+    }
+
+    func apply(from domain: StoreProductPrice) {
+        householdID = domain.householdID
+        storeID = domain.storeID
+        productID = domain.productID
+        variantID = domain.variantID
+        pricePerBaseUnit = domain.pricePerBaseUnit
+        sampleSkuName = domain.sampleSkuName
+        samplePackPrice = domain.samplePackPrice
+        samplePackQtyBase = domain.samplePackQtyBase
+        isPromo = domain.isPromo
+        sourceRaw = domain.source.rawValue
+        fetchedAt = domain.fetchedAt
+        updatedAt = domain.updatedAt
+        deletedAt = domain.deletedAt
+    }
+
+    func toDomain() -> StoreProductPrice {
+        StoreProductPrice(
+            id: id,
+            householdID: householdID,
+            storeID: storeID,
+            productID: productID,
+            variantID: variantID,
+            pricePerBaseUnit: pricePerBaseUnit,
+            sampleSkuName: sampleSkuName,
+            samplePackPrice: samplePackPrice,
+            samplePackQtyBase: samplePackQtyBase,
+            isPromo: isPromo,
+            source: StorePriceSource(rawValue: sourceRaw) ?? .seed,
+            fetchedAt: fetchedAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        )
+    }
+}
+
+@Model
 final class PlannerSettingsEntity {
     @Attribute(.unique) var householdID: UUID
     var defaultServings: Int
@@ -568,6 +680,7 @@ final class PlannerSettingsEntity {
     var budgetPeriodRaw: String = BudgetPeriod.week.rawValue
     var weeklyBudgetLimit: Double?
     var monthlyBudgetLimit: Double?
+    var preferredStoreID: UUID?
     var updatedAt: Date
 
     init(from domain: PlannerSettings) {
@@ -579,6 +692,7 @@ final class PlannerSettingsEntity {
         self.budgetPeriodRaw = domain.budgetPeriod.rawValue
         self.weeklyBudgetLimit = domain.weeklyBudgetLimit
         self.monthlyBudgetLimit = domain.monthlyBudgetLimit
+        self.preferredStoreID = domain.preferredStoreID
         self.updatedAt = domain.updatedAt
     }
 
@@ -590,6 +704,7 @@ final class PlannerSettingsEntity {
         budgetPeriodRaw = domain.budgetPeriod.rawValue
         weeklyBudgetLimit = domain.weeklyBudgetLimit
         monthlyBudgetLimit = domain.monthlyBudgetLimit
+        preferredStoreID = domain.preferredStoreID
         updatedAt = domain.updatedAt
     }
 
@@ -605,6 +720,7 @@ final class PlannerSettingsEntity {
             budgetPeriod: BudgetPeriod(rawValue: budgetPeriodRaw) ?? .week,
             weeklyBudgetLimit: weeklyBudgetLimit,
             monthlyBudgetLimit: monthlyBudgetLimit,
+            preferredStoreID: preferredStoreID,
             updatedAt: updatedAt
         )
     }

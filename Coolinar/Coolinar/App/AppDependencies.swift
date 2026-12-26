@@ -25,6 +25,8 @@ final class AppDependencies {
     let shoppingRepository: ShoppingRepository
     let purchaseHistoryRepository: PurchaseHistoryRepository
     let wasteRepository: WasteRepository
+    let storeRepository: StoreRepository
+    let storePriceRepository: StorePriceRepository
     let plannerSettingsRepository: PlannerSettingsRepository
 
     init(modelContainer: ModelContainer, isUITestMode: Bool = false) {
@@ -83,6 +85,8 @@ final class AppDependencies {
         self.shoppingRepository = LocalShoppingRepository(context: context, onLocalMutation: mutationHook)
         self.purchaseHistoryRepository = LocalPurchaseHistoryRepository(context: context, onLocalMutation: mutationHook)
         self.wasteRepository = LocalWasteRepository(context: context, onLocalMutation: mutationHook)
+        self.storeRepository = LocalStoreRepository(context: context)
+        self.storePriceRepository = LocalStorePriceRepository(context: context, onLocalMutation: mutationHook)
         self.plannerSettingsRepository = LocalPlannerSettingsRepository(context: context, onLocalMutation: mutationHook)
 
         auth.onHouseholdChanged = { [weak self] newHouseholdID, migrateLocalData in
@@ -220,6 +224,14 @@ final class AppDependencies {
             }
         }
 
+        if let storePrices = try? context.fetch(
+            FetchDescriptor<StoreProductPriceEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in storePrices {
+                item.householdID = newID
+            }
+        }
+
         let oldSettings = (try? context.fetch(
             FetchDescriptor<PlannerSettingsEntity>(predicate: #Predicate { $0.householdID == oldID })
         ))?.first
@@ -239,6 +251,7 @@ final class AppDependencies {
                     budgetPeriod: migrated.budgetPeriod,
                     weeklyBudgetLimit: migrated.weeklyBudgetLimit,
                     monthlyBudgetLimit: migrated.monthlyBudgetLimit,
+                    preferredStoreID: migrated.preferredStoreID,
                     updatedAt: Date()
                 )
                 context.delete(oldSettings)

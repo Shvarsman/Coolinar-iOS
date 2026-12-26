@@ -64,7 +64,9 @@ public enum CostAndDeductionEngine {
         servings: Int,
         productsByID: [UUID: Product],
         fridgeItems: [FridgeItem],
-        variantsByID: [UUID: ProductVariant] = [:]
+        variantsByID: [UUID: ProductVariant] = [:],
+        storePrices: [StoreProductPrice] = [],
+        preferredStoreID: UUID? = nil
     ) -> RecipeCostEstimate {
         let targetServings = max(1, servings)
         let scale = Double(targetServings) / Double(max(1, recipe.baseServings))
@@ -100,21 +102,14 @@ public enum CostAndDeductionEngine {
                 missingCount += 1
             }
 
-            let unitPrice: Double? = {
-                if let priced = matching.first(where: { $0.lastPricePerBaseUnit != nil })?.lastPricePerBaseUnit {
-                    return priced
-                }
-                if ingredient.variantID == nil,
-                   let defaultVariant = variantsByID.values.first(where: {
-                       $0.deletedAt == nil && $0.productID == product.id && $0.isDefaultChoice
-                   }),
-                   let defaultMatch = activeFridge.first(where: {
-                       $0.productID == product.id && $0.variantID == defaultVariant.id && $0.lastPricePerBaseUnit != nil
-                   }) {
-                    return defaultMatch.lastPricePerBaseUnit
-                }
-                return nil
-            }()
+            let unitPrice = StorePriceEngine.resolveUnitPrice(
+                productID: product.id,
+                variantID: ingredient.variantID,
+                fridgeItems: activeFridge,
+                variantsByID: variantsByID,
+                storePrices: storePrices,
+                preferredStoreID: preferredStoreID
+            )
 
             if let unitPrice {
                 totalCost += unitPrice * exactNeeded
@@ -139,12 +134,22 @@ public enum CostAndDeductionEngine {
         product: Product,
         quantityInBaseUnit: Double,
         fridgeItems: [FridgeItem],
-        variantID: UUID? = nil
+        variantID: UUID? = nil,
+        variantsByID: [UUID: ProductVariant] = [:],
+        storePrices: [StoreProductPrice] = [],
+        preferredStoreID: UUID? = nil
     ) -> RecipeCostEstimate {
         let needed = max(0, quantityInBaseUnit)
         let matching = sortedActiveFridgeItems(productID: product.id, variantID: variantID, from: fridgeItems)
         let available = matching.reduce(0) { $0 + max(0, $1.quantityInBaseUnit) }
-        let unitPrice = matching.first(where: { $0.lastPricePerBaseUnit != nil })?.lastPricePerBaseUnit
+        let unitPrice = StorePriceEngine.resolveUnitPrice(
+            productID: product.id,
+            variantID: variantID,
+            fridgeItems: fridgeItems,
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: preferredStoreID
+        )
         let totalCost = unitPrice.map { $0 * needed }
         let isAvailable = available + 0.0001 >= needed
 

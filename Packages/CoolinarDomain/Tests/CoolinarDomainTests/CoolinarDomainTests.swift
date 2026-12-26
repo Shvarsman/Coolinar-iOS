@@ -1222,4 +1222,127 @@ struct CoolinarDomainTests {
         #expect(chrono[slotStrict.id] == .missingIngredients(count: 1))
         #expect(chrono[slotAny.id] == .readyToCook)
     }
+
+    // MARK: - StorePriceEngine (TC-A37)
+
+    @Test("Resolves 3-tier price priority and summarizes cheapest store without mixing variants")
+    func storePriceResolutionAndCheapestSummary() {
+        let hitStore = Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000007")!, slug: "hit", name: "Хит!", chain: "Хит!")
+        let edostavka = Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000001")!, slug: "edostavka", name: "Едоставка (Евроопт)", chain: "Евроопт")
+        let greenStore = Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000002")!, slug: "green", name: "Green", chain: "Green")
+        let stores = [greenStore, edostavka, hitStore]
+
+        let milk = Product(householdID: householdID, name: "Молоко коровье", category: .dairy, baseUnit: .milliliter)
+        let milk15 = ProductVariant(householdID: householdID, productID: milk.id, name: "1.5%", isDefaultChoice: true)
+        let milkLF = ProductVariant(householdID: householdID, productID: milk.id, name: "Безлактозное")
+        let variantsByID = [milk15.id: milk15, milkLF.id: milkLF]
+
+        let storePrices = [
+            StoreProductPrice(storeID: hitStore.id, productID: milk.id, variantID: milk15.id, pricePerBaseUnit: 0.0020),
+            StoreProductPrice(storeID: edostavka.id, productID: milk.id, variantID: milk15.id, pricePerBaseUnit: 0.0022),
+            StoreProductPrice(storeID: greenStore.id, productID: milk.id, variantID: milk15.id, pricePerBaseUnit: 0.0024),
+            StoreProductPrice(storeID: edostavka.id, productID: milk.id, variantID: milkLF.id, pricePerBaseUnit: 0.0045),
+            StoreProductPrice(storeID: greenStore.id, productID: milk.id, variantID: milkLF.id, pricePerBaseUnit: 0.0049)
+        ]
+
+        // 1. Без личной цены и без выбранного магазина -> средняя по всем (для variantID == nil берёт ⭐ привычный 1.5%)
+        let avgPrice = StorePriceEngine.resolveUnitPrice(
+            productID: milk.id,
+            variantID: nil,
+            fridgeItems: [],
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: nil
+        )
+        #expect(avgPrice != nil)
+        #expect(abs(avgPrice! - 0.0022) < 0.00001)
+
+        // 2. С выбранным магазином Green -> берёт цену Green (0.0024)
+        let preferredPrice = StorePriceEngine.resolveUnitPrice(
+            productID: milk.id,
+            variantID: milk15.id,
+            fridgeItems: [],
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: greenStore.id
+        )
+        #expect(preferredPrice != nil)
+        #expect(abs(preferredPrice! - 0.0024) < 0.00001)
+
+        // 3. При наличии свежей личной цены -> личная цена важнее выбранного магазина
+        let fridgeWithPersonal = [
+            FridgeItem(householdID: householdID, productID: milk.id, variantID: milk15.id, quantityInBaseUnit: 500, lastPricePerBaseUnit: 0.0019)
+        ]
+        let personalPrice = StorePriceEngine.resolveUnitPrice(
+            productID: milk.id,
+            variantID: milk15.id,
+            fridgeItems: fridgeWithPersonal,
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: greenStore.id
+        )
+        #expect(personalPrice != nil)
+        #expect(abs(personalPrice! - 0.0019) < 0.00001)
+
+        // 4. Сводка строго по 1.5% не смешивается с Безлактозным и выделяет самый дешёвый магазин (Хит!)
+        let summary15 = StorePriceEngine.summarizePrices(
+            forProductID: milk.id,
+            variantID: milk15.id,
+            stores: stores,
+            storePrices: storePrices,
+            preferredStoreID: greenStore.id
+        )
+        #expect(summary15.entries.count == 3)
+        #expect(summary15.cheapestStoreID == hitStore.id)
+        #expect(summary15.entries[0].isCheapest == true)
+        #expect(summary15.entries[1].isCheapest == false)
+        #expect(summary15.entries[2].isPreferred == true)
+        #expect(abs(summary15.averagePricePerBaseUnit! - 0.0022) < 0.00001)
+
+        let summaryLF = StorePriceEngine.summarizePrices(
+            forProductID: milk.id,
+            variantID: milkLF.id,
+            stores: stores,
+            storePrices: storePrices,
+            preferredStoreID: greenStore.id
+        )
+        #expect(summaryLF.entries.count == 2)
+        #expect(summaryLF.cheapestStoreID == edostavka.id)
+        #expect(abs(summaryLF.averagePricePerBaseUnit! - 0.0047) < 0.00001)
+
+        // 5. Интеграция с CostAndDeductionEngine и ShoppingListCalculator
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Какао",
+            category: .drinksNonAlcohol,
+            baseServings: 1,
+            ingredients: [RecipeIngredient(productID: milk.id, variantID: milkLF.id, quantity: 500, unit: .milliliter)]
+        )
+        let estimate = CostAndDeductionEngine.estimateRecipeCost(
+            recipe: recipe,
+            servings: 1,
+            productsByID: [milk.id: milk],
+            fridgeItems: [],
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: edostavka.id
+        )
+        #expect(estimate.totalCost != nil)
+        #expect(abs(estimate.totalCost! - 2.25) < 0.01)
+
+        let slot = MealSlot(householdID: householdID, date: Date(), mealType: .breakfast, recipeID: recipe.id, servings: 1, status: .planned)
+        let shopping = ShoppingListCalculator.calculate(
+            mealSlots: [slot],
+            recipesByID: [recipe.id: recipe],
+            productsByID: [milk.id: milk],
+            fridgeItems: [],
+            preparedDishes: [],
+            manualItems: [],
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: edostavka.id
+        )
+        #expect(shopping.requirements.count == 1)
+        #expect(abs(shopping.estimatedTotalCost - 2.25) < 0.01)
+    }
 }

@@ -59,3 +59,13 @@ public protocol PlannerSettingsRepository: Sendable {
     func fetch(householdID: UUID) async throws -> PlannerSettings
     func save(_ settings: PlannerSettings) async throws
 }
+
+public protocol StoreRepository: Sendable {
+    func fetchAll() async throws -> [Store]
+}
+
+public protocol StorePriceRepository: Sendable {
+    func fetchAll(householdID: UUID) async throws -> [StoreProductPrice]
+    func upsert(_ price: StoreProductPrice) async throws
+    func upsertBatch(_ prices: [StoreProductPrice]) async throws
+}

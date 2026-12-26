@@ -50,6 +50,8 @@ final class RecipesViewModel {
     private let productVariantRepository: ProductVariantRepository
     private let fridgeRepository: FridgeRepository
     private let preparedDishRepository: PreparedDishRepository
+    private let storePriceRepository: StorePriceRepository
+    private let plannerSettingsRepository: PlannerSettingsRepository
 
     var searchText: String = ""
     var selectedCategory: RecipeCategory?
@@ -63,6 +65,8 @@ final class RecipesViewModel {
     private(set) var variantsByID: [UUID: ProductVariant] = [:]
     private(set) var variantsByProductID: [UUID: [ProductVariant]] = [:]
     private(set) var fridgeItems: [FridgeItem] = []
+    private(set) var storePrices: [StoreProductPrice] = []
+    private(set) var preferredStoreID: UUID?
     var errorMessage: String?
 
     init(dependencies: AppDependencies) {
@@ -72,6 +76,8 @@ final class RecipesViewModel {
         self.productVariantRepository = dependencies.productVariantRepository
         self.fridgeRepository = dependencies.fridgeRepository
         self.preparedDishRepository = dependencies.preparedDishRepository
+        self.storePriceRepository = dependencies.storePriceRepository
+        self.plannerSettingsRepository = dependencies.plannerSettingsRepository
     }
 
     var fridgeProductIDs: Set<UUID> {
@@ -95,14 +101,20 @@ final class RecipesViewModel {
             async let productsTask = productRepository.fetchAll(householdID: householdID)
             async let variantsTask = productVariantRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
+            async let storePricesTask = storePriceRepository.fetchAll(householdID: householdID)
+            async let settingsTask = plannerSettingsRepository.fetch(householdID: householdID)
 
-            let (recipes, products, variants, fridge) = try await (recipesTask, productsTask, variantsTask, fridgeTask)
+            let (recipes, products, variants, fridge, loadedPrices, settings) = try await (
+                recipesTask, productsTask, variantsTask, fridgeTask, storePricesTask, settingsTask
+            )
             self.allProducts = products
             self.productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
             self.allVariants = variants
             self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
             self.variantsByProductID = Dictionary(grouping: variants, by: \.productID)
             self.fridgeItems = fridge
+            self.storePrices = loadedPrices
+            self.preferredStoreID = settings.preferredStoreID
 
             self.items = recipes.map { recipe in
                 let estimate = CostAndDeductionEngine.estimateRecipeCost(
@@ -110,7 +122,9 @@ final class RecipesViewModel {
                     servings: recipe.baseServings,
                     productsByID: productsByID,
                     fridgeItems: fridge,
-                    variantsByID: variantsByID
+                    variantsByID: variantsByID,
+                    storePrices: loadedPrices,
+                    preferredStoreID: settings.preferredStoreID
                 )
                 let nutrition = NutritionEngine.estimateRecipeNutrition(
                     recipe: recipe,

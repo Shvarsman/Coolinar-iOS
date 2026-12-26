@@ -30,9 +30,10 @@ struct ShoppingListView: View {
                                 Text("Нужно купить")
                                 Spacer()
                                 if viewModel.calculation.estimatedTotalCost > 0 {
-                                    Text("План: ~\(Int(viewModel.calculation.estimatedTotalCost.rounded())) \(CoolinarCurrency.currentSymbol)")
+                                    Text("План: ~\(StorePriceEngine.formatAmount(viewModel.calculation.estimatedTotalCost))")
                                         .font(.caption.weight(.medium))
                                         .foregroundStyle(CoolinarTheme.olive)
+                                        .accessibilityIdentifier("shopping.estimatedTotalLabel")
                                 }
                             }
                         }
@@ -105,6 +106,44 @@ struct ShoppingListView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Покупки")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Menu {
+                    Button {
+                        Task { await viewModel.selectPreferredStore(nil) }
+                    } label: {
+                        if viewModel.settings.preferredStoreID == nil {
+                            Label("Средняя по всем", systemImage: "checkmark")
+                        } else {
+                            Text("Средняя по всем")
+                        }
+                    }
+
+                    if !viewModel.stores.isEmpty {
+                        Divider()
+                        ForEach(viewModel.stores) { store in
+                            Button {
+                                Task { await viewModel.selectPreferredStore(store.id) }
+                            } label: {
+                                if viewModel.settings.preferredStoreID == store.id {
+                                    Label(store.name, systemImage: "checkmark")
+                                } else {
+                                    Text(store.name)
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "storefront")
+                        Text(viewModel.preferredStore?.name ?? "Все магазины")
+                            .lineLimit(1)
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(CoolinarTheme.olive)
+                }
+                .accessibilityIdentifier("shopping.storeMenu")
+            }
+
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     isShowingAddManual = true

@@ -18,6 +18,8 @@ struct CoolinarApp: App {
             ShoppingListItemEntity.self,
             PurchaseRecordEntity.self,
             WasteRecordEntity.self,
+            StoreEntity.self,
+            StoreProductPriceEntity.self,
             PlannerSettingsEntity.self
         ])
         let isUITestMode = ProcessInfo.processInfo.arguments.contains("-UITestMode")

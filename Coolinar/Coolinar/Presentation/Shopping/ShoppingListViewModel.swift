@@ -19,12 +19,18 @@ final class ShoppingListViewModel {
     private let preparedDishRepository: PreparedDishRepository
     private let shoppingRepository: ShoppingRepository
     private let purchaseHistoryRepository: PurchaseHistoryRepository
+    private let storeRepository: StoreRepository
+    private let storePriceRepository: StorePriceRepository
+    private let plannerSettingsRepository: PlannerSettingsRepository
 
     private(set) var calculation = ShoppingCalculationResult(requirements: [], tasteReminders: [], manualItems: [])
     private(set) var allProducts: [Product] = []
     private(set) var productsByID: [UUID: Product] = [:]
     private(set) var variantsByID: [UUID: ProductVariant] = [:]
     private(set) var fridgeByKey: [FridgeVariantKey: FridgeItem] = [:]
+    private(set) var stores: [Store] = []
+    private(set) var storePrices: [StoreProductPrice] = []
+    private(set) var settings: PlannerSettings
     var checkedRequirements: [UUID: PendingPurchase] = [:]
     var errorMessage: String?
 
@@ -38,6 +44,15 @@ final class ShoppingListViewModel {
         self.preparedDishRepository = dependencies.preparedDishRepository
         self.shoppingRepository = dependencies.shoppingRepository
         self.purchaseHistoryRepository = dependencies.purchaseHistoryRepository
+        self.storeRepository = dependencies.storeRepository
+        self.storePriceRepository = dependencies.storePriceRepository
+        self.plannerSettingsRepository = dependencies.plannerSettingsRepository
+        self.settings = PlannerSettings(householdID: dependencies.currentHouseholdID)
+    }
+
+    var preferredStore: Store? {
+        guard let id = settings.preferredStoreID else { return nil }
+        return stores.first { $0.id == id }
     }
 
     var checkedManualItems: [ShoppingListItem] {
@@ -68,12 +83,18 @@ final class ShoppingListViewModel {
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
             async let preparedTask = preparedDishRepository.fetchActive(householdID: householdID)
             async let manualTask = shoppingRepository.fetchManualItems(householdID: householdID)
+            async let storesTask = storeRepository.fetchAll()
+            async let storePricesTask = storePriceRepository.fetchAll(householdID: householdID)
+            async let settingsTask = plannerSettingsRepository.fetch(householdID: householdID)
 
-            let (slots, recipes, products, variants, fridge, _, manual) = try await (
-                slotsTask, recipesTask, productsTask, variantsTask, fridgeTask, preparedTask, manualTask
+            let (slots, recipes, products, variants, fridge, _, manual, loadedStores, loadedPrices, loadedSettings) = try await (
+                slotsTask, recipesTask, productsTask, variantsTask, fridgeTask, preparedTask, manualTask, storesTask, storePricesTask, settingsTask
             )
 
             self.allProducts = products
+            self.stores = loadedStores
+            self.storePrices = loadedPrices
+            self.settings = loadedSettings
             let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
             self.productsByID = productsByID
             self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
@@ -90,13 +111,26 @@ final class ShoppingListViewModel {
                 fridgeItems: fridge,
                 preparedDishes: [],
                 manualItems: manual,
-                variantsByID: self.variantsByID
+                variantsByID: self.variantsByID,
+                storePrices: loadedPrices,
+                preferredStoreID: loadedSettings.preferredStoreID
             )
 
             let activeRequirementIDs = Set(self.calculation.requirements.map(\.id))
             self.checkedRequirements = self.checkedRequirements.filter { activeRequirementIDs.contains($0.key) }
         } catch {
             errorMessage = "Не удалось рассчитать список покупок: \(error.localizedDescription)"
+        }
+    }
+
+    func selectPreferredStore(_ storeID: UUID?) async {
+        settings.preferredStoreID = storeID
+        settings.updatedAt = Date()
+        do {
+            try await plannerSettingsRepository.save(settings)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 

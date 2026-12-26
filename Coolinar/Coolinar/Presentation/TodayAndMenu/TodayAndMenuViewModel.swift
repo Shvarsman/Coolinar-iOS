@@ -92,6 +92,7 @@ final class TodayAndMenuViewModel {
     private let productRepository: ProductRepository
     private let productVariantRepository: ProductVariantRepository
     private let fridgeRepository: FridgeRepository
+    private let storePriceRepository: StorePriceRepository
     private let plannerSettingsRepository: PlannerSettingsRepository
 
     var selectedDate: Date = Calendar.current.startOfDay(for: Date())
@@ -104,6 +105,7 @@ final class TodayAndMenuViewModel {
     private(set) var productsByID: [UUID: Product] = [:]
     private(set) var variantsByID: [UUID: ProductVariant] = [:]
     private(set) var fridgeItems: [FridgeItem] = []
+    private(set) var storePrices: [StoreProductPrice] = []
     private(set) var chronologicalAvailabilityBySlotID: [UUID: RecipeAvailability] = [:]
     private(set) var settings: PlannerSettings
     var errorMessage: String?
@@ -122,6 +124,7 @@ final class TodayAndMenuViewModel {
         self.productRepository = dependencies.productRepository
         self.productVariantRepository = dependencies.productVariantRepository
         self.fridgeRepository = dependencies.fridgeRepository
+        self.storePriceRepository = dependencies.storePriceRepository
         self.plannerSettingsRepository = dependencies.plannerSettingsRepository
         self.settings = PlannerSettings(householdID: dependencies.currentHouseholdID)
     }
@@ -285,7 +288,9 @@ final class TodayAndMenuViewModel {
                 servings: slot.servings,
                 productsByID: productsByID,
                 fridgeItems: fridgeItems,
-                variantsByID: variantsByID
+                variantsByID: variantsByID,
+                storePrices: storePrices,
+                preferredStoreID: settings.preferredStoreID
             )
             let state: MealSlotAvailabilityState
             if slot.status.isCooked {
@@ -321,7 +326,10 @@ final class TodayAndMenuViewModel {
             let estimate = CostAndDeductionEngine.estimateProductSlotCost(
                 product: product,
                 quantityInBaseUnit: qty,
-                fridgeItems: fridgeItems
+                fridgeItems: fridgeItems,
+                variantsByID: variantsByID,
+                storePrices: storePrices,
+                preferredStoreID: settings.preferredStoreID
             )
             let state: MealSlotAvailabilityState
             if slot.status.isCooked {
@@ -362,10 +370,11 @@ final class TodayAndMenuViewModel {
             async let productsTask = productRepository.fetchAll(householdID: householdID)
             async let variantsTask = productVariantRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
+            async let storePricesTask = storePriceRepository.fetchAll(householdID: householdID)
             async let settingsTask = plannerSettingsRepository.fetch(householdID: householdID)
 
-            let (slots, recipes, products, variants, fridge, loadedSettings) = try await (
-                slotsTask, recipesTask, productsTask, variantsTask, fridgeTask, settingsTask
+            let (slots, recipes, products, variants, fridge, loadedPrices, loadedSettings) = try await (
+                slotsTask, recipesTask, productsTask, variantsTask, fridgeTask, storePricesTask, settingsTask
             )
 
             self.allSlots = slots
@@ -375,6 +384,7 @@ final class TodayAndMenuViewModel {
             self.productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
             self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
             self.fridgeItems = fridge
+            self.storePrices = loadedPrices
             self.chronologicalAvailabilityBySlotID = CostAndDeductionEngine.evaluateChronologicalAvailability(
                 slots: slots,
                 recipesByID: self.recipesByID,

@@ -40,6 +40,9 @@ struct PantryView: View {
             ProductPickerSheet(
                 products: viewModel.allProducts,
                 variantsByProductID: viewModel.variantsByProductID,
+                stores: viewModel.stores,
+                storePrices: viewModel.storePrices,
+                preferredStoreID: viewModel.preferredStoreID,
                 onCreateCustomProduct: { name, category, baseUnit, kcal, protein, fat, carbs, gramsPerPiece in
                     await viewModel.createCustomProduct(
                         name: name,
@@ -82,6 +85,9 @@ struct PantryView: View {
             ProductDetailSheet(
                 item: item,
                 variants: viewModel.variantsByProductID[item.product.id] ?? [],
+                stores: viewModel.stores,
+                storePrices: viewModel.storePrices,
+                preferredStoreID: viewModel.preferredStoreID,
                 onCreateVariant: { name, brand, kcal, p, f, c in
                     await viewModel.createVariant(
                         for: item.product,
@@ -398,6 +404,9 @@ private struct ProductDetailSheet: View {
 
     let item: FridgeProductDisplayItem
     let variants: [ProductVariant]
+    let stores: [Store]
+    let storePrices: [StoreProductPrice]
+    let preferredStoreID: UUID?
     let onCreateVariant: (String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?
     let onToggleDefaultVariant: (ProductVariant) async -> Void
     let onSave: (UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void
@@ -409,6 +418,9 @@ private struct ProductDetailSheet: View {
             ProductCardEditorView(
                 product: item.product,
                 variants: variants,
+                stores: stores,
+                storePrices: storePrices,
+                preferredStoreID: preferredStoreID,
                 initialVariantID: item.fridgeItem.variantID,
                 initialQuantityInBaseUnit: item.fridgeItem.quantityInBaseUnit,
                 initialPricePerBaseUnit: item.fridgeItem.lastPricePerBaseUnit,

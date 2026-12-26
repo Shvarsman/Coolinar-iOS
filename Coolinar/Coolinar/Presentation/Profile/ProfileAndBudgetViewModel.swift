@@ -19,9 +19,14 @@ final class ProfileAndBudgetViewModel {
     private let mealPlanRepository: MealPlanRepository
     private let recipeRepository: RecipeRepository
     private let productRepository: ProductRepository
+    private let productVariantRepository: ProductVariantRepository
     private let fridgeRepository: FridgeRepository
+    private let storeRepository: StoreRepository
+    private let storePriceRepository: StorePriceRepository
 
     var settings: PlannerSettings
+    private(set) var stores: [Store] = []
+    private(set) var storePrices: [StoreProductPrice] = []
     private(set) var budgetSummary: BudgetSummary
     private(set) var wasteSummary: WasteSummary
     private(set) var plannedWeeklyCost: Double = 0
@@ -37,6 +42,7 @@ final class ProfileAndBudgetViewModel {
     private var upcomingPlannedSlots: [MealSlot] = []
     private var cachedRecipesByID: [UUID: Recipe] = [:]
     private var cachedProductsByID: [UUID: Product] = [:]
+    private var cachedVariantsByID: [UUID: ProductVariant] = [:]
     private var cachedFridgeItems: [FridgeItem] = []
 
     init(dependencies: AppDependencies) {
@@ -47,7 +53,10 @@ final class ProfileAndBudgetViewModel {
         self.mealPlanRepository = dependencies.mealPlanRepository
         self.recipeRepository = dependencies.recipeRepository
         self.productRepository = dependencies.productRepository
+        self.productVariantRepository = dependencies.productVariantRepository
         self.fridgeRepository = dependencies.fridgeRepository
+        self.storeRepository = dependencies.storeRepository
+        self.storePriceRepository = dependencies.storePriceRepository
         let initialSettings = PlannerSettings(householdID: dependencies.currentHouseholdID)
         self.settings = initialSettings
         self.budgetSummary = BudgetEngine.summarize(
@@ -87,13 +96,18 @@ final class ProfileAndBudgetViewModel {
             async let slotsTask = mealPlanRepository.fetchSlots(householdID: householdID, from: startOfToday, to: slotsEnd)
             async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
             async let productsTask = productRepository.fetchAll(householdID: householdID)
+            async let variantsTask = productVariantRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
+            async let storesTask = storeRepository.fetchAll()
+            async let storePricesTask = storePriceRepository.fetchAll(householdID: householdID)
 
-            let (loadedSettings, records, wasteRecords, slots, recipes, products, fridge) = try await (
-                settingsTask, recordsTask, wasteTask, slotsTask, recipesTask, productsTask, fridgeTask
+            let (loadedSettings, records, wasteRecords, slots, recipes, products, variants, fridge, loadedStores, loadedPrices) = try await (
+                settingsTask, recordsTask, wasteTask, slotsTask, recipesTask, productsTask, variantsTask, fridgeTask, storesTask, storePricesTask
             )
 
             self.settings = loadedSettings
+            self.stores = loadedStores
+            self.storePrices = loadedPrices
             CoolinarCurrency.currentCode = loadedSettings.currency
             self.recentPurchases = records
             self.allLoadedRecords = records
@@ -104,6 +118,7 @@ final class ProfileAndBudgetViewModel {
             let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
             self.cachedRecipesByID = recipesByID
             self.cachedProductsByID = productsByID
+            self.cachedVariantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
             self.cachedFridgeItems = fridge
 
             // Плановая стоимость меню на ближайшие 7 дней
@@ -187,13 +202,22 @@ final class ProfileAndBudgetViewModel {
         )
     }
 
+    func setPreferredStore(_ storeID: UUID?) async {
+        settings.preferredStoreID = storeID
+        recalculateBudgetSummary()
+        await saveSettings()
+    }
+
     private func estimatedCost(for slot: MealSlot) -> Double {
         if let recipeID = slot.recipeID, let recipe = cachedRecipesByID[recipeID] {
             let est = CostAndDeductionEngine.estimateRecipeCost(
                 recipe: recipe,
                 servings: slot.servings,
                 productsByID: cachedProductsByID,
-                fridgeItems: cachedFridgeItems
+                fridgeItems: cachedFridgeItems,
+                variantsByID: cachedVariantsByID,
+                storePrices: storePrices,
+                preferredStoreID: settings.preferredStoreID
             )
             return est.totalCost ?? 0
         } else if let productID = slot.productID,
@@ -203,7 +227,10 @@ final class ProfileAndBudgetViewModel {
             let est = CostAndDeductionEngine.estimateProductSlotCost(
                 product: product,
                 quantityInBaseUnit: qty,
-                fridgeItems: cachedFridgeItems
+                fridgeItems: cachedFridgeItems,
+                variantsByID: cachedVariantsByID,
+                storePrices: storePrices,
+                preferredStoreID: settings.preferredStoreID
             )
             return est.totalCost ?? 0
         }

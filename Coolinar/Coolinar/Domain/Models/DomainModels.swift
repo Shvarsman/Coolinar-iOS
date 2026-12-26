@@ -765,6 +765,90 @@ public enum BudgetPeriod: String, Codable, Sendable, CaseIterable, Hashable {
     }
 }
 
+public struct Store: Identifiable, Codable, Sendable, Hashable {
+    public let id: UUID
+    public let slug: String
+    public var name: String
+    public var chain: String
+    public var city: String
+    public var isActive: Bool
+    public var updatedAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        slug: String,
+        name: String,
+        chain: String,
+        city: String = "Минск",
+        isActive: Bool = true,
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.slug = slug
+        self.name = name
+        self.chain = chain
+        self.city = city
+        self.isActive = isActive
+        self.updatedAt = updatedAt
+    }
+}
+
+public enum StorePriceSource: String, Codable, Sendable, Hashable {
+    case seed
+    case scraper
+    case receipt
+    case manual
+}
+
+public struct StoreProductPrice: Identifiable, Codable, Sendable, Hashable {
+    public let id: UUID
+    public let householdID: UUID?
+    public let storeID: UUID
+    public let productID: UUID
+    public var variantID: UUID?
+    public var pricePerBaseUnit: Double
+    public var sampleSkuName: String?
+    public var samplePackPrice: Double?
+    public var samplePackQtyBase: Double?
+    public var isPromo: Bool
+    public var source: StorePriceSource
+    public var fetchedAt: Date
+    public var updatedAt: Date
+    public var deletedAt: Date?
+
+    public init(
+        id: UUID = UUID(),
+        householdID: UUID? = nil,
+        storeID: UUID,
+        productID: UUID,
+        variantID: UUID? = nil,
+        pricePerBaseUnit: Double,
+        sampleSkuName: String? = nil,
+        samplePackPrice: Double? = nil,
+        samplePackQtyBase: Double? = nil,
+        isPromo: Bool = false,
+        source: StorePriceSource = .seed,
+        fetchedAt: Date = Date(),
+        updatedAt: Date = Date(),
+        deletedAt: Date? = nil
+    ) {
+        self.id = id
+        self.householdID = householdID
+        self.storeID = storeID
+        self.productID = productID
+        self.variantID = variantID
+        self.pricePerBaseUnit = max(0, pricePerBaseUnit)
+        self.sampleSkuName = sampleSkuName
+        self.samplePackPrice = samplePackPrice.map { max(0, $0) }
+        self.samplePackQtyBase = samplePackQtyBase.flatMap { $0 > 0 ? $0 : nil }
+        self.isPromo = isPromo
+        self.source = source
+        self.fetchedAt = fetchedAt
+        self.updatedAt = updatedAt
+        self.deletedAt = deletedAt
+    }
+}
+
 public struct PlannerSettings: Codable, Sendable, Hashable {
     public let householdID: UUID
     public var defaultServings: Int
@@ -774,6 +858,7 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
     public var budgetPeriod: BudgetPeriod
     public var weeklyBudgetLimit: Double?
     public var monthlyBudgetLimit: Double?
+    public var preferredStoreID: UUID?
     public var updatedAt: Date
 
     public var activeBudgetLimit: Double? {
@@ -791,6 +876,7 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         budgetPeriod: BudgetPeriod = .week,
         weeklyBudgetLimit: Double? = nil,
         monthlyBudgetLimit: Double? = nil,
+        preferredStoreID: UUID? = nil,
         updatedAt: Date = Date()
     ) {
         self.householdID = householdID
@@ -801,6 +887,7 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         self.budgetPeriod = budgetPeriod
         self.weeklyBudgetLimit = weeklyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
         self.monthlyBudgetLimit = monthlyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
+        self.preferredStoreID = preferredStoreID
         self.updatedAt = updatedAt
     }
 }

@@ -5,6 +5,9 @@ struct ProductPickerSheet: View {
 
     let products: [Product]
     let variantsByProductID: [UUID: [ProductVariant]]
+    let stores: [Store]
+    let storePrices: [StoreProductPrice]
+    let preferredStoreID: UUID?
     let onCreateCustomProduct: (String, ProductCategory, BaseUnit, Double?, Double?, Double?, Double?, Double?) async -> Product?
     let onCreateVariant: (Product, String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?
     let onToggleDefaultVariant: (ProductVariant) async -> Void
@@ -42,6 +45,9 @@ struct ProductPickerSheet: View {
                     ProductCardEditorView(
                         product: product,
                         variants: variantsByProductID[product.id] ?? [],
+                        stores: stores,
+                        storePrices: storePrices,
+                        preferredStoreID: preferredStoreID,
                         initialVariantID: nil,
                         initialQuantityInBaseUnit: product.baseUnit == .piece ? 1 : 500,
                         initialPricePerBaseUnit: nil,

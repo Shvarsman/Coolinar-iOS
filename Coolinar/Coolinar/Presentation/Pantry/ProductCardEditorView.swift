@@ -5,6 +5,9 @@ import SwiftUI
 struct ProductCardEditorView: View {
     let product: Product
     let variants: [ProductVariant]
+    let stores: [Store]
+    let storePrices: [StoreProductPrice]
+    let preferredStoreID: UUID?
     let initialVariantID: UUID?
     let initialQuantityInBaseUnit: Double
     let initialPricePerBaseUnit: Double?
@@ -25,10 +28,14 @@ struct ProductCardEditorView: View {
     @State private var expirationDate: Date
     @State private var isShowingDeleteAlert = false
     @State private var isShowingCreateVariantSheet = false
+    @State private var isStorePricesExpanded = false
 
     init(
         product: Product,
         variants: [ProductVariant] = [],
+        stores: [Store] = [],
+        storePrices: [StoreProductPrice] = [],
+        preferredStoreID: UUID? = nil,
         initialVariantID: UUID? = nil,
         initialQuantityInBaseUnit: Double,
         initialPricePerBaseUnit: Double?,
@@ -43,6 +50,9 @@ struct ProductCardEditorView: View {
     ) {
         self.product = product
         self.variants = variants
+        self.stores = stores
+        self.storePrices = storePrices
+        self.preferredStoreID = preferredStoreID
         self.initialVariantID = initialVariantID
         self.initialQuantityInBaseUnit = initialQuantityInBaseUnit
         self.initialPricePerBaseUnit = initialPricePerBaseUnit
@@ -154,6 +164,16 @@ struct ProductCardEditorView: View {
 
     private var effectiveProductForNutrition: Product {
         selectedVariant?.effectiveProduct(over: product) ?? product
+    }
+
+    private var priceSummary: ProductStorePriceSummary {
+        StorePriceEngine.summarizePrices(
+            forProductID: product.id,
+            variantID: selectedVariantID,
+            stores: stores,
+            storePrices: storePrices,
+            preferredStoreID: preferredStoreID
+        )
     }
 
     var body: some View {
@@ -331,6 +351,100 @@ struct ProductCardEditorView: View {
                     }
                 }
                 .coolinarCardStyle()
+
+                if !priceSummary.isEmpty, let avgPrice = priceSummary.averagePricePerBaseUnit {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Средняя по магазинам")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                if let selectedVariant {
+                                    Text("Вариант: \(selectedVariant.displayTitle)")
+                                        .font(.caption)
+                                        .foregroundStyle(.tertiary)
+                                } else if priceSummary.isAggregatedFromVariants {
+                                    Text("По всем разновидностям")
+                                        .font(.caption)
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                            Spacer()
+                            Text(StorePriceEngine.formatStandardPrice(avgPrice, baseUnit: product.baseUnit))
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .accessibilityIdentifier("productCard.avgStorePriceLabel")
+                        }
+
+                        DisclosureGroup(isExpanded: $isStorePricesExpanded) {
+                            VStack(spacing: 8) {
+                                ForEach(priceSummary.entries) { entry in
+                                    Button {
+                                        standardUnitPriceText = StorePriceEngine.formatStandardValue(
+                                            entry.pricePerBaseUnit,
+                                            baseUnit: product.baseUnit
+                                        )
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                HStack(spacing: 6) {
+                                                    Text(entry.store.name)
+                                                        .font(.subheadline.weight(entry.isCheapest ? .semibold : .regular))
+                                                        .foregroundStyle(.primary)
+                                                    if entry.isPreferred {
+                                                        Image(systemName: "storefront.fill")
+                                                            .font(.caption2)
+                                                            .foregroundStyle(CoolinarTheme.olive)
+                                                    }
+                                                }
+                                                if entry.isHouseholdPrice {
+                                                    Text("Из ваших чеков")
+                                                        .font(.caption2)
+                                                        .foregroundStyle(.secondary)
+                                                }
+                                            }
+
+                                            Spacer()
+
+                                            if entry.isCheapest {
+                                                Text("Выгоднее")
+                                                    .font(.caption2.weight(.semibold))
+                                                    .padding(.horizontal, 8)
+                                                    .padding(.vertical, 3)
+                                                    .background(CoolinarTheme.olive.opacity(0.16), in: Capsule())
+                                                    .foregroundStyle(CoolinarTheme.olive)
+                                                    .accessibilityIdentifier("productCard.cheapestStoreBadge")
+                                            }
+
+                                            Text(StorePriceEngine.formatStandardPrice(entry.pricePerBaseUnit, baseUnit: product.baseUnit))
+                                                .font(.subheadline.weight(entry.isCheapest ? .bold : .medium))
+                                                .foregroundStyle(entry.isCheapest ? CoolinarTheme.olive : .primary)
+                                                .monospacedDigit()
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            entry.isCheapest
+                                                ? CoolinarTheme.olive.opacity(0.08)
+                                                : Color(uiColor: .tertiarySystemFill).opacity(0.55),
+                                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("productCard.storeRow.\(entry.store.slug)")
+                                }
+                            }
+                            .padding(.top, 8)
+                        } label: {
+                            Text("Сравнение по магазинам (\(priceSummary.entries.count))")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(CoolinarTheme.olive)
+                        }
+                        .tint(CoolinarTheme.olive)
+                        .accessibilityIdentifier("productCard.storePricesDisclosure")
+                    }
+                    .coolinarCardStyle()
+                }
 
                 if effectiveProductForNutrition.hasNutrition {
                     NutritionSummaryCard(
