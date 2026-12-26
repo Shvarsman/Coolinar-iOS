@@ -85,13 +85,25 @@ public struct ReceiptCommitPlan: Sendable, Equatable {
 /// с автоопределением магазина, сопоставлением с `Product` и `ProductVariant`, и обучением алиасам.
 public enum ReceiptTextParser {
     private static let storeKeywordMap: [(slug: String, keywords: [String])] = [
-        ("edostavka", ["евроторг", "евроопт", "едоставка", "edostavka"]),
+        // Сначала более специфичные бренды внутри одних и тех же юрлиц (Евроторг / Доброном)
+        ("groshyk", ["грошык", "грошик"]),
+        ("hit", ["хит стандарт", "хит экспресс", "хит!", "хит "]),
+        ("edostavka", ["едоставка", "edostavka", "e dostavka"]),
+        ("evroopt", ["евроопт", "евроторг"]),
+        ("kopeechka", ["копеечка"]),
+        ("mayak", ["маяк"]),
+        ("dobronom", ["доброном"]),
+        ("svetofor", ["светофор", "ленпродторг", "торгсервис"]),
+        ("seven_fridays", ["7 пятниц", "семь пятниц", "юнистор"]),
+        ("belmarket", ["белмаркет"]),
+        ("almi", ["алми", "юнифуд"]),
+        ("prostore", ["простор", "prostore"]),
+        ("martinn", ["марцін", "мартин", "март инн"]),
         ("green", ["гринрозница", "green", "грин"]),
         ("sosedi", ["либретик", "соседи", "sosedi"]),
         ("gippo", ["белвиллесден", "гиппо", "gippo"]),
         ("korona", ["табак инвест", "табакинвест", "корона", "korona"]),
-        ("santa", ["санта ритейл", "санта", "santa"]),
-        ("hit", ["хит стандарт", "хит экспресс", "хит!", "хит "])
+        ("santa", ["санта ритейл", "санта", "santa"])
     ]
 
     private static let ignoredLineKeywords: [String] = [

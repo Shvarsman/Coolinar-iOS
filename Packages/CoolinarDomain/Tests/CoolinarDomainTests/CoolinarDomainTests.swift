@@ -1431,5 +1431,19 @@ struct CoolinarDomainTests {
         #expect(reparsed.items[0].matchedProductID == milk.id)
         #expect(reparsed.items[0].matchedVariantID == milk25.id)
         #expect(reparsed.items[0].confidence == 1.0)
+
+        // Автоопределение новых торговых сетей (Копеечка, Грошык, Светофор, 7 пятниц)
+        let extraStores = [
+            Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000009")!, slug: "kopeechka", name: "Копеечка", chain: "Доброном"),
+            Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000010")!, slug: "groshyk", name: "Грошык", chain: "Евроторг"),
+            Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000011")!, slug: "svetofor", name: "Светофор", chain: "Светофор"),
+            Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000012")!, slug: "seven_fridays", name: "7 пятниц", chain: "7 пятниц"),
+            Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000008")!, slug: "evroopt", name: "Евроопт", chain: "Евроопт"),
+            Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000014")!, slug: "dobronom", name: "Доброном", chain: "Доброном")
+        ]
+        #expect(ReceiptTextParser.detectStore(from: "ЗАО «Доброном»\nМагазин «Копеечка»", stores: extraStores)?.slug == "kopeechka")
+        #expect(ReceiptTextParser.detectStore(from: "ООО «Евроторг»\nДискаунтер Грошык", stores: extraStores)?.slug == "groshyk")
+        #expect(ReceiptTextParser.detectStore(from: "Магазин Светофор\nг. Минск", stores: extraStores)?.slug == "svetofor")
+        #expect(ReceiptTextParser.detectStore(from: "ООО «ЮниСтор Групп»\n7 пятниц", stores: extraStores)?.slug == "seven_fridays")
     }
 }

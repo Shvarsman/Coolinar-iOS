@@ -126,7 +126,7 @@ struct ReceiptScannerSheet: View {
                         .font(.system(size: 44))
                         .foregroundStyle(CoolinarTheme.olive)
 
-                    Text("Офлайн-распознавание чеков РБ")
+                    Text("Офлайн-распознавание чеков")
                         .font(.headline)
 
                     Text("Фото распознаётся прямо на iPhone через Apple Vision. Позиции попадут в Запасы, бюджет и цены выбранного магазина.")

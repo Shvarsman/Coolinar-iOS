@@ -38,7 +38,18 @@ enum CatalogSeeder {
         Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000004")!, slug: "gippo", name: "Гиппо", chain: "Гиппо", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
         Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000005")!, slug: "korona", name: "Корона", chain: "Корона", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
         Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000006")!, slug: "santa", name: "Санта", chain: "Санта", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
-        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000007")!, slug: "hit", name: "Хит!", chain: "Хит!", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0))
+        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000007")!, slug: "hit", name: "Хит!", chain: "Хит!", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
+        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000008")!, slug: "evroopt", name: "Евроопт", chain: "Евроопт", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
+        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000009")!, slug: "kopeechka", name: "Копеечка", chain: "Доброном", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
+        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000010")!, slug: "groshyk", name: "Грошык", chain: "Евроторг", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
+        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000011")!, slug: "svetofor", name: "Светофор", chain: "Светофор", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
+        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000012")!, slug: "seven_fridays", name: "7 пятниц", chain: "7 пятниц", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
+        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000013")!, slug: "mayak", name: "Маяк", chain: "Доброном", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
+        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000014")!, slug: "dobronom", name: "Доброном", chain: "Доброном", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
+        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000015")!, slug: "belmarket", name: "Белмаркет", chain: "Белмаркет", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
+        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000016")!, slug: "almi", name: "Алми", chain: "Алми", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
+        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000017")!, slug: "prostore", name: "Простор (ProStore)", chain: "ProStore", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0)),
+        Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000018")!, slug: "martinn", name: "Марцін", chain: "Марцін", city: "Минск", updatedAt: Date(timeIntervalSince1970: 0))
     ]
 
     private static func seedDefaultStoresAndPricesIfNeeded(context: ModelContext) {
