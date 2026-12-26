@@ -123,6 +123,21 @@ struct ProductPickerSheet: View {
     private var catalogList: some View {
         List {
             Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        categoryChip(title: "Все", category: nil)
+                        ForEach(ProductCategory.allCases, id: \.self) { category in
+                            categoryChip(title: category.localizedTitle, category: category)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
+            Section {
                 ForEach(filteredProducts) { product in
                     Button {
                         selectedInitialPricePerBaseUnit = nil
@@ -153,24 +168,7 @@ struct ProductPickerSheet: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(8)
         .contentMargins(.top, 4, for: .scrollContent)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    categoryChip(title: "Все", category: nil)
-                    ForEach(ProductCategory.allCases, id: \.self) { category in
-                        categoryChip(title: category.localizedTitle, category: category)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-            }
-            .background(CoolinarTheme.warmBackground)
-        }
-        .searchable(
-            text: $searchText,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "Поиск по каталогу"
-        )
+        .searchable(text: $searchText, prompt: "Поиск по каталогу")
     }
 
     private func categoryChip(title: String, category: ProductCategory?) -> some View {

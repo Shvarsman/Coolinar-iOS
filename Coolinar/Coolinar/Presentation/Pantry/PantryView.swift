@@ -19,7 +19,7 @@ struct PantryView: View {
                 }
             }
             .background(CoolinarTheme.warmBackground)
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Запасы")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -40,11 +40,7 @@ struct PantryView: View {
                     .accessibilityIdentifier("pantry.addButton")
                 }
             }
-            .searchable(
-                text: $viewModel.searchText,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Поиск продукта..."
-            )
+            .searchable(text: $viewModel.searchText, prompt: "Поиск продукта...")
             .task {
                 await viewModel.load()
             }
@@ -169,6 +165,14 @@ struct PantryView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List {
+                if !viewModel.availableCategories.isEmpty || viewModel.expiringCount > 0 {
+                    Section {
+                        categoryFilterBar
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                }
+
                 if viewModel.groupedFridgeProducts.isEmpty {
                     Section {
                         ContentUnavailableView(
@@ -273,13 +277,6 @@ struct PantryView: View {
             .listStyle(.insetGrouped)
             .listSectionSpacing(8)
             .contentMargins(.top, 4, for: .scrollContent)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if !viewModel.availableCategories.isEmpty || viewModel.expiringCount > 0 {
-                    categoryFilterBar
-                        .padding(.vertical, 6)
-                        .background(CoolinarTheme.warmBackground)
-                }
-            }
         }
     }
 
@@ -307,8 +304,8 @@ struct PantryView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 2)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 4)
         }
     }
 
