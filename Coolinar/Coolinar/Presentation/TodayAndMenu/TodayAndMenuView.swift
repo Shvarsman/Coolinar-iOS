@@ -31,6 +31,9 @@ struct TodayAndMenuView: View {
     @State private var slotSheetRequest: SlotSheetRequest?
     @State private var editingServingsSlot: MealSlotDisplayItem?
     @State private var editingProductSlot: MealSlotDisplayItem?
+    @State private var repeatingSlot: MealSlotDisplayItem?
+    @State private var toastMessage: String?
+    @State private var toastDismissTask: Task<Void, Never>?
 
     private let ruLocale = Locale(identifier: "ru_RU")
     private let weekdayHeaders = ["П", "В", "С", "Ч", "П", "С", "В"]
@@ -55,6 +58,10 @@ struct TodayAndMenuView: View {
                 daySummaryHeader
                 dayMenuCard
 
+                if viewModel.slotsForSelectedDate.isEmpty && viewModel.hasPreviousWeekSlots(around: viewModel.selectedDate) {
+                    copyPreviousWeekBanner
+                }
+
                 if !viewModel.slotsForSelectedDate.isEmpty && viewModel.dayNutritionSummary.hasData {
                     dayNutritionCard
                 }
@@ -68,6 +75,20 @@ struct TodayAndMenuView: View {
             .padding(.bottom, 16)
         }
         .background(CoolinarTheme.warmBackground)
+        .overlay(alignment: .bottom) {
+            if let toastMessage {
+                Text(toastMessage)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.black.opacity(0.82), in: Capsule())
+                    .padding(.bottom, 16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("menu.toastLabel")
+            }
+        }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(isAtRoot ? .visible : .hidden, for: .tabBar)
@@ -118,6 +139,36 @@ struct TodayAndMenuView: View {
                 } label: {
                     Image(systemName: "sparkles")
                 }
+
+                Menu {
+                    Button {
+                        copyPreviousWeekAction()
+                    } label: {
+                        Label("Скопировать прошлую неделю", systemImage: "doc.on.doc")
+                    }
+                    .accessibilityIdentifier("menu.copyPrevWeekButton")
+
+                    Divider()
+
+                    Button {
+                        withAnimation(.snappy) {
+                            viewModel.shiftWeek(by: 1)
+                        }
+                    } label: {
+                        Label("Следующая неделя", systemImage: "chevron.right")
+                    }
+
+                    Button {
+                        withAnimation(.snappy) {
+                            viewModel.shiftWeek(by: -1)
+                        }
+                    } label: {
+                        Label("Прошлая неделя", systemImage: "chevron.left")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityIdentifier("menu.moreActionsButton")
             }
         }
         .task {
@@ -257,6 +308,77 @@ struct TodayAndMenuView: View {
                 .id(item.id)
             }
         }
+        .sheet(item: $repeatingSlot) { item in
+            RepeatSlotSheet(
+                item: item,
+                existingSlots: viewModel.allSlots
+            ) { weekdays in
+                let count = await viewModel.repeatSlot(item.slot, onWeekdays: weekdays)
+                if count > 0 {
+                    showToast("Добавлено в меню: \(count)")
+                } else {
+                    showToast("На выбранные дни уже добавлено")
+                }
+            }
+            .id(item.id)
+        }
+    }
+
+    private func showToast(_ message: String) {
+        toastDismissTask?.cancel()
+        withAnimation(.snappy) {
+            toastMessage = message
+        }
+        toastDismissTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3.0))
+            guard !Task.isCancelled else { return }
+            withAnimation(.snappy) {
+                toastMessage = nil
+            }
+        }
+    }
+
+    private func copyPreviousWeekAction() {
+        Task {
+            let count = await viewModel.copyPreviousWeekMenu()
+            if count > 0 {
+                showToast("Скопировано с прошлой недели: \(count)")
+            } else if viewModel.hasPreviousWeekSlots(around: viewModel.selectedDate) {
+                showToast("Все блюда прошлой недели уже добавлены")
+            } else {
+                showToast("На прошлой неделе нет запланированных блюд")
+            }
+        }
+    }
+
+    private var copyPreviousWeekBanner: some View {
+        Button {
+            copyPreviousWeekAction()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "doc.on.doc")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(CoolinarTheme.olive)
+
+                Text("Скопировать прошлую неделю")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(
+                CoolinarTheme.olive.opacity(0.08),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("menu.copyPrevWeekBanner")
     }
 
     // MARK: - Компактный календарь со свайпом
@@ -561,6 +683,7 @@ struct TodayAndMenuView: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 26, height: 26)
             }
+            .accessibilityIdentifier("menu.slotMenu.\(item.title)")
         }
         .padding(.vertical, 3)
         .contextMenu {
@@ -591,6 +714,12 @@ struct TodayAndMenuView: View {
             } label: {
                 Label("Заменить", systemImage: "arrow.triangle.2.circlepath")
             }
+
+            Button {
+                repeatingSlot = item
+            } label: {
+                Label("Повторить на дни…", systemImage: "calendar.badge.plus")
+            }
         } else {
             Button {
                 Task { await viewModel.toggleSlotCooked(item) }
@@ -611,6 +740,12 @@ struct TodayAndMenuView: View {
                 slotSheetRequest = .replace(item)
             } label: {
                 Label("Заменить блюдо", systemImage: "arrow.triangle.2.circlepath")
+            }
+
+            Button {
+                repeatingSlot = item
+            } label: {
+                Label("Повторить на дни…", systemImage: "calendar.badge.plus")
             }
         }
 
@@ -1473,5 +1608,142 @@ private struct EditSlotServingsSheet: View {
             }
         }
         .presentationDetents([.height(240)])
+    }
+}
+
+// MARK: - Шторка повторения слота на выбранные дни недели
+
+private struct RepeatSlotSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let item: MealSlotDisplayItem
+    let existingSlots: [MealSlot]
+    let onConfirm: (Set<Int>) async -> Void
+
+    @State private var selectedWeekdays: Set<Int> = [1, 2, 3, 4, 5]
+
+    private let weekdayItems: [(iso: Int, short: String)] = [
+        (1, "Пн"), (2, "Вт"), (3, "Ср"), (4, "Чт"), (5, "Пт"), (6, "Сб"), (7, "Вс")
+    ]
+
+    private var previewNewCount: Int {
+        let dates = MenuTemplateEngine.weekDates(for: selectedWeekdays, around: item.slot.date)
+        return MenuTemplateEngine.repeatSlot(item.slot, on: dates, existingSlots: existingSlots).count
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 18) {
+                VStack(spacing: 4) {
+                    Text(item.title)
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                    Text("\(item.slot.mealType.localizedTitle) · \(item.subtitleQuantityText)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal)
+
+                HStack(spacing: 8) {
+                    presetButton("Будни (Пн–Пт)", days: [1, 2, 3, 4, 5], identifier: "menu.repeat.weekdaysPreset")
+                    presetButton("Вся неделя", days: [1, 2, 3, 4, 5, 6, 7], identifier: "menu.repeat.allWeekPreset")
+                    presetButton("Через день", days: [1, 3, 5, 7], identifier: "menu.repeat.everyOtherDayPreset")
+                }
+                .padding(.horizontal)
+
+                HStack(spacing: 6) {
+                    ForEach(weekdayItems, id: \.iso) { day in
+                        let isSelected = selectedWeekdays.contains(day.iso)
+                        Button {
+                            if isSelected {
+                                selectedWeekdays.remove(day.iso)
+                            } else {
+                                selectedWeekdays.insert(day.iso)
+                            }
+                        } label: {
+                            Text(day.short)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(isSelected ? .white : .primary)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 42)
+                                .background(
+                                    isSelected ? CoolinarTheme.olive : CoolinarTheme.cardSurface,
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal)
+
+                Text(previewLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Button {
+                    let chosen = selectedWeekdays
+                    Task {
+                        await onConfirm(chosen)
+                        dismiss()
+                    }
+                } label: {
+                    Text("Повторить")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(
+                            selectedWeekdays.isEmpty ? Color.secondary.opacity(0.4) : CoolinarTheme.olive,
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedWeekdays.isEmpty)
+                .padding(.horizontal)
+                .accessibilityIdentifier("menu.repeat.confirmButton")
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(CoolinarTheme.warmBackground)
+            .navigationTitle("Повторить на дни")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                        .foregroundStyle(.primary)
+                }
+            }
+        }
+        .presentationDetents([.height(340)])
+    }
+
+    private var previewLabel: String {
+        if selectedWeekdays.isEmpty {
+            return "Выберите хотя бы один день"
+        }
+        if previewNewCount == 0 {
+            return "На выбранные дни этот пункт уже добавлен"
+        }
+        return "Будет добавлено новых записей: \(previewNewCount)"
+    }
+
+    private func presetButton(_ title: String, days: Set<Int>, identifier: String) -> some View {
+        let isActive = selectedWeekdays == days
+        return Button {
+            selectedWeekdays = days
+        } label: {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(isActive ? .white : CoolinarTheme.olive)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(
+                    isActive ? CoolinarTheme.olive : CoolinarTheme.olive.opacity(0.12),
+                    in: Capsule()
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
     }
 }

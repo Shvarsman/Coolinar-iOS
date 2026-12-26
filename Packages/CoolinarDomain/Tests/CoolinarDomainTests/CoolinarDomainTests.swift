@@ -780,4 +780,114 @@ struct CoolinarDomainTests {
         #expect(limited[0].id == "coolinar.expiry.2025-12-22")
         #expect(limited[0].title == "Завтра истекает срок годности")
     }
+
+    // MARK: - MenuTemplateEngine (TC-A27)
+
+    @Test("Repeats recipe and product slots on selected weekdays and copies previous week without duplicates")
+    func menuTemplateRepeatAndCopyPreviousWeek() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        // Среда 24 декабря 2025 (неделя Пн 22.12 – Вс 28.12)
+        let wednesday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 24, hour: 10))!
+        let monday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 22, hour: 0))!
+        let prevMonday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 15, hour: 0))!
+        let prevWednesday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 17, hour: 0))!
+        let now = calendar.date(from: DateComponents(year: 2025, month: 12, day: 24, hour: 12))!
+
+        let weekdays = MenuTemplateEngine.weekDates(for: [1, 2, 3, 4, 5], around: wednesday, calendar: calendar)
+        #expect(weekdays.count == 5)
+        #expect(calendar.isDate(weekdays[0], inSameDayAs: monday))
+        #expect(calendar.isDate(weekdays[4], inSameDayAs: calendar.date(byAdding: .day, value: 4, to: monday)!))
+
+        let recipeID = UUID()
+        let productID = UUID()
+        let sourceRecipeSlot = MealSlot(
+            householdID: householdID,
+            date: wednesday,
+            mealType: .breakfast,
+            recipeID: recipeID,
+            servings: 2,
+            status: .cooked,
+            preparedDishID: UUID()
+        )
+        let repeatedRecipe = MenuTemplateEngine.repeatSlot(
+            sourceRecipeSlot,
+            on: weekdays,
+            existingSlots: [sourceRecipeSlot],
+            now: now,
+            calendar: calendar
+        )
+        // Среда уже существует -> 4 новых слота (Пн, Вт, Чт, Пт) со сброшенным статусом и новым UUID
+        #expect(repeatedRecipe.count == 4)
+        #expect(repeatedRecipe.allSatisfy { $0.id != sourceRecipeSlot.id && $0.status == .planned && $0.preparedDishID == nil && $0.recipeID == recipeID && $0.servings == 2 })
+
+        let sourceProductSlot = MealSlot(
+            householdID: householdID,
+            date: monday,
+            mealType: .snack,
+            productID: productID,
+            productQuantityInBaseUnit: 150,
+            servings: 1,
+            status: .consumed
+        )
+        let repeatedProduct = MenuTemplateEngine.repeatSlot(
+            sourceProductSlot,
+            on: [monday, wednesday],
+            existingSlots: [sourceProductSlot],
+            now: now,
+            calendar: calendar
+        )
+        #expect(repeatedProduct.count == 1)
+        #expect(repeatedProduct[0].productID == productID)
+        #expect(repeatedProduct[0].productQuantityInBaseUnit == 150)
+        #expect(repeatedProduct[0].status == .planned)
+
+        // Копирование прошлой недели (+7 дней, удалённые пропускаются, дубликаты пропускаются)
+        let prevMonSlot = MealSlot(
+            householdID: householdID,
+            date: prevMonday,
+            mealType: .lunch,
+            recipeID: recipeID,
+            servings: 2,
+            status: .cooked
+        )
+        let prevWedDeleted = MealSlot(
+            householdID: householdID,
+            date: prevWednesday,
+            mealType: .dinner,
+            recipeID: recipeID,
+            servings: 2,
+            status: .planned,
+            deletedAt: now
+        )
+        let prevWedProduct = MealSlot(
+            householdID: householdID,
+            date: prevWednesday,
+            mealType: .snack,
+            productID: productID,
+            productQuantityInBaseUnit: 200,
+            servings: 1,
+            status: .consumed
+        )
+        let alreadyOnCurrentMon = MealSlot(
+            householdID: householdID,
+            date: monday,
+            mealType: .lunch,
+            recipeID: recipeID,
+            servings: 2,
+            status: .planned
+        )
+
+        let allSlots = [prevMonSlot, prevWedDeleted, prevWedProduct, alreadyOnCurrentMon]
+        let copied = MenuTemplateEngine.copyPreviousWeek(around: wednesday, allSlots: allSlots, now: now, calendar: calendar)
+        #expect(copied.count == 1)
+        #expect(copied[0].productID == productID)
+        #expect(copied[0].productQuantityInBaseUnit == 200)
+        #expect(copied[0].status == .planned)
+        #expect(calendar.isDate(copied[0].date, inSameDayAs: wednesday))
+
+        // Повторный вызов идемпотентен -> 0 новых записей
+        let copiedAgain = MenuTemplateEngine.copyPreviousWeek(around: wednesday, allSlots: allSlots + copied, now: now, calendar: calendar)
+        #expect(copiedAgain.isEmpty)
+    }
 }

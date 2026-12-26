@@ -535,4 +535,68 @@ final class CoolinarSmokeUITests: XCTestCase {
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5)).tap()
         XCTAssertFalse(scheduledLabel.waitForExistence(timeout: 2))
     }
+
+    // MARK: - 10. Шаблоны меню: повтор на будни и копирование прошлой недели (TC-A28)
+
+    func test10_RepeatSlotOnWeekdaysAndCopyPreviousWeek() {
+        let app = launchApp(showOnboarding: false)
+
+        // 1. Добавляем «Абрикос» (100 г) на завтрак из каталога
+        let emptyBreakfast = app.buttons["menu.emptySlot.breakfast"]
+        XCTAssertTrue(emptyBreakfast.waitForExistence(timeout: 5))
+        emptyBreakfast.tap()
+
+        let productModeButton = app.segmentedControls["menu.addModePicker"].buttons["Продукт"]
+        if productModeButton.waitForExistence(timeout: 3) && !productModeButton.isSelected {
+            productModeButton.tap()
+        }
+
+        let pickApricot = app.buttons["menu.pickProduct.Абрикос"]
+        XCTAssertTrue(pickApricot.waitForExistence(timeout: 5))
+        pickApricot.tap()
+
+        let addProductSlotButton = app.buttons["menu.productSlot.addButton"]
+        scrollToElement(addProductSlotButton, in: app)
+        XCTAssertTrue(addProductSlotButton.waitForExistence(timeout: 5))
+        addProductSlotButton.tap()
+
+        XCTAssertTrue(app.buttons["menu.slot.Абрикос"].waitForExistence(timeout: 5))
+
+        // 2. Повторяем слот на будни (Пн–Пт) через меню слота
+        let slotMenuButton = app.buttons["menu.slotMenu.Абрикос"]
+        XCTAssertTrue(slotMenuButton.waitForExistence(timeout: 5))
+        slotMenuButton.tap()
+
+        let repeatMenuAction = app.buttons["Повторить на дни…"]
+        XCTAssertTrue(repeatMenuAction.waitForExistence(timeout: 5))
+        repeatMenuAction.tap()
+
+        let confirmRepeatButton = app.buttons["menu.repeat.confirmButton"]
+        XCTAssertTrue(confirmRepeatButton.waitForExistence(timeout: 5))
+        confirmRepeatButton.tap()
+
+        let toast = app.staticTexts["menu.toastLabel"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        XCTAssertTrue(toast.label.hasPrefix("Добавлено в меню:"), "Неожиданный тост: \(toast.label)")
+
+        // 3. Переходим на следующую неделю и копируем прошлую неделю
+        let moreActions = app.buttons["menu.moreActionsButton"]
+        XCTAssertTrue(moreActions.waitForExistence(timeout: 5))
+        moreActions.tap()
+
+        let nextWeekButton = app.buttons["Следующая неделя"]
+        XCTAssertTrue(nextWeekButton.waitForExistence(timeout: 5))
+        nextWeekButton.tap()
+
+        XCTAssertTrue(moreActions.waitForExistence(timeout: 5))
+        moreActions.tap()
+
+        let copyPrevWeekButton = app.buttons["menu.copyPrevWeekButton"]
+        XCTAssertTrue(copyPrevWeekButton.waitForExistence(timeout: 5))
+        copyPrevWeekButton.tap()
+
+        let copiedPredicate = NSPredicate(format: "exists == true AND label BEGINSWITH %@", "Скопировано с прошлой недели:")
+        expectation(for: copiedPredicate, evaluatedWith: toast)
+        waitForExpectations(timeout: 6)
+    }
 }

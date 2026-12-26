@@ -676,4 +676,44 @@ final class TodayAndMenuViewModel {
             errorMessage = error.localizedDescription
         }
     }
+
+    // MARK: - Шаблоны меню
+
+    func hasPreviousWeekSlots(around date: Date) -> Bool {
+        !MenuTemplateEngine.previousWeekSlots(around: date, allSlots: allSlots).isEmpty
+    }
+
+    func repeatSlot(_ slot: MealSlot, onWeekdays weekdays: Set<Int>) async -> Int {
+        let targetDates = MenuTemplateEngine.weekDates(for: weekdays, around: slot.date)
+        let newSlots = MenuTemplateEngine.repeatSlot(
+            slot,
+            on: targetDates,
+            existingSlots: allSlots
+        )
+        guard !newSlots.isEmpty else { return 0 }
+        do {
+            try await mealPlanRepository.saveBatch(newSlots)
+            await load()
+            return newSlots.count
+        } catch {
+            errorMessage = error.localizedDescription
+            return 0
+        }
+    }
+
+    func copyPreviousWeekMenu() async -> Int {
+        let newSlots = MenuTemplateEngine.copyPreviousWeek(
+            around: selectedDate,
+            allSlots: allSlots
+        )
+        guard !newSlots.isEmpty else { return 0 }
+        do {
+            try await mealPlanRepository.saveBatch(newSlots)
+            await load()
+            return newSlots.count
+        } catch {
+            errorMessage = error.localizedDescription
+            return 0
+        }
+    }
 }
