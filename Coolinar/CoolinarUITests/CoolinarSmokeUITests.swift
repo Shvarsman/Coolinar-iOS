@@ -482,4 +482,57 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertEqual(wasteLoss.label, "5 BYN")
         XCTAssertTrue(app.staticTexts["Абрикос"].waitForExistence(timeout: 5))
     }
+
+    // MARK: - 9. Уведомления: включение напоминаний о сроке годности в Профиле
+
+    func test09_ExpirationNotificationSettingsInProfile() {
+        let app = launchApp(showOnboarding: false)
+        tapTab("Запасы", in: app)
+
+        // 1. Добавляем «Абрикос» (500 г) со сроком годности (+7 дней по умолчанию)
+        let addButton = app.buttons["pantry.addButton"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        addButton.tap()
+
+        let apricotPicker = app.buttons["picker.product.Абрикос"]
+        XCTAssertTrue(apricotPicker.waitForExistence(timeout: 5))
+        apricotPicker.tap()
+
+        let expirationToggle = app.switches["productCard.expirationToggle"]
+        scrollToElement(expirationToggle, in: app)
+        XCTAssertTrue(expirationToggle.waitForExistence(timeout: 5))
+        expirationToggle.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5)).tap()
+
+        let saveCardButton = app.buttons["productCard.saveButton"]
+        scrollToElement(saveCardButton, in: app)
+        XCTAssertTrue(saveCardButton.waitForExistence(timeout: 5))
+        saveCardButton.tap()
+
+        XCTAssertTrue(app.buttons["pantry.row.Абрикос"].waitForExistence(timeout: 5))
+
+        // 2. Открываем Профиль и включаем уведомления
+        tapTab("Главная", in: app)
+
+        let profileButton = app.buttons["menu.profileButton"]
+        XCTAssertTrue(profileButton.waitForExistence(timeout: 5))
+        profileButton.tap()
+
+        let toggle = app.switches["profile.expiryNotificationsToggle"]
+        scrollToElement(toggle, in: app)
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5)).tap()
+
+        let scheduledLabel = app.staticTexts["profile.scheduledNotificationsLabel"]
+        XCTAssertTrue(scheduledLabel.waitForExistence(timeout: 5))
+        let countPredicate = NSPredicate(format: "label == %@", "Запланировано уведомлений: 1")
+        expectation(for: countPredicate, evaluatedWith: scheduledLabel)
+        waitForExpectations(timeout: 5)
+
+        XCTAssertTrue(app.buttons["profile.expiryLeadDaysPicker"].exists || app.otherElements["profile.expiryLeadDaysPicker"].exists || app.staticTexts["Предупреждать за"].exists)
+        XCTAssertTrue(app.staticTexts["Время напоминания"].exists)
+
+        // 3. Выключаем уведомления -> счётчик скрывается
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5)).tap()
+        XCTAssertFalse(scheduledLabel.waitForExistence(timeout: 2))
+    }
 }

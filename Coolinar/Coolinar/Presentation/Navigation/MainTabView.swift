@@ -64,12 +64,19 @@ struct MainTabView: View {
             guard !isUITestMode else { return }
             await dependencies.authManager.restoreSession()
             await dependencies.syncEngine.syncNow()
+            await dependencies.rescheduleExpirationNotifications()
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 Task {
                     await dependencies.syncEngine.syncIfNeededOnForeground()
+                    await dependencies.rescheduleExpirationNotifications()
                 }
+            }
+        }
+        .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
+            Task {
+                await dependencies.rescheduleExpirationNotifications()
             }
         }
     }

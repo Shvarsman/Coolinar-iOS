@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 
 struct ProfileSettingsView: View {
     @Environment(\.dismiss) private var dismiss
@@ -26,6 +27,34 @@ struct ProfileSettingsView: View {
     }
 
     private var authManager: AuthManager { dependencies.authManager }
+    private var notificationManager: ExpirationNotificationManager { dependencies.notificationManager }
+
+    private var reminderTimeBinding: Binding<Date> {
+        Binding(
+            get: {
+                Calendar.current.date(
+                    bySettingHour: notificationManager.settings.reminderHour,
+                    minute: notificationManager.settings.reminderMinute,
+                    second: 0,
+                    of: Date()
+                ) ?? Date()
+            },
+            set: { newDate in
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: newDate)
+                let hour = comps.hour ?? 10
+                let minute = comps.minute ?? 0
+                Task {
+                    await notificationManager.updateReminderTime(
+                        hour: hour,
+                        minute: minute,
+                        householdID: dependencies.currentHouseholdID,
+                        fridgeRepository: dependencies.fridgeRepository,
+                        productRepository: dependencies.productRepository
+                    )
+                }
+            }
+        )
+    }
 
     var body: some View {
         NavigationStack {
@@ -52,6 +81,8 @@ struct ProfileSettingsView: View {
                     }
                     .accessibilityIdentifier("profile.budgetLink")
                 }
+
+                notificationsSection
 
                 Section("Настройки планировщика") {
                     Stepper(
@@ -201,6 +232,8 @@ struct ProfileSettingsView: View {
             }
             .task {
                 await viewModel.load()
+                await notificationManager.refreshAuthorizationStatus()
+                await dependencies.rescheduleExpirationNotifications()
             }
             .onChange(of: authManager.state) { _, _ in
                 Task {
@@ -340,6 +373,96 @@ struct ProfileSettingsView: View {
             }
         } header: {
             Text("Аккаунт и облако")
+        }
+    }
+
+    @ViewBuilder
+    private var notificationsSection: some View {
+        Section("Уведомления") {
+            Toggle(
+                "Напоминания о сроке годности",
+                isOn: Binding(
+                    get: { notificationManager.settings.isEnabled },
+                    set: { enabled in
+                        Task {
+                            await notificationManager.setEnabled(
+                                enabled,
+                                householdID: dependencies.currentHouseholdID,
+                                fridgeRepository: dependencies.fridgeRepository,
+                                productRepository: dependencies.productRepository
+                            )
+                        }
+                    }
+                )
+            )
+            .accessibilityIdentifier("profile.expiryNotificationsToggle")
+
+            if notificationManager.authorizationStatus == .denied {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Уведомления отключены в настройках iOS. Разрешите их, чтобы не пропускать истекающие продукты.")
+                        .font(.caption)
+                        .foregroundStyle(CoolinarTheme.warmAmber)
+                    Button("Открыть настройки iOS") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CoolinarTheme.olive)
+                }
+            }
+
+            if notificationManager.settings.isEnabled {
+                Picker(
+                    "Предупреждать за",
+                    selection: Binding(
+                        get: { notificationManager.settings.leadDays },
+                        set: { days in
+                            Task {
+                                await notificationManager.updateLeadDays(
+                                    days,
+                                    householdID: dependencies.currentHouseholdID,
+                                    fridgeRepository: dependencies.fridgeRepository,
+                                    productRepository: dependencies.productRepository
+                                )
+                            }
+                        }
+                    )
+                ) {
+                    Text("1 день").tag(1)
+                    Text("2 дня").tag(2)
+                    Text("3 дня").tag(3)
+                }
+                .accessibilityIdentifier("profile.expiryLeadDaysPicker")
+
+                DatePicker(
+                    "Время напоминания",
+                    selection: reminderTimeBinding,
+                    displayedComponents: .hourAndMinute
+                )
+                .accessibilityIdentifier("profile.expiryTimePicker")
+
+                Text("Запланировано уведомлений: \(notificationManager.scheduledCount)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("profile.scheduledNotificationsLabel")
+
+                Button {
+                    Task {
+                        await notificationManager.scheduleTestNotification()
+                    }
+                } label: {
+                    Label("Проверить уведомление (через 5 сек)", systemImage: "bell.badge")
+                        .foregroundStyle(CoolinarTheme.olive)
+                }
+                .accessibilityIdentifier("profile.testNotificationButton")
+
+                if let msg = notificationManager.testNotificationSentMessage {
+                    Text(msg)
+                        .font(.caption)
+                        .foregroundStyle(CoolinarTheme.olive)
+                }
+            }
         }
     }
 

@@ -222,6 +222,7 @@ struct ProductCardEditorView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Toggle("Срок годности", isOn: $hasExpiration)
                         .font(.subheadline.weight(.medium))
+                        .accessibilityIdentifier("productCard.expirationToggle")
                     if hasExpiration {
                         DatePicker("Годен до", selection: $expirationDate, displayedComponents: .date)
                     }

@@ -1,9 +1,11 @@
 import SwiftUI
 import SwiftData
+import UserNotifications
 
 @main
 struct CoolinarApp: App {
     private let dependencies: AppDependencies
+    private let notificationDelegate = CoolinarNotificationDelegate()
 
     init() {
         let schema = Schema([
@@ -18,6 +20,9 @@ struct CoolinarApp: App {
             PlannerSettingsEntity.self
         ])
         let isUITestMode = ProcessInfo.processInfo.arguments.contains("-UITestMode")
+        if !isUITestMode {
+            UNUserNotificationCenter.current().delegate = notificationDelegate
+        }
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: isUITestMode)
 
         do {

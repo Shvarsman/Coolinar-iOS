@@ -14,6 +14,7 @@ final class AppDependencies {
 
     let authManager: AuthManager
     let syncEngine: SyncEngine
+    let notificationManager: ExpirationNotificationManager
 
     let productRepository: ProductRepository
     let fridgeRepository: FridgeRepository
@@ -67,6 +68,7 @@ final class AppDependencies {
             disabled: isUITestMode
         )
         self.syncEngine = engine
+        self.notificationManager = ExpirationNotificationManager(disabled: isUITestMode)
         let mutationHook: (() -> Void)? = isUITestMode ? nil : { [weak engine] in
             engine?.scheduleDebouncedSync()
         }
@@ -100,6 +102,7 @@ final class AppDependencies {
 
         Task {
             await syncEngine.syncNow(force: true)
+            await rescheduleExpirationNotifications()
         }
     }
 
@@ -107,6 +110,17 @@ final class AppDependencies {
         syncEngine.resetForOffline()
         currentHouseholdID = localOfflineHouseholdID
         UserDefaults.standard.set(localOfflineHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
+        Task {
+            await rescheduleExpirationNotifications()
+        }
+    }
+
+    func rescheduleExpirationNotifications() async {
+        await notificationManager.reschedule(
+            householdID: currentHouseholdID,
+            fridgeRepository: fridgeRepository,
+            productRepository: productRepository
+        )
     }
 
     private func migrateLocalRecords(from oldID: UUID, to newID: UUID) {

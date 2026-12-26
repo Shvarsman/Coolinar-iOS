@@ -56,6 +56,7 @@ final class PantryViewModel {
     private let productRepository: ProductRepository
     private let fridgeRepository: FridgeRepository
     private let wasteRepository: WasteRepository
+    private let onFridgeChanged: () async -> Void
 
     var searchText: String = ""
     var selectedCategory: ProductCategory?
@@ -72,6 +73,9 @@ final class PantryViewModel {
         self.productRepository = dependencies.productRepository
         self.fridgeRepository = dependencies.fridgeRepository
         self.wasteRepository = dependencies.wasteRepository
+        self.onFridgeChanged = {
+            await dependencies.rescheduleExpirationNotifications()
+        }
     }
 
     /// Только те категории, продукты которых реально есть в холодильнике.
@@ -171,6 +175,7 @@ final class PantryViewModel {
         do {
             try await fridgeRepository.upsert(updated)
             await load()
+            await onFridgeChanged()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -200,6 +205,7 @@ final class PantryViewModel {
         do {
             try await fridgeRepository.upsert(updated)
             await load()
+            await onFridgeChanged()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -218,6 +224,7 @@ final class PantryViewModel {
         do {
             try await fridgeRepository.upsert(updated)
             await load()
+            await onFridgeChanged()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -246,6 +253,7 @@ final class PantryViewModel {
                 lastRemovedItem = nil
             }
             await load()
+            await onFridgeChanged()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -262,6 +270,7 @@ final class PantryViewModel {
             }
             try await fridgeRepository.upsert(restored)
             await load()
+            await onFridgeChanged()
         } catch {
             errorMessage = error.localizedDescription
         }

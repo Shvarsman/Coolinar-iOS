@@ -704,4 +704,80 @@ struct CoolinarDomainTests {
         #expect(abs(monthly.totalLoss - 8) < 0.01)
         #expect(abs((monthly.shareOfSpent ?? 0) - 0.1) < 0.001)
     }
+
+    @Test("Plans grouped expiration notifications with lead days fallback and filtering")
+    func expirationNotificationsGroupingAndFallback() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = calendar.date(from: DateComponents(year: 2025, month: 12, day: 20, hour: 12))!
+        let in3Days = calendar.date(from: DateComponents(year: 2025, month: 12, day: 23, hour: 9))!
+        let tomorrow = calendar.date(from: DateComponents(year: 2025, month: 12, day: 21, hour: 9))!
+        let yesterday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 19, hour: 9))!
+
+        let milk = Product(householdID: householdID, name: "Молоко", category: .dairy, baseUnit: .milliliter)
+        let yogurt = Product(householdID: householdID, name: "Йогурт", category: .dairy, baseUnit: .gram)
+        let berry = Product(householdID: householdID, name: "Ягода", category: .berries, baseUnit: .gram)
+        let cheese = Product(householdID: householdID, name: "Сыр", category: .cheese, baseUnit: .gram)
+        let empty = Product(householdID: householdID, name: "Пусто", category: .other, baseUnit: .gram)
+
+        let productsByID = [
+            milk.id: milk,
+            yogurt.id: yogurt,
+            berry.id: berry,
+            cheese.id: cheese,
+            empty.id: empty
+        ]
+
+        let items = [
+            FridgeItem(householdID: householdID, productID: milk.id, quantityInBaseUnit: 500, expiresAt: in3Days),
+            FridgeItem(householdID: householdID, productID: yogurt.id, quantityInBaseUnit: 200, expiresAt: in3Days),
+            FridgeItem(householdID: householdID, productID: berry.id, quantityInBaseUnit: 150, expiresAt: tomorrow),
+            FridgeItem(householdID: householdID, productID: cheese.id, quantityInBaseUnit: 100, expiresAt: yesterday),
+            FridgeItem(householdID: householdID, productID: empty.id, quantityInBaseUnit: 0, expiresAt: in3Days),
+            FridgeItem(householdID: householdID, productID: milk.id, quantityInBaseUnit: 200, expiresAt: in3Days, deletedAt: now)
+        ]
+
+        // Выключенные уведомления -> пустой список
+        let disabled = ExpirationNotificationPlanner.buildNotifications(
+            fridgeItems: items,
+            productsByID: productsByID,
+            settings: ExpirationNotificationSettings(isEnabled: false, leadDays: 2, reminderHour: 10, reminderMinute: 0),
+            now: now,
+            calendar: calendar
+        )
+        #expect(disabled.isEmpty)
+
+        // Включённые с leadDays = 2 в 10:00:
+        // - berry (tomorrow): 2 дня назад (19.12) и 1 день назад (20.12 10:00) уже в прошлом -> fallback на утро дня истечения (21.12 10:00)
+        // - milk + yogurt (in3Days): сгруппированы в 1 уведомление на 21.12 10:00!
+        let planned = ExpirationNotificationPlanner.buildNotifications(
+            fridgeItems: items,
+            productsByID: productsByID,
+            settings: ExpirationNotificationSettings(isEnabled: true, leadDays: 2, reminderHour: 10, reminderMinute: 0),
+            now: now,
+            calendar: calendar
+        )
+        #expect(planned.count == 1)
+        #expect(planned[0].id == "coolinar.expiry.2025-12-21")
+        #expect(planned[0].productNames == ["Йогурт", "Молоко", "Ягода"])
+        #expect(planned[0].title == "Истекает срок у 3 продуктов")
+
+        // Разные даты и проверка maxNotifications
+        let in5Days = calendar.date(from: DateComponents(year: 2025, month: 12, day: 25, hour: 9))!
+        let twoDates = [
+            FridgeItem(householdID: householdID, productID: milk.id, quantityInBaseUnit: 500, expiresAt: in3Days),
+            FridgeItem(householdID: householdID, productID: cheese.id, quantityInBaseUnit: 100, expiresAt: in5Days)
+        ]
+        let limited = ExpirationNotificationPlanner.buildNotifications(
+            fridgeItems: twoDates,
+            productsByID: productsByID,
+            settings: ExpirationNotificationSettings(isEnabled: true, leadDays: 1, reminderHour: 10, reminderMinute: 0),
+            now: now,
+            calendar: calendar,
+            maxNotifications: 1
+        )
+        #expect(limited.count == 1)
+        #expect(limited[0].id == "coolinar.expiry.2025-12-22")
+        #expect(limited[0].title == "Завтра истекает срок годности")
+    }
 }
