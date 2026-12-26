@@ -4,8 +4,22 @@ import Observation
 struct FridgeProductDisplayItem: Identifiable, Equatable {
     let fridgeItem: FridgeItem
     let product: Product
+    let variant: ProductVariant?
+
+    init(fridgeItem: FridgeItem, product: Product, variant: ProductVariant? = nil) {
+        self.fridgeItem = fridgeItem
+        self.product = product
+        self.variant = variant
+    }
 
     var id: UUID { fridgeItem.id }
+
+    var displayName: String {
+        if let variant {
+            return "\(product.name) · \(variant.name)"
+        }
+        return product.name
+    }
 
     var formattedQuantity: String {
         UnitConverter.formatBaseQuantity(fridgeItem.quantityInBaseUnit, baseUnit: product.baseUnit)
@@ -67,6 +81,7 @@ struct PantryRemovalBanner: Equatable {
 final class PantryViewModel {
     private let householdID: UUID
     private let productRepository: ProductRepository
+    private let productVariantRepository: ProductVariantRepository
     private let fridgeRepository: FridgeRepository
     private let wasteRepository: WasteRepository
     private let shoppingRepository: ShoppingRepository
@@ -78,6 +93,9 @@ final class PantryViewModel {
 
     private(set) var fridgeProducts: [FridgeProductDisplayItem] = []
     private(set) var allProducts: [Product] = []
+    private(set) var allVariants: [ProductVariant] = []
+    private(set) var variantsByID: [UUID: ProductVariant] = [:]
+    private(set) var variantsByProductID: [UUID: [ProductVariant]] = [:]
     private(set) var isLoading = false
     private(set) var lastRemovedBanner: PantryRemovalBanner?
     var errorMessage: String?
@@ -85,6 +103,7 @@ final class PantryViewModel {
     init(dependencies: AppDependencies) {
         self.householdID = dependencies.currentHouseholdID
         self.productRepository = dependencies.productRepository
+        self.productVariantRepository = dependencies.productVariantRepository
         self.fridgeRepository = dependencies.fridgeRepository
         self.wasteRepository = dependencies.wasteRepository
         self.shoppingRepository = dependencies.shoppingRepository
@@ -127,16 +146,21 @@ final class PantryViewModel {
 
         do {
             async let productsTask = productRepository.fetchAll(householdID: householdID)
+            async let variantsTask = productVariantRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
 
-            let (products, fridge) = try await (productsTask, fridgeTask)
+            let (products, variants, fridge) = try await (productsTask, variantsTask, fridgeTask)
             self.allProducts = products
+            self.allVariants = variants
+            self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
+            self.variantsByProductID = Dictionary(grouping: variants, by: \.productID)
 
             let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
 
             self.fridgeProducts = fridge.compactMap { item in
                 guard item.quantityInBaseUnit > 0, let product = productsByID[item.productID] else { return nil }
-                return FridgeProductDisplayItem(fridgeItem: item, product: product)
+                let variant = item.variantID.flatMap { self.variantsByID[$0] }
+                return FridgeProductDisplayItem(fridgeItem: item, product: product, variant: variant)
             }
 
             if let selectedCategory, !availableCategories.contains(selectedCategory) {
@@ -152,6 +176,7 @@ final class PantryViewModel {
 
     func upsertFridgeItem(
         product: Product,
+        variantID: UUID? = nil,
         quantity: Double,
         unit: MeasurementUnit,
         pricePerBaseUnit: Double?,
@@ -165,11 +190,14 @@ final class PantryViewModel {
             return
         }
 
-        let existing = fridgeProducts.first(where: { $0.product.id == product.id })?.fridgeItem
+        let existing = fridgeProducts.first(where: {
+            $0.product.id == product.id && $0.fridgeItem.variantID == variantID
+        })?.fridgeItem
 
         var updated = existing ?? FridgeItem(
             householdID: householdID,
             productID: product.id,
+            variantID: variantID,
             quantityInBaseUnit: 0,
             lastPricePerBaseUnit: nil,
             expiresAt: expiresAt
@@ -198,6 +226,7 @@ final class PantryViewModel {
 
     func setExactQuantity(
         for item: FridgeProductDisplayItem,
+        variantID: UUID? = nil,
         newQuantity: Double,
         unit: MeasurementUnit,
         pricePerBaseUnit: Double?,
@@ -210,6 +239,7 @@ final class PantryViewModel {
         ) else { return }
 
         var updated = item.fridgeItem
+        updated.variantID = variantID
         updated.quantityInBaseUnit = max(0, qtyInBase)
         if let pricePerBaseUnit, pricePerBaseUnit >= 0 {
             updated.lastPricePerBaseUnit = pricePerBaseUnit
@@ -221,6 +251,52 @@ final class PantryViewModel {
             try await fridgeRepository.upsert(updated)
             await load()
             await onFridgeChanged()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func createVariant(
+        for product: Product,
+        name: String,
+        brand: String? = nil,
+        caloriesPer100: Double? = nil,
+        proteinPer100: Double? = nil,
+        fatPer100: Double? = nil,
+        carbsPer100: Double? = nil
+    ) async -> ProductVariant? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let trimmedBrand = brand?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let variant = ProductVariant(
+            householdID: householdID,
+            productID: product.id,
+            name: trimmed,
+            brand: (trimmedBrand?.isEmpty == true) ? nil : trimmedBrand,
+            caloriesPer100: caloriesPer100,
+            proteinPer100: proteinPer100,
+            fatPer100: fatPer100,
+            carbsPer100: carbsPer100
+        )
+        do {
+            try await productVariantRepository.save(variant)
+            await load()
+            return variant
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
+    func toggleDefaultVariant(_ variant: ProductVariant) async {
+        let nextID: UUID? = variant.isDefaultChoice ? nil : variant.id
+        do {
+            try await productVariantRepository.setDefaultChoice(
+                variantID: nextID,
+                forProductID: variant.productID,
+                householdID: householdID
+            )
+            await load()
         } catch {
             errorMessage = error.localizedDescription
         }

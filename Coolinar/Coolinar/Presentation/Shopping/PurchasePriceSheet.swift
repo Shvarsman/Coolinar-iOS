@@ -82,7 +82,7 @@ struct PurchasePriceSheet: View {
                             category: requirement.product.category,
                             size: 72
                         )
-                        Text(requirement.product.name)
+                        Text(requirement.displayName)
                             .font(.title3.weight(.semibold))
                     }
                     .padding(.top, 4)

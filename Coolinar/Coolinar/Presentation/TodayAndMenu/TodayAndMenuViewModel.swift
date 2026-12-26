@@ -90,6 +90,7 @@ final class TodayAndMenuViewModel {
     private let mealPlanRepository: MealPlanRepository
     private let recipeRepository: RecipeRepository
     private let productRepository: ProductRepository
+    private let productVariantRepository: ProductVariantRepository
     private let fridgeRepository: FridgeRepository
     private let plannerSettingsRepository: PlannerSettingsRepository
 
@@ -101,6 +102,7 @@ final class TodayAndMenuViewModel {
     private(set) var allProducts: [Product] = []
     private(set) var recipesByID: [UUID: Recipe] = [:]
     private(set) var productsByID: [UUID: Product] = [:]
+    private(set) var variantsByID: [UUID: ProductVariant] = [:]
     private(set) var fridgeItems: [FridgeItem] = []
     private(set) var chronologicalAvailabilityBySlotID: [UUID: RecipeAvailability] = [:]
     private(set) var settings: PlannerSettings
@@ -118,6 +120,7 @@ final class TodayAndMenuViewModel {
         self.mealPlanRepository = dependencies.mealPlanRepository
         self.recipeRepository = dependencies.recipeRepository
         self.productRepository = dependencies.productRepository
+        self.productVariantRepository = dependencies.productVariantRepository
         self.fridgeRepository = dependencies.fridgeRepository
         self.plannerSettingsRepository = dependencies.plannerSettingsRepository
         self.settings = PlannerSettings(householdID: dependencies.currentHouseholdID)
@@ -191,7 +194,8 @@ final class TodayAndMenuViewModel {
         return NutritionEngine.summarizeDayNutrition(
             slots: daySlots,
             recipesByID: recipesByID,
-            productsByID: productsByID
+            productsByID: productsByID,
+            variantsByID: variantsByID
         )
     }
 
@@ -280,7 +284,8 @@ final class TodayAndMenuViewModel {
                 recipe: recipe,
                 servings: slot.servings,
                 productsByID: productsByID,
-                fridgeItems: fridgeItems
+                fridgeItems: fridgeItems,
+                variantsByID: variantsByID
             )
             let state: MealSlotAvailabilityState
             if slot.status.isCooked {
@@ -297,7 +302,8 @@ final class TodayAndMenuViewModel {
             let nutrition = NutritionEngine.estimateRecipeNutrition(
                 recipe: recipe,
                 servings: slot.servings,
-                productsByID: productsByID
+                productsByID: productsByID,
+                variantsByID: variantsByID
             )
             let kcalPerServing = nutrition.hasData ? Int(nutrition.perServing.calories.rounded()) : nil
 
@@ -354,11 +360,12 @@ final class TodayAndMenuViewModel {
             async let slotsTask = mealPlanRepository.fetchSlots(householdID: householdID, from: start, to: end)
             async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
             async let productsTask = productRepository.fetchAll(householdID: householdID)
+            async let variantsTask = productVariantRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
             async let settingsTask = plannerSettingsRepository.fetch(householdID: householdID)
 
-            let (slots, recipes, products, fridge, loadedSettings) = try await (
-                slotsTask, recipesTask, productsTask, fridgeTask, settingsTask
+            let (slots, recipes, products, variants, fridge, loadedSettings) = try await (
+                slotsTask, recipesTask, productsTask, variantsTask, fridgeTask, settingsTask
             )
 
             self.allSlots = slots
@@ -366,6 +373,7 @@ final class TodayAndMenuViewModel {
             self.allProducts = products
             self.recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
             self.productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
+            self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
             self.fridgeItems = fridge
             self.chronologicalAvailabilityBySlotID = CostAndDeductionEngine.evaluateChronologicalAvailability(
                 slots: slots,

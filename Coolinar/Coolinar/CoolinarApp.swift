@@ -10,6 +10,7 @@ struct CoolinarApp: App {
     init() {
         let schema = Schema([
             ProductEntity.self,
+            ProductVariantEntity.self,
             FridgeItemEntity.self,
             RecipeEntity.self,
             PreparedDishEntity.self,

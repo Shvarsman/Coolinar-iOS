@@ -17,6 +17,7 @@ final class AppDependencies {
     let notificationManager: ExpirationNotificationManager
 
     let productRepository: ProductRepository
+    let productVariantRepository: ProductVariantRepository
     let fridgeRepository: FridgeRepository
     let recipeRepository: RecipeRepository
     let preparedDishRepository: PreparedDishRepository
@@ -74,6 +75,7 @@ final class AppDependencies {
         }
 
         self.productRepository = LocalProductRepository(context: context, onLocalMutation: mutationHook)
+        self.productVariantRepository = LocalProductVariantRepository(context: context, onLocalMutation: mutationHook)
         self.fridgeRepository = LocalFridgeRepository(context: context, onLocalMutation: mutationHook)
         self.recipeRepository = LocalRecipeRepository(context: context, onLocalMutation: mutationHook)
         self.preparedDishRepository = LocalPreparedDishRepository(context: context, onLocalMutation: mutationHook)
@@ -134,16 +136,27 @@ final class AppDependencies {
             }
         }
 
+        if let variants = try? context.fetch(
+            FetchDescriptor<ProductVariantEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in variants {
+                item.householdID = newID
+            }
+        }
+
         let existingNewFridge = (try? context.fetch(
             FetchDescriptor<FridgeItemEntity>(predicate: #Predicate { $0.householdID == newID && $0.deletedAt == nil })
         )) ?? []
-        var existingByProductID = Dictionary(uniqueKeysWithValues: existingNewFridge.map { ($0.productID, $0) })
+        var existingByKey = Dictionary(
+            uniqueKeysWithValues: existingNewFridge.map { (FridgeVariantKey(productID: $0.productID, variantID: $0.variantID), $0) }
+        )
 
         if let fridgeItems = try? context.fetch(
             FetchDescriptor<FridgeItemEntity>(predicate: #Predicate { $0.householdID == oldID })
         ) {
             for item in fridgeItems {
-                if item.deletedAt == nil, let existing = existingByProductID[item.productID] {
+                let key = FridgeVariantKey(productID: item.productID, variantID: item.variantID)
+                if item.deletedAt == nil, let existing = existingByKey[key] {
                     existing.quantityInBaseUnit += item.quantityInBaseUnit
                     if existing.lastPricePerBaseUnit == nil {
                         existing.lastPricePerBaseUnit = item.lastPricePerBaseUnit
@@ -153,7 +166,7 @@ final class AppDependencies {
                 } else {
                     item.householdID = newID
                     if item.deletedAt == nil {
-                        existingByProductID[item.productID] = item
+                        existingByKey[key] = item
                     }
                 }
             }

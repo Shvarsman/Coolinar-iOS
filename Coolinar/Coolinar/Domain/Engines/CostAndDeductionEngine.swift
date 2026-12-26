@@ -22,21 +22,53 @@ public struct PurchaseCompletionResult: Sendable, Equatable {
     public let purchaseRecord: PurchaseRecord
 }
 
+public struct FridgeVariantKey: Hashable, Sendable {
+    public let productID: UUID
+    public let variantID: UUID?
+
+    public init(productID: UUID, variantID: UUID? = nil) {
+        self.productID = productID
+        self.variantID = variantID
+    }
+}
+
 /// Движок расчёта себестоимости, списания продуктов при готовке и оприходования покупок.
 public enum CostAndDeductionEngine {
+
+    /// Возвращает активные остатки для `(productID, variantID)`, отсортированные по ближайшему сроку годности.
+    /// При `variantID == nil` («Любое») возвращаются все активные записи этого базового продукта.
+    private static func sortedActiveFridgeItems(
+        productID: UUID,
+        variantID: UUID?,
+        from items: [FridgeItem]
+    ) -> [FridgeItem] {
+        items
+            .filter { item in
+                guard item.deletedAt == nil, item.productID == productID else { return false }
+                if let variantID {
+                    return item.variantID == variantID
+                }
+                return true
+            }
+            .sorted { lhs, rhs in
+                let lExp = lhs.expiresAt ?? .distantFuture
+                let rExp = rhs.expiresAt ?? .distantFuture
+                if lExp != rExp { return lExp < rExp }
+                if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt < rhs.updatedAt }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+    }
 
     public static func estimateRecipeCost(
         recipe: Recipe,
         servings: Int,
         productsByID: [UUID: Product],
-        fridgeItems: [FridgeItem]
+        fridgeItems: [FridgeItem],
+        variantsByID: [UUID: ProductVariant] = [:]
     ) -> RecipeCostEstimate {
         let targetServings = max(1, servings)
         let scale = Double(targetServings) / Double(max(1, recipe.baseServings))
-        let fridgeByProduct = Dictionary(
-            fridgeItems.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
-            uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }
-        )
+        let activeFridge = fridgeItems.filter { $0.deletedAt == nil }
 
         var totalCost: Double = 0
         var hasAnyPrice = false
@@ -57,14 +89,34 @@ public enum CostAndDeductionEngine {
                 continue
             }
 
-            let fridgeItem = fridgeByProduct[product.id]
-            let available = fridgeItem?.quantityInBaseUnit ?? 0
+            let matching = sortedActiveFridgeItems(
+                productID: product.id,
+                variantID: ingredient.variantID,
+                from: activeFridge
+            )
+            let available = matching.reduce(0) { $0 + max(0, $1.quantityInBaseUnit) }
 
             if !ingredient.isOptional && available + 0.0001 < exactNeeded {
                 missingCount += 1
             }
 
-            if let unitPrice = fridgeItem?.lastPricePerBaseUnit {
+            let unitPrice: Double? = {
+                if let priced = matching.first(where: { $0.lastPricePerBaseUnit != nil })?.lastPricePerBaseUnit {
+                    return priced
+                }
+                if ingredient.variantID == nil,
+                   let defaultVariant = variantsByID.values.first(where: {
+                       $0.deletedAt == nil && $0.productID == product.id && $0.isDefaultChoice
+                   }),
+                   let defaultMatch = activeFridge.first(where: {
+                       $0.productID == product.id && $0.variantID == defaultVariant.id && $0.lastPricePerBaseUnit != nil
+                   }) {
+                    return defaultMatch.lastPricePerBaseUnit
+                }
+                return nil
+            }()
+
+            if let unitPrice {
                 totalCost += unitPrice * exactNeeded
                 hasAnyPrice = true
             } else if !ingredient.isOptional {
@@ -86,14 +138,14 @@ public enum CostAndDeductionEngine {
     public static func estimateProductSlotCost(
         product: Product,
         quantityInBaseUnit: Double,
-        fridgeItems: [FridgeItem]
+        fridgeItems: [FridgeItem],
+        variantID: UUID? = nil
     ) -> RecipeCostEstimate {
         let needed = max(0, quantityInBaseUnit)
-        let fridgeItem = fridgeItems
-            .filter { $0.deletedAt == nil && $0.productID == product.id }
-            .max(by: { $0.updatedAt < $1.updatedAt })
-        let available = fridgeItem?.quantityInBaseUnit ?? 0
-        let totalCost = fridgeItem?.lastPricePerBaseUnit.map { $0 * needed }
+        let matching = sortedActiveFridgeItems(productID: product.id, variantID: variantID, from: fridgeItems)
+        let available = matching.reduce(0) { $0 + max(0, $1.quantityInBaseUnit) }
+        let unitPrice = matching.first(where: { $0.lastPricePerBaseUnit != nil })?.lastPricePerBaseUnit
+        let totalCost = unitPrice.map { $0 * needed }
         let isAvailable = available + 0.0001 >= needed
 
         return RecipeCostEstimate(
@@ -108,11 +160,10 @@ public enum CostAndDeductionEngine {
         productID: UUID,
         quantityInBaseUnit: Double,
         fridgeItems: [FridgeItem],
+        variantID: UUID? = nil,
         now: Date = Date()
     ) -> FridgeItem? {
-        guard var item = fridgeItems
-            .filter({ $0.deletedAt == nil && $0.productID == productID })
-            .max(by: { $0.updatedAt < $1.updatedAt })
+        guard var item = sortedActiveFridgeItems(productID: productID, variantID: variantID, from: fridgeItems).first
         else {
             return nil
         }
@@ -126,11 +177,10 @@ public enum CostAndDeductionEngine {
         productID: UUID,
         quantityInBaseUnit: Double,
         fridgeItems: [FridgeItem],
+        variantID: UUID? = nil,
         now: Date = Date()
     ) -> FridgeItem? {
-        guard var item = fridgeItems
-            .filter({ $0.deletedAt == nil && $0.productID == productID })
-            .max(by: { $0.updatedAt < $1.updatedAt })
+        guard var item = sortedActiveFridgeItems(productID: productID, variantID: variantID, from: fridgeItems).first
         else {
             return nil
         }
@@ -141,40 +191,62 @@ public enum CostAndDeductionEngine {
     }
 
     /// Атомарное списание ингредиентов для одного или нескольких блюд без создания `PreparedDish`.
+    /// Для `variantID == nil` («Любое») списывается жадно в порядке ближайшего срока годности (`expiresAt`).
     public static func deductIngredients(
         dishes: [(recipe: Recipe, servings: Int)],
         productsByID: [UUID: Product],
         fridgeItems: [FridgeItem],
         now: Date = Date()
     ) -> [FridgeItem] {
-        var fridgeByProduct = Dictionary(
-            fridgeItems.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
-            uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }
+        var workingByID = Dictionary(
+            uniqueKeysWithValues: fridgeItems.filter { $0.deletedAt == nil }.map { ($0.id, $0) }
         )
+        var modifiedIDs: Set<UUID> = []
 
         for entry in dishes {
             let targetServings = max(1, entry.servings)
             let scale = Double(targetServings) / Double(max(1, entry.recipe.baseServings))
 
-            for ingredient in entry.recipe.ingredients {
+            // Сначала списываем строгие варианты, затем «Любое»
+            let orderedIngredients = entry.recipe.ingredients.sorted { lhs, rhs in
+                (lhs.variantID != nil && rhs.variantID == nil)
+            }
+
+            for ingredient in orderedIngredients {
                 guard let product = productsByID[ingredient.productID],
                       let exactNeeded = UnitConverter.toBaseUnit(
                         quantity: ingredient.quantity * scale,
                         from: ingredient.unit,
                         expectedBaseUnit: product.baseUnit
                       ),
-                      var item = fridgeByProduct[product.id]
+                      exactNeeded > 0
                 else {
                     continue
                 }
 
-                item.quantityInBaseUnit = max(0, item.quantityInBaseUnit - exactNeeded)
-                item.updatedAt = now
-                fridgeByProduct[product.id] = item
+                var remainingToDeduct = exactNeeded
+                let candidates = sortedActiveFridgeItems(
+                    productID: product.id,
+                    variantID: ingredient.variantID,
+                    from: Array(workingByID.values)
+                )
+
+                for candidate in candidates where remainingToDeduct > 0.0001 {
+                    guard var item = workingByID[candidate.id], item.quantityInBaseUnit > 0 else { continue }
+                    let taken = min(item.quantityInBaseUnit, remainingToDeduct)
+                    item.quantityInBaseUnit = max(0, item.quantityInBaseUnit - taken)
+                    item.updatedAt = now
+                    workingByID[item.id] = item
+                    modifiedIDs.insert(item.id)
+                    remainingToDeduct -= taken
+                }
             }
         }
 
-        return Array(fridgeByProduct.values)
+        if modifiedIDs.isEmpty {
+            return Array(workingByID.values)
+        }
+        return modifiedIDs.compactMap { workingByID[$0] }
     }
 
     /// Атомарный расчёт списания продуктов при готовке партии и создания `PreparedDish`.
@@ -186,29 +258,12 @@ public enum CostAndDeductionEngine {
         now: Date = Date()
     ) -> CookBatchResult {
         let targetServings = max(1, cookedServings)
-        let scale = Double(targetServings) / Double(max(1, recipe.baseServings))
-
-        var fridgeByProduct = Dictionary(
-            fridgeItems.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
-            uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }
+        let updatedItems = deductIngredients(
+            dishes: [(recipe: recipe, servings: targetServings)],
+            productsByID: productsByID,
+            fridgeItems: fridgeItems,
+            now: now
         )
-
-        for ingredient in recipe.ingredients {
-            guard let product = productsByID[ingredient.productID],
-                  let exactNeeded = UnitConverter.toBaseUnit(
-                    quantity: ingredient.quantity * scale,
-                    from: ingredient.unit,
-                    expectedBaseUnit: product.baseUnit
-                  ),
-                  var item = fridgeByProduct[product.id]
-            else {
-                continue
-            }
-
-            item.quantityInBaseUnit = max(0, item.quantityInBaseUnit - exactNeeded)
-            item.updatedAt = now
-            fridgeByProduct[product.id] = item
-        }
 
         let dish = PreparedDish(
             householdID: recipe.householdID,
@@ -220,7 +275,7 @@ public enum CostAndDeductionEngine {
         )
 
         return CookBatchResult(
-            updatedFridgeItems: Array(fridgeByProduct.values),
+            updatedFridgeItems: updatedItems,
             preparedDish: dish
         )
     }
@@ -244,20 +299,24 @@ public enum CostAndDeductionEngine {
         purchasedQuantityInBaseUnit: Double,
         totalPrice: Double,
         existingFridgeItem: FridgeItem?,
+        variantID: UUID? = nil,
         purchasedAt: Date = Date(),
         purchasedBy: UUID? = nil
     ) -> PurchaseCompletionResult {
         let safeQuantity = max(0, purchasedQuantityInBaseUnit)
         let safePrice = max(0, totalPrice)
         let unitPrice = safeQuantity > 0 ? safePrice / safeQuantity : 0
+        let resolvedVariantID = variantID ?? existingFridgeItem?.variantID
 
         var item = existingFridgeItem ?? FridgeItem(
             householdID: householdID,
             productID: product.id,
+            variantID: resolvedVariantID,
             quantityInBaseUnit: 0,
             lastPricePerBaseUnit: nil,
             updatedAt: purchasedAt
         )
+        item.variantID = resolvedVariantID
         item.quantityInBaseUnit += safeQuantity
         if safeQuantity > 0 {
             item.lastPricePerBaseUnit = unitPrice
@@ -267,6 +326,7 @@ public enum CostAndDeductionEngine {
         let record = PurchaseRecord(
             householdID: householdID,
             productID: product.id,
+            variantID: resolvedVariantID,
             itemName: product.name,
             quantityInBaseUnit: safeQuantity,
             totalPrice: safePrice,
@@ -353,7 +413,8 @@ public enum CostAndDeductionEngine {
 
     /// Рассчитывает виртуальное наличие продуктов для активных запланированных слотов (`.planned`)
     /// начиная с `referenceDate` в порядке `(день, приём пищи, updatedAt, id)`.
-    /// Реальные `fridgeItems` не изменяются.
+    /// Строгие `variantID` бронируют только свою разновидность; `variantID == nil` («Любое»)
+    /// бронирует любые остатки продукта в порядке ближайшего срока годности.
     public static func evaluateChronologicalAvailability(
         slots: [MealSlot],
         recipesByID: [UUID: Recipe],
@@ -363,11 +424,15 @@ public enum CostAndDeductionEngine {
         calendar: Calendar = .current
     ) -> [UUID: RecipeAvailability] {
         let startDay = calendar.startOfDay(for: referenceDate)
-        let fridgeByProduct = Dictionary(
-            fridgeItems.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
-            uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }
-        )
-        var remainingByProductID: [UUID: Double] = fridgeByProduct.mapValues { max(0, $0.quantityInBaseUnit) }
+        var virtualFridge = fridgeItems
+            .filter { $0.deletedAt == nil }
+            .sorted { lhs, rhs in
+                let lExp = lhs.expiresAt ?? .distantFuture
+                let rExp = rhs.expiresAt ?? .distantFuture
+                if lExp != rExp { return lExp < rExp }
+                if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt < rhs.updatedAt }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
 
         let mealOrder: [MealType: Int] = [.breakfast: 0, .lunch: 1, .dinner: 2, .snack: 3]
         let plannedSlots = slots
@@ -392,8 +457,8 @@ public enum CostAndDeductionEngine {
         for slot in plannedSlots {
             if let recipeID = slot.recipeID, let recipe = recipesByID[recipeID] {
                 let scale = Double(max(1, slot.servings)) / Double(max(1, recipe.baseServings))
-                var requiredByProductID: [UUID: Double] = [:]
-                var optionalOnlyProductIDs: Set<UUID> = []
+                var requiredByKey: [FridgeVariantKey: Double] = [:]
+                var optionalOnlyKeys: Set<FridgeVariantKey> = []
 
                 for ingredient in recipe.ingredients {
                     guard let product = productsByID[ingredient.productID],
@@ -406,43 +471,73 @@ public enum CostAndDeductionEngine {
                         continue
                     }
 
-                    requiredByProductID[product.id, default: 0] += exactNeeded
+                    let key = FridgeVariantKey(productID: product.id, variantID: ingredient.variantID)
+                    requiredByKey[key, default: 0] += exactNeeded
                     if !ingredient.isOptional {
-                        optionalOnlyProductIDs.remove(product.id)
-                    } else if requiredByProductID[product.id] == exactNeeded {
-                        optionalOnlyProductIDs.insert(product.id)
+                        optionalOnlyKeys.remove(key)
+                    } else if requiredByKey[key] == exactNeeded {
+                        optionalOnlyKeys.insert(key)
                     }
+                }
+
+                // Для детерминированного учёта строгие варианты проверяем и списываем раньше «Любое»
+                let orderedKeys = requiredByKey.keys.sorted { lhs, rhs in
+                    if (lhs.variantID != nil) != (rhs.variantID != nil) {
+                        return lhs.variantID != nil
+                    }
+                    if lhs.productID != rhs.productID {
+                        return lhs.productID.uuidString < rhs.productID.uuidString
+                    }
+                    return (lhs.variantID?.uuidString ?? "") < (rhs.variantID?.uuidString ?? "")
                 }
 
                 var missingCount = 0
-                for (productID, needed) in requiredByProductID {
-                    if !optionalOnlyProductIDs.contains(productID) {
-                        let available = remainingByProductID[productID] ?? 0
-                        if available + 0.0001 < needed {
-                            missingCount += 1
-                        }
+                for key in orderedKeys {
+                    let needed = requiredByKey[key] ?? 0
+                    let available = availableQuantity(for: key, in: virtualFridge)
+                    if !optionalOnlyKeys.contains(key) && available + 0.0001 < needed {
+                        missingCount += 1
                     }
+                    consumeVirtual(key: key, quantity: needed, in: &virtualFridge)
                 }
 
                 result[slot.id] = missingCount == 0 ? .readyToCook : .missingIngredients(count: missingCount)
-
-                for (productID, needed) in requiredByProductID {
-                    let available = remainingByProductID[productID] ?? 0
-                    remainingByProductID[productID] = max(0, available - needed)
-                }
             } else if let productID = slot.productID,
                       slot.recipeID == nil,
                       let qty = slot.productQuantityInBaseUnit,
                       qty > 0,
                       let product = productsByID[productID],
                       product.deletedAt == nil {
-                let available = remainingByProductID[productID] ?? 0
-                let isAvailable = available + 0.0001 >= qty
-                result[slot.id] = isAvailable ? .readyToCook : .missingIngredients(count: 1)
-                remainingByProductID[productID] = max(0, available - qty)
+                let key = FridgeVariantKey(productID: productID, variantID: nil)
+                let available = availableQuantity(for: key, in: virtualFridge)
+                result[slot.id] = (available + 0.0001 >= qty) ? .readyToCook : .missingIngredients(count: 1)
+                consumeVirtual(key: key, quantity: qty, in: &virtualFridge)
             }
         }
 
         return result
+    }
+
+    private static func availableQuantity(for key: FridgeVariantKey, in items: [FridgeItem]) -> Double {
+        items.reduce(0) { sum, item in
+            guard item.productID == key.productID else { return sum }
+            if let variantID = key.variantID, item.variantID != variantID {
+                return sum
+            }
+            return sum + max(0, item.quantityInBaseUnit)
+        }
+    }
+
+    private static func consumeVirtual(key: FridgeVariantKey, quantity: Double, in items: inout [FridgeItem]) {
+        var remaining = quantity
+        for idx in items.indices where remaining > 0.0001 {
+            guard items[idx].productID == key.productID else { continue }
+            if let variantID = key.variantID, items[idx].variantID != variantID {
+                continue
+            }
+            let taken = min(items[idx].quantityInBaseUnit, remaining)
+            items[idx].quantityInBaseUnit = max(0, items[idx].quantityInBaseUnit - taken)
+            remaining -= taken
+        }
     }
 }

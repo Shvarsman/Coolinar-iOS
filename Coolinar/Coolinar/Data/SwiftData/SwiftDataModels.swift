@@ -84,10 +84,81 @@ final class ProductEntity {
 }
 
 @Model
+final class ProductVariantEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID?
+    var productID: UUID
+    var name: String
+    var brand: String?
+    var packageSizeInBaseUnit: Double?
+    var caloriesPer100: Double?
+    var proteinPer100: Double?
+    var fatPer100: Double?
+    var carbsPer100: Double?
+    var isDefaultChoice: Bool = false
+    var aliasesData: Data = Data()
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    init(from domain: ProductVariant) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.productID = domain.productID
+        self.name = domain.name
+        self.brand = domain.brand
+        self.packageSizeInBaseUnit = domain.packageSizeInBaseUnit
+        self.caloriesPer100 = domain.caloriesPer100
+        self.proteinPer100 = domain.proteinPer100
+        self.fatPer100 = domain.fatPer100
+        self.carbsPer100 = domain.carbsPer100
+        self.isDefaultChoice = domain.isDefaultChoice
+        self.aliasesData = (try? JSONEncoder().encode(domain.aliases)) ?? Data()
+        self.updatedAt = domain.updatedAt
+        self.deletedAt = domain.deletedAt
+    }
+
+    func apply(from domain: ProductVariant) {
+        householdID = domain.householdID
+        name = domain.name
+        brand = domain.brand
+        packageSizeInBaseUnit = domain.packageSizeInBaseUnit
+        caloriesPer100 = domain.caloriesPer100
+        proteinPer100 = domain.proteinPer100
+        fatPer100 = domain.fatPer100
+        carbsPer100 = domain.carbsPer100
+        isDefaultChoice = domain.isDefaultChoice
+        aliasesData = (try? JSONEncoder().encode(domain.aliases)) ?? Data()
+        updatedAt = domain.updatedAt
+        deletedAt = domain.deletedAt
+    }
+
+    func toDomain() -> ProductVariant {
+        let aliases = (try? JSONDecoder().decode([String].self, from: aliasesData)) ?? []
+        return ProductVariant(
+            id: id,
+            householdID: householdID,
+            productID: productID,
+            name: name,
+            brand: brand,
+            packageSizeInBaseUnit: packageSizeInBaseUnit,
+            caloriesPer100: caloriesPer100,
+            proteinPer100: proteinPer100,
+            fatPer100: fatPer100,
+            carbsPer100: carbsPer100,
+            isDefaultChoice: isDefaultChoice,
+            aliases: aliases,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        )
+    }
+}
+
+@Model
 final class FridgeItemEntity {
     @Attribute(.unique) var id: UUID
     var householdID: UUID
     var productID: UUID
+    var variantID: UUID?
     var quantityInBaseUnit: Double
     var lastPricePerBaseUnit: Double?
     var expiresAt: Date?
@@ -98,6 +169,7 @@ final class FridgeItemEntity {
         self.id = domain.id
         self.householdID = domain.householdID
         self.productID = domain.productID
+        self.variantID = domain.variantID
         self.quantityInBaseUnit = domain.quantityInBaseUnit
         self.lastPricePerBaseUnit = domain.lastPricePerBaseUnit
         self.expiresAt = domain.expiresAt
@@ -108,6 +180,7 @@ final class FridgeItemEntity {
     func apply(from domain: FridgeItem) {
         householdID = domain.householdID
         productID = domain.productID
+        variantID = domain.variantID
         quantityInBaseUnit = domain.quantityInBaseUnit
         lastPricePerBaseUnit = domain.lastPricePerBaseUnit
         expiresAt = domain.expiresAt
@@ -120,6 +193,7 @@ final class FridgeItemEntity {
             id: id,
             householdID: householdID,
             productID: productID,
+            variantID: variantID,
             quantityInBaseUnit: quantityInBaseUnit,
             lastPricePerBaseUnit: lastPricePerBaseUnit,
             expiresAt: expiresAt,
@@ -319,6 +393,7 @@ final class ShoppingListItemEntity {
     @Attribute(.unique) var id: UUID
     var householdID: UUID
     var productID: UUID?
+    var variantID: UUID?
     var customName: String?
     var quantityInBaseUnit: Double?
     var displayUnitRaw: String?
@@ -333,6 +408,7 @@ final class ShoppingListItemEntity {
         self.id = domain.id
         self.householdID = domain.householdID
         self.productID = domain.productID
+        self.variantID = domain.variantID
         self.customName = domain.customName
         self.quantityInBaseUnit = domain.quantityInBaseUnit
         self.displayUnitRaw = domain.displayUnit?.rawValue
@@ -345,6 +421,7 @@ final class ShoppingListItemEntity {
     }
 
     func apply(from domain: ShoppingListItem) {
+        variantID = domain.variantID
         customName = domain.customName
         quantityInBaseUnit = domain.quantityInBaseUnit
         displayUnitRaw = domain.displayUnit?.rawValue
@@ -361,6 +438,7 @@ final class ShoppingListItemEntity {
             id: id,
             householdID: householdID,
             productID: productID,
+            variantID: variantID,
             customName: customName,
             quantityInBaseUnit: quantityInBaseUnit,
             displayUnit: displayUnitRaw.flatMap(MeasurementUnit.init(rawValue:)),
@@ -379,6 +457,7 @@ final class PurchaseRecordEntity {
     @Attribute(.unique) var id: UUID
     var householdID: UUID
     var productID: UUID?
+    var variantID: UUID?
     var itemName: String
     var quantityInBaseUnit: Double
     var totalPrice: Double
@@ -390,6 +469,7 @@ final class PurchaseRecordEntity {
         self.id = domain.id
         self.householdID = domain.householdID
         self.productID = domain.productID
+        self.variantID = domain.variantID
         self.itemName = domain.itemName
         self.quantityInBaseUnit = domain.quantityInBaseUnit
         self.totalPrice = domain.totalPrice
@@ -403,6 +483,7 @@ final class PurchaseRecordEntity {
             id: id,
             householdID: householdID,
             productID: productID,
+            variantID: variantID,
             itemName: itemName,
             quantityInBaseUnit: quantityInBaseUnit,
             totalPrice: totalPrice,

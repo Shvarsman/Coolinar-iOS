@@ -122,10 +122,11 @@ struct ShoppingListView: View {
         .sheet(item: $activeRequirement) { req in
             PurchasePriceSheet(
                 requirement: req,
-                existingPending: viewModel.checkedRequirements[req.product.id]
+                existingPending: viewModel.checkedRequirements[req.id]
             ) { qtyInBase, totalPrice in
                 viewModel.markRequirementPurchased(
                     product: req.product,
+                    variantID: req.variant?.id,
                     quantityInBaseUnit: qtyInBase,
                     totalPrice: totalPrice
                 )
@@ -152,11 +153,11 @@ struct ShoppingListView: View {
     }
 
     private var uncheckedRequirements: [ShoppingRequirement] {
-        viewModel.calculation.requirements.filter { viewModel.checkedRequirements[$0.product.id] == nil }
+        viewModel.calculation.requirements.filter { viewModel.checkedRequirements[$0.id] == nil }
     }
 
     private var checkedRequirementsList: [ShoppingRequirement] {
-        viewModel.calculation.requirements.filter { viewModel.checkedRequirements[$0.product.id] != nil }
+        viewModel.calculation.requirements.filter { viewModel.checkedRequirements[$0.id] != nil }
     }
 
     private var uncheckedManualItems: [ShoppingListItem] {
@@ -168,13 +169,13 @@ struct ShoppingListView: View {
     }
 
     private func requirementRow(_ req: ShoppingRequirement) -> some View {
-        let pending = viewModel.checkedRequirements[req.product.id]
+        let pending = viewModel.checkedRequirements[req.id]
         let isChecked = pending != nil
 
         return HStack(spacing: 12) {
             Button {
                 if isChecked {
-                    viewModel.uncheckRequirement(productID: req.product.id)
+                    viewModel.uncheckRequirement(id: req.id)
                 } else {
                     activeRequirement = req
                 }
@@ -184,12 +185,12 @@ struct ShoppingListView: View {
                     .foregroundStyle(isChecked ? CoolinarTheme.olive : .secondary)
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("shopping.check.\(req.product.name)")
+            .accessibilityIdentifier("shopping.check.\(req.displayName)")
 
             ProductIconView(iconName: req.product.iconName, category: req.product.category, size: 32)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(req.product.name)
+                Text(req.displayName)
                     .font(.body)
                     .strikethrough(isChecked)
                     .foregroundStyle(isChecked ? .secondary : .primary)

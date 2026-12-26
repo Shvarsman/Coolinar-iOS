@@ -47,6 +47,7 @@ final class RecipesViewModel {
     let householdID: UUID
     private let recipeRepository: RecipeRepository
     private let productRepository: ProductRepository
+    private let productVariantRepository: ProductVariantRepository
     private let fridgeRepository: FridgeRepository
     private let preparedDishRepository: PreparedDishRepository
 
@@ -58,6 +59,9 @@ final class RecipesViewModel {
     private(set) var items: [RecipeDisplayItem] = []
     private(set) var productsByID: [UUID: Product] = [:]
     private(set) var allProducts: [Product] = []
+    private(set) var allVariants: [ProductVariant] = []
+    private(set) var variantsByID: [UUID: ProductVariant] = [:]
+    private(set) var variantsByProductID: [UUID: [ProductVariant]] = [:]
     private(set) var fridgeItems: [FridgeItem] = []
     var errorMessage: String?
 
@@ -65,6 +69,7 @@ final class RecipesViewModel {
         self.householdID = dependencies.currentHouseholdID
         self.recipeRepository = dependencies.recipeRepository
         self.productRepository = dependencies.productRepository
+        self.productVariantRepository = dependencies.productVariantRepository
         self.fridgeRepository = dependencies.fridgeRepository
         self.preparedDishRepository = dependencies.preparedDishRepository
     }
@@ -88,11 +93,15 @@ final class RecipesViewModel {
         do {
             async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
             async let productsTask = productRepository.fetchAll(householdID: householdID)
+            async let variantsTask = productVariantRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
 
-            let (recipes, products, fridge) = try await (recipesTask, productsTask, fridgeTask)
+            let (recipes, products, variants, fridge) = try await (recipesTask, productsTask, variantsTask, fridgeTask)
             self.allProducts = products
             self.productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
+            self.allVariants = variants
+            self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
+            self.variantsByProductID = Dictionary(grouping: variants, by: \.productID)
             self.fridgeItems = fridge
 
             self.items = recipes.map { recipe in
@@ -100,12 +109,14 @@ final class RecipesViewModel {
                     recipe: recipe,
                     servings: recipe.baseServings,
                     productsByID: productsByID,
-                    fridgeItems: fridge
+                    fridgeItems: fridge,
+                    variantsByID: variantsByID
                 )
                 let nutrition = NutritionEngine.estimateRecipeNutrition(
                     recipe: recipe,
                     servings: recipe.baseServings,
-                    productsByID: productsByID
+                    productsByID: productsByID,
+                    variantsByID: variantsByID
                 )
                 return RecipeDisplayItem(recipe: recipe, estimate: estimate, nutrition: nutrition)
             }

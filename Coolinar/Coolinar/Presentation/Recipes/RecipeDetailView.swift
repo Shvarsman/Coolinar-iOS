@@ -127,6 +127,7 @@ struct RecipeDetailView: View {
                 householdID: viewModel.householdID,
                 existingRecipe: currentRecipe,
                 products: viewModel.allProducts,
+                variantsByProductID: viewModel.variantsByProductID,
                 fridgeProductIDs: viewModel.fridgeProductIDs
             ) { updated in
                 await viewModel.saveRecipe(updated)
@@ -258,13 +259,23 @@ struct RecipeDetailView: View {
                             from: ing.unit,
                             expectedBaseUnit: product.baseUnit
                         )
-                        let available = fridgeByProduct[product.id] ?? 0
+                        let available: Double = {
+                            if let variantID = ing.variantID {
+                                return viewModel.fridgeItems
+                                    .filter { $0.deletedAt == nil && $0.productID == product.id && $0.variantID == variantID }
+                                    .reduce(0) { $0 + max(0, $1.quantityInBaseUnit) }
+                            }
+                            return viewModel.fridgeItems
+                                .filter { $0.deletedAt == nil && $0.productID == product.id }
+                                .reduce(0) { $0 + max(0, $1.quantityInBaseUnit) }
+                        }()
                         let enough = exactNeeded.map { available + 0.0001 >= $0 } ?? true
+                        let variant = ing.variantID.flatMap { viewModel.variantsByID[$0] }
 
                         HStack(spacing: 12) {
                             ProductIconView(iconName: product.iconName, category: product.category, size: 30)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(product.name)
+                                Text(variant.map { "\(product.name) · \($0.name)" } ?? product.name)
                                     .font(.body)
                                 if let exactNeeded, !enough, !ing.isOptional {
                                     let deficit = max(0, exactNeeded - available)

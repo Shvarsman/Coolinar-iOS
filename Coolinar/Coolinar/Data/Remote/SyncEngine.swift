@@ -154,6 +154,15 @@ final class SyncEngine {
                 didMutateLocal = true
             }
 
+            if try await syncProductVariants(
+                client: restClient,
+                token: token,
+                householdID: householdID,
+                context: context
+            ) {
+                didMutateLocal = true
+            }
+
             if try await syncRecipes(
                 client: restClient,
                 token: token,
@@ -376,6 +385,69 @@ final class SyncEngine {
         if !toPush.isEmpty {
             let returned: [ServerTimestampRow] = try await client.upsert(
                 table: "products",
+                body: toPush,
+                onConflict: "id",
+                accessToken: token
+            )
+            applyServerTimestamps(returned, to: localByID) { $0.updatedAt = $1 }
+        }
+
+        return didMutateLocal
+    }
+
+    // MARK: - 2b. Product Variants
+
+    private func syncProductVariants(
+        client: SupabaseRestClient,
+        token: String,
+        householdID: UUID,
+        context: ModelContext
+    ) async throws -> Bool {
+        let hidString = householdID.uuidString.lowercased()
+        let remoteRows: [RemoteProductVariantDTO] = try await client.fetch(
+            table: "product_variants",
+            queryItems: [URLQueryItem(name: "household_id", value: "eq.\(hidString)")],
+            accessToken: token
+        )
+
+        let localEntities = try context.fetch(
+            FetchDescriptor<ProductVariantEntity>(predicate: #Predicate { $0.householdID == householdID })
+        )
+        var localByID = Dictionary(uniqueKeysWithValues: localEntities.map { ($0.id, $0) })
+        var remoteByID: [UUID: ProductVariant] = [:]
+        var didMutateLocal = false
+
+        for dto in remoteRows {
+            let remote = dto.toDomain()
+            remoteByID[remote.id] = remote
+
+            if let local = localByID[remote.id] {
+                if isRemoteNewer(remote.updatedAt, than: local.updatedAt) {
+                    local.apply(from: remote)
+                    didMutateLocal = true
+                }
+            } else if remote.deletedAt == nil {
+                let entity = ProductVariantEntity(from: remote)
+                context.insert(entity)
+                localByID[remote.id] = entity
+                didMutateLocal = true
+            }
+        }
+
+        var toPush: [RemoteProductVariantDTO] = []
+        for local in localEntities {
+            if let remote = remoteByID[local.id] {
+                if isLocalNewer(local.updatedAt, than: remote.updatedAt) {
+                    toPush.append(RemoteProductVariantDTO(from: local.toDomain()))
+                }
+            } else {
+                toPush.append(RemoteProductVariantDTO(from: local.toDomain()))
+            }
+        }
+
+        if !toPush.isEmpty {
+            let returned: [ServerTimestampRow] = try await client.upsert(
+                table: "product_variants",
                 body: toPush,
                 onConflict: "id",
                 accessToken: token

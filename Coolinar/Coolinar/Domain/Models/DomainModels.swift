@@ -137,10 +137,81 @@ public struct Product: Identifiable, Codable, Sendable, Hashable {
     }
 }
 
+public struct ProductVariant: Identifiable, Codable, Sendable, Hashable {
+    public let id: UUID
+    public let householdID: UUID?
+    public let productID: UUID
+    public var name: String
+    public var brand: String?
+    public var packageSizeInBaseUnit: Double?
+    public var caloriesPer100: Double?
+    public var proteinPer100: Double?
+    public var fatPer100: Double?
+    public var carbsPer100: Double?
+    public var isDefaultChoice: Bool
+    public var aliases: [String]
+    public var updatedAt: Date
+    public var deletedAt: Date?
+
+    public var hasNutrition: Bool {
+        caloriesPer100 != nil || proteinPer100 != nil || fatPer100 != nil || carbsPer100 != nil
+    }
+
+    public var displayTitle: String {
+        if let brand, !brand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "\(brand) \(name)"
+        }
+        return name
+    }
+
+    public func effectiveProduct(over base: Product) -> Product {
+        guard hasNutrition else { return base }
+        var copy = base
+        copy.caloriesPer100 = caloriesPer100 ?? base.caloriesPer100
+        copy.proteinPer100 = proteinPer100 ?? base.proteinPer100
+        copy.fatPer100 = fatPer100 ?? base.fatPer100
+        copy.carbsPer100 = carbsPer100 ?? base.carbsPer100
+        return copy
+    }
+
+    public init(
+        id: UUID = UUID(),
+        householdID: UUID? = nil,
+        productID: UUID,
+        name: String,
+        brand: String? = nil,
+        packageSizeInBaseUnit: Double? = nil,
+        caloriesPer100: Double? = nil,
+        proteinPer100: Double? = nil,
+        fatPer100: Double? = nil,
+        carbsPer100: Double? = nil,
+        isDefaultChoice: Bool = false,
+        aliases: [String] = [],
+        updatedAt: Date = Date(),
+        deletedAt: Date? = nil
+    ) {
+        self.id = id
+        self.householdID = householdID
+        self.productID = productID
+        self.name = name
+        self.brand = brand
+        self.packageSizeInBaseUnit = packageSizeInBaseUnit.flatMap { $0 > 0 ? $0 : nil }
+        self.caloriesPer100 = caloriesPer100
+        self.proteinPer100 = proteinPer100
+        self.fatPer100 = fatPer100
+        self.carbsPer100 = carbsPer100
+        self.isDefaultChoice = isDefaultChoice
+        self.aliases = aliases
+        self.updatedAt = updatedAt
+        self.deletedAt = deletedAt
+    }
+}
+
 public struct FridgeItem: Identifiable, Codable, Sendable, Hashable {
     public let id: UUID
     public let householdID: UUID
     public let productID: UUID
+    public var variantID: UUID?
     public var quantityInBaseUnit: Double
     public var lastPricePerBaseUnit: Double?
     public var expiresAt: Date?
@@ -151,6 +222,7 @@ public struct FridgeItem: Identifiable, Codable, Sendable, Hashable {
         id: UUID = UUID(),
         householdID: UUID,
         productID: UUID,
+        variantID: UUID? = nil,
         quantityInBaseUnit: Double,
         lastPricePerBaseUnit: Double? = nil,
         expiresAt: Date? = nil,
@@ -160,6 +232,7 @@ public struct FridgeItem: Identifiable, Codable, Sendable, Hashable {
         self.id = id
         self.householdID = householdID
         self.productID = productID
+        self.variantID = variantID
         self.quantityInBaseUnit = max(0, quantityInBaseUnit)
         self.lastPricePerBaseUnit = lastPricePerBaseUnit
         self.expiresAt = expiresAt
@@ -320,6 +393,7 @@ public struct RecipeStep: Identifiable, Codable, Sendable, Hashable {
 public struct RecipeIngredient: Identifiable, Codable, Sendable, Hashable {
     public let id: UUID
     public let productID: UUID
+    public var variantID: UUID?
     public var quantity: Double
     public var unit: MeasurementUnit
     public var isOptional: Bool
@@ -328,6 +402,7 @@ public struct RecipeIngredient: Identifiable, Codable, Sendable, Hashable {
     public init(
         id: UUID = UUID(),
         productID: UUID,
+        variantID: UUID? = nil,
         quantity: Double,
         unit: MeasurementUnit,
         isOptional: Bool = false,
@@ -335,6 +410,7 @@ public struct RecipeIngredient: Identifiable, Codable, Sendable, Hashable {
     ) {
         self.id = id
         self.productID = productID
+        self.variantID = variantID
         self.quantity = quantity
         self.unit = unit
         self.isOptional = isOptional
@@ -507,6 +583,7 @@ public struct ShoppingListItem: Identifiable, Codable, Sendable, Hashable {
     public let id: UUID
     public let householdID: UUID
     public let productID: UUID?
+    public var variantID: UUID?
     public var customName: String?
     public var quantityInBaseUnit: Double?
     public var displayUnit: MeasurementUnit?
@@ -521,6 +598,7 @@ public struct ShoppingListItem: Identifiable, Codable, Sendable, Hashable {
         id: UUID = UUID(),
         householdID: UUID,
         productID: UUID? = nil,
+        variantID: UUID? = nil,
         customName: String? = nil,
         quantityInBaseUnit: Double? = nil,
         displayUnit: MeasurementUnit? = nil,
@@ -534,6 +612,7 @@ public struct ShoppingListItem: Identifiable, Codable, Sendable, Hashable {
         self.id = id
         self.householdID = householdID
         self.productID = productID
+        self.variantID = variantID
         self.customName = customName
         self.quantityInBaseUnit = quantityInBaseUnit
         self.displayUnit = displayUnit
@@ -550,6 +629,7 @@ public struct PurchaseRecord: Identifiable, Codable, Sendable, Hashable {
     public let id: UUID
     public let householdID: UUID
     public let productID: UUID?
+    public var variantID: UUID?
     public var itemName: String
     public var quantityInBaseUnit: Double
     public var totalPrice: Double
@@ -561,6 +641,7 @@ public struct PurchaseRecord: Identifiable, Codable, Sendable, Hashable {
         id: UUID = UUID(),
         householdID: UUID,
         productID: UUID? = nil,
+        variantID: UUID? = nil,
         itemName: String,
         quantityInBaseUnit: Double,
         totalPrice: Double,
@@ -571,6 +652,7 @@ public struct PurchaseRecord: Identifiable, Codable, Sendable, Hashable {
         self.id = id
         self.householdID = householdID
         self.productID = productID
+        self.variantID = variantID
         self.itemName = itemName
         self.quantityInBaseUnit = quantityInBaseUnit
         self.totalPrice = totalPrice

@@ -4,8 +4,11 @@ struct ProductPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let products: [Product]
+    let variantsByProductID: [UUID: [ProductVariant]]
     let onCreateCustomProduct: (String, ProductCategory, BaseUnit, Double?, Double?, Double?, Double?, Double?) async -> Product?
-    let onSelect: (Product, Double, MeasurementUnit, Double?, Date?) async -> Void
+    let onCreateVariant: (Product, String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?
+    let onToggleDefaultVariant: (ProductVariant) async -> Void
+    let onSelect: (Product, UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void
 
     @State private var searchText = ""
     @State private var selectedCategory: ProductCategory?
@@ -25,7 +28,9 @@ struct ProductPickerSheet: View {
         products.filter { product in
             let matchesCat = selectedCategory == nil || product.category == selectedCategory
             let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = query.isEmpty || product.name.localizedCaseInsensitiveContains(query)
+            let matchesSearch = query.isEmpty ||
+                product.name.localizedCaseInsensitiveContains(query) ||
+                (product.nameEn?.localizedCaseInsensitiveContains(query) == true)
             return matchesCat && matchesSearch
         }
     }
@@ -36,15 +41,21 @@ struct ProductPickerSheet: View {
                 if let product = selectedProduct {
                     ProductCardEditorView(
                         product: product,
+                        variants: variantsByProductID[product.id] ?? [],
+                        initialVariantID: nil,
                         initialQuantityInBaseUnit: product.baseUnit == .piece ? 1 : 500,
                         initialPricePerBaseUnit: nil,
                         initialExpiresAt: nil,
                         primaryButtonTitle: "Добавить в холодильник",
                         showDeleteButton: false,
-                        onSave: { qty, unit, pricePerBase, expiresAt in
-                            await onSelect(product, qty, unit, pricePerBase, expiresAt)
+                        onSave: { variantID, qty, unit, pricePerBase, expiresAt in
+                            await onSelect(product, variantID, qty, unit, pricePerBase, expiresAt)
                             dismiss()
-                        }
+                        },
+                        onCreateVariant: { name, brand, kcal, p, f, c in
+                            await onCreateVariant(product, name, brand, kcal, p, f, c)
+                        },
+                        onToggleDefaultVariant: onToggleDefaultVariant
                     )
                     .id(product.id)
                 } else if isCreatingCustom {

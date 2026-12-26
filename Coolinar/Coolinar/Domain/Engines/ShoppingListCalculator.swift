@@ -1,21 +1,31 @@
 import Foundation
 
 public struct ShoppingRequirement: Identifiable, Sendable, Equatable {
-    public var id: UUID { product.id }
+    public var id: UUID { variant?.id ?? product.id }
     public let product: Product
+    public let variant: ProductVariant?
     public let neededInBaseUnit: Double
     public let availableInBaseUnit: Double
     public let deficitInBaseUnit: Double
     public let estimatedTotalPrice: Double?
 
+    public var displayName: String {
+        if let variant {
+            return "\(product.name) (\(variant.name))"
+        }
+        return product.name
+    }
+
     public init(
         product: Product,
+        variant: ProductVariant? = nil,
         neededInBaseUnit: Double,
         availableInBaseUnit: Double,
         deficitInBaseUnit: Double,
         estimatedTotalPrice: Double?
     ) {
         self.product = product
+        self.variant = variant
         self.neededInBaseUnit = neededInBaseUnit
         self.availableInBaseUnit = availableInBaseUnit
         self.deficitInBaseUnit = deficitInBaseUnit
@@ -53,14 +63,20 @@ public enum ShoppingListCalculator {
         productsByID: [UUID: Product],
         fridgeItems: [FridgeItem],
         preparedDishes: [PreparedDish],
-        manualItems: [ShoppingListItem]
+        manualItems: [ShoppingListItem],
+        variantsByID: [UUID: ProductVariant] = [:]
     ) -> ShoppingCalculationResult {
-        let activeFridgeByProduct = Dictionary(
-            fridgeItems.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
-            uniquingKeysWith: { first, second in
-                first.updatedAt >= second.updatedAt ? first : second
+        var remainingFridge = fridgeItems
+            .filter { $0.deletedAt == nil }
+            .sorted { lhs, rhs in
+                let lExp = lhs.expiresAt ?? .distantFuture
+                let rExp = rhs.expiresAt ?? .distantFuture
+                if lExp != rExp { return lExp < rExp }
+                if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt < rhs.updatedAt }
+                return lhs.id.uuidString < rhs.id.uuidString
             }
-        )
+
+        let originalFridge = remainingFridge
 
         // Сколько порций каждого рецепта уже готово в холодильнике
         var remainingPreparedByRecipe: [UUID: Int] = [:]
@@ -68,7 +84,8 @@ public enum ShoppingListCalculator {
             remainingPreparedByRecipe[dish.recipeID, default: 0] += dish.remainingServings
         }
 
-        var neededByProduct: [UUID: Double] = [:]
+        var neededStrict: [FridgeVariantKey: Double] = [:]
+        var neededAnyByProduct: [UUID: Double] = [:]
         var reminderByProduct: [UUID: MeasurementUnit] = [:]
 
         // Сортируем слоты по дате, чтобы готовые блюда в первую очередь закрывали ближайшие приёмы пищи
@@ -107,9 +124,13 @@ public enum ShoppingListCalculator {
                         from: ingredient.unit,
                         expectedBaseUnit: product.baseUnit
                     ) {
-                        neededByProduct[product.id, default: 0] += exactBaseQty
+                        if let variantID = ingredient.variantID {
+                            let key = FridgeVariantKey(productID: product.id, variantID: variantID)
+                            neededStrict[key, default: 0] += exactBaseQty
+                        } else {
+                            neededAnyByProduct[product.id, default: 0] += exactBaseQty
+                        }
                     } else if !ingredient.unit.isExact {
-                        // Оценочная единица: добавляется в напоминание «проверить дома», если продукта нет в холодильнике
                         if reminderByProduct[product.id] == nil {
                             reminderByProduct[product.id] = ingredient.unit
                         }
@@ -120,40 +141,82 @@ public enum ShoppingListCalculator {
                       qty > 0,
                       let product = productsByID[productID],
                       product.deletedAt == nil {
-                neededByProduct[product.id, default: 0] += qty
+                neededAnyByProduct[product.id, default: 0] += qty
             }
         }
 
         var requirements: [ShoppingRequirement] = []
-        for (productID, needed) in neededByProduct {
-            guard let product = productsByID[productID] else { continue }
-            let fridgeItem = activeFridgeByProduct[productID]
-            let available = fridgeItem?.quantityInBaseUnit ?? 0
+
+        // 1. Сначала покрываем строгие потребности по конкретному variantID и резервируем их из пула
+        for (key, needed) in neededStrict {
+            guard let product = productsByID[key.productID], let variantID = key.variantID else { continue }
+            let variant = variantsByID[variantID]
+            let matchingIndices = remainingFridge.indices.filter {
+                remainingFridge[$0].productID == key.productID && remainingFridge[$0].variantID == variantID
+            }
+            let available = matchingIndices.reduce(0) { $0 + max(0, remainingFridge[$1].quantityInBaseUnit) }
             let deficit = max(0, needed - available)
 
+            var toReserve = min(needed, available)
+            for idx in matchingIndices where toReserve > 0.0001 {
+                let taken = min(remainingFridge[idx].quantityInBaseUnit, toReserve)
+                remainingFridge[idx].quantityInBaseUnit = max(0, remainingFridge[idx].quantityInBaseUnit - taken)
+                toReserve -= taken
+            }
+
             if deficit > 0.0001 {
-                let estimatedPrice = fridgeItem?.lastPricePerBaseUnit.map { $0 * deficit }
+                let pricePerBase = originalFridge.first {
+                    $0.productID == key.productID && $0.variantID == variantID && $0.lastPricePerBaseUnit != nil
+                }?.lastPricePerBaseUnit
                 requirements.append(
                     ShoppingRequirement(
                         product: product,
+                        variant: variant,
                         neededInBaseUnit: needed,
                         availableInBaseUnit: available,
                         deficitInBaseUnit: deficit,
-                        estimatedTotalPrice: estimatedPrice
+                        estimatedTotalPrice: pricePerBase.map { $0 * deficit }
                     )
                 )
             }
         }
 
-        requirements.sort { $0.product.name.localizedCaseInsensitiveCompare($1.product.name) == .orderedAscending }
+        // 2. Затем оставшиеся остатки любых вариантов продукта закрывают потребности «Любое»
+        for (productID, needed) in neededAnyByProduct {
+            guard let product = productsByID[productID] else { continue }
+            let matchingIndices = remainingFridge.indices.filter {
+                remainingFridge[$0].productID == productID
+            }
+            let available = matchingIndices.reduce(0) { $0 + max(0, remainingFridge[$1].quantityInBaseUnit) }
+            let deficit = max(0, needed - available)
+
+            if deficit > 0.0001 {
+                let pricePerBase = originalFridge.first {
+                    $0.productID == productID && $0.lastPricePerBaseUnit != nil
+                }?.lastPricePerBaseUnit
+                requirements.append(
+                    ShoppingRequirement(
+                        product: product,
+                        variant: nil,
+                        neededInBaseUnit: needed,
+                        availableInBaseUnit: available,
+                        deficitInBaseUnit: deficit,
+                        estimatedTotalPrice: pricePerBase.map { $0 * deficit }
+                    )
+                )
+            }
+        }
+
+        requirements.sort { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
 
         var reminders: [TasteReminder] = []
         for (productID, unit) in reminderByProduct {
-            // Если этот продукт уже есть в списке покупок с точным количеством — не дублируем
             if requirements.contains(where: { $0.product.id == productID }) {
                 continue
             }
-            let available = activeFridgeByProduct[productID]?.quantityInBaseUnit ?? 0
+            let available = originalFridge
+                .filter { $0.productID == productID }
+                .reduce(0) { $0 + max(0, $1.quantityInBaseUnit) }
             if available <= 0.0001, let product = productsByID[productID] {
                 reminders.append(TasteReminder(product: product, unit: unit))
             }

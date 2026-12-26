@@ -117,6 +117,7 @@ struct RecipesView: View {
                 householdID: viewModel.householdID,
                 existingRecipe: nil,
                 products: viewModel.allProducts,
+                variantsByProductID: viewModel.variantsByProductID,
                 fridgeProductIDs: viewModel.fridgeProductIDs
             ) { newRecipe in
                 await viewModel.saveRecipe(newRecipe)

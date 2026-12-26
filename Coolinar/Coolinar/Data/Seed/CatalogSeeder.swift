@@ -9,6 +9,7 @@ enum CatalogSeeder {
         let existingCount = (try? context.fetchCount(FetchDescriptor<ProductEntity>())) ?? 0
         if existingCount >= 50 {
             backfillNutritionIfNeeded(context: context)
+            seedDefaultVariantsIfNeeded(context: context)
             return
         }
 
@@ -24,6 +25,66 @@ enum CatalogSeeder {
             seedFromCSV(content, context: context)
         } else {
             seedFallback(context: context)
+        }
+        seedDefaultVariantsIfNeeded(context: context)
+    }
+
+    private static func seedDefaultVariantsIfNeeded(context: ModelContext) {
+        let existingIDs = Set(
+            ((try? context.fetch(FetchDescriptor<ProductVariantEntity>(predicate: #Predicate { $0.householdID == nil }))) ?? [])
+                .map(\.id)
+        )
+
+        let specs: [(productEn: String, key: String, name: String, kcal: Double, p: Double, f: Double, c: Double)] = [
+            // Молоко коровье
+            ("Cow's milk", "1.5", "1.5%", 45, 3.0, 1.5, 4.8),
+            ("Cow's milk", "2.5", "2.5%", 54, 2.9, 2.5, 4.8),
+            ("Cow's milk", "3.2", "3.2%", 60, 3.0, 3.2, 4.7),
+            ("Cow's milk", "lactose_free", "Безлактозное", 55, 2.9, 2.5, 4.8),
+            // Творог
+            ("Cottage cheese", "0", "0%", 79, 18.0, 0.2, 1.5),
+            ("Cottage cheese", "5", "5%", 121, 17.0, 5.0, 1.8),
+            ("Cottage cheese", "9", "9%", 159, 16.0, 9.0, 2.0),
+            // Сметана
+            ("Sour cream", "10", "10%", 119, 3.0, 10.0, 3.4),
+            ("Sour cream", "15", "15%", 162, 2.9, 15.0, 3.3),
+            ("Sour cream", "20", "20%", 206, 2.8, 20.0, 3.2),
+            // Кефир
+            ("Kefir", "1", "1%", 40, 3.0, 1.0, 4.0),
+            ("Kefir", "2.5", "2.5%", 53, 3.0, 2.5, 4.0),
+            ("Kefir", "3.2", "3.2%", 59, 2.9, 3.2, 4.0),
+            // Сливки
+            ("Cream", "10", "10%", 118, 2.7, 10.0, 4.0),
+            ("Cream", "20", "20%", 207, 2.5, 20.0, 3.7),
+            ("Cream", "33", "33%", 322, 2.2, 33.0, 3.2)
+        ]
+
+        let seedDate = Date(timeIntervalSince1970: 0)
+        var didInsert = false
+        for spec in specs {
+            let productID = deterministicUUID(for: "seed:\(spec.productEn.lowercased())")
+            let variantID = deterministicUUID(for: "seed-variant:\(spec.productEn.lowercased()):\(spec.key)")
+            guard !existingIDs.contains(variantID) else { continue }
+            let productExists = ((try? context.fetchCount(FetchDescriptor<ProductEntity>(predicate: #Predicate { $0.id == productID }))) ?? 0) > 0
+            guard productExists else { continue }
+
+            let variant = ProductVariant(
+                id: variantID,
+                householdID: nil,
+                productID: productID,
+                name: spec.name,
+                caloriesPer100: spec.kcal,
+                proteinPer100: spec.p,
+                fatPer100: spec.f,
+                carbsPer100: spec.c,
+                updatedAt: seedDate
+            )
+            context.insert(ProductVariantEntity(from: variant))
+            didInsert = true
+        }
+
+        if didInsert {
+            try? context.save()
         }
     }
 

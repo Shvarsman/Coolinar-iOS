@@ -6,6 +6,13 @@ public protocol ProductRepository: Sendable {
     func delete(id: UUID) async throws
 }
 
+public protocol ProductVariantRepository: Sendable {
+    func fetchAll(householdID: UUID) async throws -> [ProductVariant]
+    func save(_ variant: ProductVariant) async throws
+    func setDefaultChoice(variantID: UUID?, forProductID productID: UUID, householdID: UUID) async throws
+    func delete(id: UUID) async throws
+}
+
 public protocol FridgeRepository: Sendable {
     func fetchAll(householdID: UUID) async throws -> [FridgeItem]
     func upsert(_ item: FridgeItem) async throws

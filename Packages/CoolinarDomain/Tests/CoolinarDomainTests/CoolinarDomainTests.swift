@@ -1102,4 +1102,124 @@ struct CoolinarDomainTests {
         #expect(fridge[0].quantityInBaseUnit == 3)
         #expect(fridge[1].quantityInBaseUnit == 300)
     }
+
+    // MARK: - Product Variants (TC-A35)
+
+    @Test("Supports Any vs strict ProductVariant in recipes, pantry deduction, shopping deficit, and nutrition")
+    func productVariantsInRecipesPantryShoppingAndNutrition() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = calendar.date(from: DateComponents(year: 2025, month: 12, day: 20, hour: 12))!
+        let soon = calendar.date(byAdding: .day, value: 1, to: today)!
+        let later = calendar.date(byAdding: .day, value: 5, to: today)!
+
+        let milk = Product(
+            householdID: householdID,
+            name: "Молоко коровье",
+            category: .dairy,
+            baseUnit: .milliliter,
+            caloriesPer100: 60,
+            proteinPer100: 3.0,
+            fatPer100: 3.2,
+            carbsPer100: 4.7
+        )
+        let milk15 = ProductVariant(
+            householdID: householdID,
+            productID: milk.id,
+            name: "1.5%",
+            caloriesPer100: 45,
+            proteinPer100: 3.0,
+            fatPer100: 1.5,
+            carbsPer100: 4.8,
+            isDefaultChoice: true
+        )
+        let milk25 = ProductVariant(
+            householdID: householdID,
+            productID: milk.id,
+            name: "2.5%",
+            caloriesPer100: 54,
+            proteinPer100: 2.9,
+            fatPer100: 2.5,
+            carbsPer100: 4.8
+        )
+        let milk32 = ProductVariant(
+            householdID: householdID,
+            productID: milk.id,
+            name: "3.2%",
+            caloriesPer100: 60,
+            proteinPer100: 3.0,
+            fatPer100: 3.2,
+            carbsPer100: 4.7
+        )
+        let productsByID = [milk.id: milk]
+        let variantsByID = [milk15.id: milk15, milk25.id: milk25, milk32.id: milk32]
+
+        // В холодильнике: 3.2% (истекает раньше, 200 мл) и 1.5% (истекает позже, 500 мл). Молока 2.5% нет!
+        let fridge = [
+            FridgeItem(householdID: householdID, productID: milk.id, variantID: milk32.id, quantityInBaseUnit: 200, expiresAt: soon),
+            FridgeItem(householdID: householdID, productID: milk.id, variantID: milk15.id, quantityInBaseUnit: 500, expiresAt: later)
+        ]
+
+        let anyMilkRecipe = Recipe(
+            householdID: householdID,
+            title: "Каша на любом молоке",
+            category: .breadBaking,
+            baseServings: 1,
+            ingredients: [RecipeIngredient(productID: milk.id, variantID: nil, quantity: 300, unit: .milliliter)]
+        )
+        let strictMilkRecipe = Recipe(
+            householdID: householdID,
+            title: "Кофе на 2.5%",
+            category: .drinksNonAlcohol,
+            baseServings: 1,
+            ingredients: [RecipeIngredient(productID: milk.id, variantID: milk25.id, quantity: 200, unit: .milliliter)]
+        )
+
+        // 1. «Любое» молоко покрывается суммой (200 + 500 = 700 мл), а строгое 2.5% даёт missing
+        let anyEstimate = CostAndDeductionEngine.estimateRecipeCost(recipe: anyMilkRecipe, servings: 1, productsByID: productsByID, fridgeItems: fridge, variantsByID: variantsByID)
+        let strictEstimate = CostAndDeductionEngine.estimateRecipeCost(recipe: strictMilkRecipe, servings: 1, productsByID: productsByID, fridgeItems: fridge, variantsByID: variantsByID)
+        #expect(anyEstimate.availability == .readyToCook)
+        #expect(strictEstimate.availability == .missingIngredients(count: 1))
+
+        // 2. Списание «Любое» тратит сначала 3.2% (ближайший срок годности: 200 мл), потом 100 мл из 1.5%
+        let deducted = CostAndDeductionEngine.deductIngredients(dishes: [(recipe: anyMilkRecipe, servings: 1)], productsByID: productsByID, fridgeItems: fridge)
+        let deductedByVariant = Dictionary(uniqueKeysWithValues: deducted.map { ($0.variantID, $0.quantityInBaseUnit) })
+        #expect(deductedByVariant[milk32.id] == 0)
+        #expect(deductedByVariant[milk15.id] == 400)
+
+        // 3. Покупки: строгое 2.5% образует дефицит «Молоко коровье (2.5%)», даже если дома есть 700 мл другого молока
+        let slotStrict = MealSlot(householdID: householdID, date: soon, mealType: .breakfast, recipeID: strictMilkRecipe.id, servings: 1, status: .planned)
+        let slotAny = MealSlot(householdID: householdID, date: soon, mealType: .lunch, recipeID: anyMilkRecipe.id, servings: 1, status: .planned)
+        let shopping = ShoppingListCalculator.calculate(
+            mealSlots: [slotStrict, slotAny],
+            recipesByID: [strictMilkRecipe.id: strictMilkRecipe, anyMilkRecipe.id: anyMilkRecipe],
+            productsByID: productsByID,
+            fridgeItems: fridge,
+            preparedDishes: [],
+            manualItems: [],
+            variantsByID: variantsByID
+        )
+        #expect(shopping.requirements.count == 1)
+        #expect(shopping.requirements[0].variant?.id == milk25.id)
+        #expect(shopping.requirements[0].displayName == "Молоко коровье (2.5%)")
+        #expect(shopping.requirements[0].deficitInBaseUnit == 200)
+
+        // 4. КБЖУ: строгий 2.5% -> 54 ккал/100мл (108 ккал); «Любое» -> ⭐ isDefaultChoice (1.5%, 45 ккал/100мл -> 135 ккал)
+        let strictNutrition = NutritionEngine.estimateRecipeNutrition(recipe: strictMilkRecipe, productsByID: productsByID, variantsByID: variantsByID)
+        let anyNutrition = NutritionEngine.estimateRecipeNutrition(recipe: anyMilkRecipe, productsByID: productsByID, variantsByID: variantsByID)
+        #expect(abs(strictNutrition.perServing.calories - 108) < 0.01)
+        #expect(abs(anyNutrition.perServing.calories - 135) < 0.01)
+
+        // 5. Хронологическое бронирование разделяет строгий вариант и «Любое»
+        let chrono = CostAndDeductionEngine.evaluateChronologicalAvailability(
+            slots: [slotStrict, slotAny],
+            recipesByID: [strictMilkRecipe.id: strictMilkRecipe, anyMilkRecipe.id: anyMilkRecipe],
+            productsByID: productsByID,
+            fridgeItems: fridge,
+            from: today,
+            calendar: calendar
+        )
+        #expect(chrono[slotStrict.id] == .missingIngredients(count: 1))
+        #expect(chrono[slotAny.id] == .readyToCook)
+    }
 }

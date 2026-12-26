@@ -87,10 +87,27 @@ public enum NutritionEngine {
     private static let gramsPerTablespoon: Double = 15.0
     private static let gramsPerTeaspoon: Double = 5.0
 
+    public static func resolveEffectiveProduct(
+        _ base: Product,
+        variantID: UUID? = nil,
+        variantsByID: [UUID: ProductVariant] = [:]
+    ) -> Product {
+        if let variantID, let variant = variantsByID[variantID], variant.deletedAt == nil {
+            return variant.effectiveProduct(over: base)
+        }
+        if let defaultVariant = variantsByID.values.first(where: {
+            $0.deletedAt == nil && $0.productID == base.id && $0.isDefaultChoice
+        }) {
+            return defaultVariant.effectiveProduct(over: base)
+        }
+        return base
+    }
+
     public static func estimateRecipeNutrition(
         recipe: Recipe,
         servings: Int? = nil,
-        productsByID: [UUID: Product]
+        productsByID: [UUID: Product],
+        variantsByID: [UUID: ProductVariant] = [:]
     ) -> RecipeNutritionEstimate {
         let baseServings = max(1, recipe.baseServings)
         let targetServings = max(1, servings ?? baseServings)
@@ -107,12 +124,13 @@ public enum NutritionEngine {
                 continue
             }
 
-            guard let product = productsByID[ingredient.productID], product.deletedAt == nil else {
+            guard let baseProduct = productsByID[ingredient.productID], baseProduct.deletedAt == nil else {
                 totalExact += 1
                 hasMissing = true
                 continue
             }
 
+            let product = resolveEffectiveProduct(baseProduct, variantID: ingredient.variantID, variantsByID: variantsByID)
             totalExact += 1
 
             let scaledQty = max(0, ingredient.quantity) * scale
@@ -153,18 +171,20 @@ public enum NutritionEngine {
 
     public static func estimateProductNutrition(
         product: Product,
+        variant: ProductVariant? = nil,
         quantityInBaseUnit: Double
     ) -> NutritionMacros? {
-        guard product.hasNutrition, quantityInBaseUnit > 0 else {
+        let effective = variant.map { $0.effectiveProduct(over: product) } ?? product
+        guard effective.hasNutrition, quantityInBaseUnit > 0 else {
             return nil
         }
 
         let gramsOrMl: Double
-        switch product.baseUnit {
+        switch effective.baseUnit {
         case .gram, .milliliter:
             gramsOrMl = quantityInBaseUnit
         case .piece:
-            guard let gramsPerPiece = product.gramsPerPiece, gramsPerPiece > 0 else {
+            guard let gramsPerPiece = effective.gramsPerPiece, gramsPerPiece > 0 else {
                 return nil
             }
             gramsOrMl = quantityInBaseUnit * gramsPerPiece
@@ -172,17 +192,18 @@ public enum NutritionEngine {
 
         let factor = gramsOrMl / 100.0
         return NutritionMacros(
-            calories: (product.caloriesPer100 ?? 0) * factor,
-            protein: (product.proteinPer100 ?? 0) * factor,
-            fat: (product.fatPer100 ?? 0) * factor,
-            carbs: (product.carbsPer100 ?? 0) * factor
+            calories: (effective.caloriesPer100 ?? 0) * factor,
+            protein: (effective.proteinPer100 ?? 0) * factor,
+            fat: (effective.fatPer100 ?? 0) * factor,
+            carbs: (effective.carbsPer100 ?? 0) * factor
         )
     }
 
     public static func summarizeDayNutrition(
         slots: [MealSlot],
         recipesByID: [UUID: Recipe],
-        productsByID: [UUID: Product]
+        productsByID: [UUID: Product],
+        variantsByID: [UUID: ProductVariant] = [:]
     ) -> DayNutritionSummary {
         let activeSlots = slots.filter { $0.deletedAt == nil }
         guard !activeSlots.isEmpty else { return .empty }
@@ -204,7 +225,8 @@ public enum NutritionEngine {
                 let estimate = estimateRecipeNutrition(
                     recipe: recipe,
                     servings: servings,
-                    productsByID: productsByID
+                    productsByID: productsByID,
+                    variantsByID: variantsByID
                 )
                 guard estimate.hasData else { continue }
 
@@ -214,9 +236,12 @@ public enum NutritionEngine {
             } else if let productID = slot.productID,
                       let qty = slot.productQuantityInBaseUnit,
                       qty > 0,
-                      let product = productsByID[productID],
-                      product.deletedAt == nil,
-                      let macros = estimateProductNutrition(product: product, quantityInBaseUnit: qty) {
+                      let baseProduct = productsByID[productID],
+                      baseProduct.deletedAt == nil {
+                let effective = resolveEffectiveProduct(baseProduct, variantID: nil, variantsByID: variantsByID)
+                guard let macros = estimateProductNutrition(product: effective, quantityInBaseUnit: qty) else {
+                    continue
+                }
                 perServingSum = perServingSum + macros
                 totalPlanned = totalPlanned + macros
                 coveredSlots += 1

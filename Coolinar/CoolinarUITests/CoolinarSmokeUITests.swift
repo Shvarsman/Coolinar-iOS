@@ -804,4 +804,95 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertTrue(pantryRow.waitForExistence(timeout: 5))
         XCTAssertEqual(pantryRow.value as? String, "1 шт")
     }
+
+    // MARK: - 14. Разновидности продуктов: строгий вариант в рецепте и дефицит в Покупках (TC-A36)
+
+    func test14_ProductVariantsStrictVsAnyInRecipeAndShopping() {
+        let app = launchApp(showOnboarding: false)
+
+        // 1. В «Запасах» добавляем «Молоко коровье» разновидность «3.2%»
+        tapTab("Запасы", in: app)
+        let addButton = app.buttons["pantry.addButton"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        addButton.tap()
+
+        let pantrySearch = app.searchFields["Поиск по каталогу"]
+        XCTAssertTrue(pantrySearch.waitForExistence(timeout: 5))
+        pantrySearch.tap()
+        pantrySearch.typeText("Cow's milk")
+
+        let milkPicker = app.buttons["picker.product.Молоко коровье"]
+        XCTAssertTrue(milkPicker.waitForExistence(timeout: 5))
+        milkPicker.tap()
+
+        let variant32 = app.buttons["productCard.variant.3.2%"]
+        XCTAssertTrue(variant32.waitForExistence(timeout: 5))
+        variant32.tap()
+
+        let saveCardButton = app.buttons["productCard.saveButton"]
+        scrollToElement(saveCardButton, in: app)
+        XCTAssertTrue(saveCardButton.waitForExistence(timeout: 5))
+        saveCardButton.tap()
+
+        XCTAssertTrue(app.buttons["pantry.row.Молоко коровье · 3.2%"].waitForExistence(timeout: 5))
+
+        // 2. Создаём рецепт со строгим требованием «Молоко коровье · 2.5%»
+        tapTab("Рецепты", in: app)
+        let addRecipeButton = app.buttons["recipes.addButton"]
+        XCTAssertTrue(addRecipeButton.waitForExistence(timeout: 5))
+        addRecipeButton.tap()
+
+        let titleField = app.textFields["recipeEditor.titleField"]
+        XCTAssertTrue(titleField.waitForExistence(timeout: 5))
+        titleField.tap()
+        titleField.typeText("Strict Milk")
+
+        let navTitle = app.navigationBars["Новый рецепт"].staticTexts["Новый рецепт"]
+        if navTitle.exists {
+            navTitle.tap()
+        }
+
+        let addIngredientButton = app.buttons["recipeEditor.addIngredientButton"]
+        scrollToElement(addIngredientButton, in: app)
+        XCTAssertTrue(addIngredientButton.waitForExistence(timeout: 5))
+        addIngredientButton.tap()
+
+        let ingSearch = app.searchFields["Поиск по каталогу"]
+        XCTAssertTrue(ingSearch.waitForExistence(timeout: 5))
+        ingSearch.tap()
+        ingSearch.typeText("Cow's milk")
+
+        let milkIngRow = app.buttons["ingredientPicker.product.Молоко коровье"]
+        XCTAssertTrue(milkIngRow.waitForExistence(timeout: 5))
+        milkIngRow.tap()
+
+        let variant25 = app.buttons["ingredientPicker.variant.2.5%"]
+        scrollToElement(variant25, in: app)
+        XCTAssertTrue(variant25.waitForExistence(timeout: 5))
+        variant25.tap()
+
+        let confirmIngButton = app.buttons["ingredientPicker.addButton"]
+        scrollToElement(confirmIngButton, in: app)
+        XCTAssertTrue(confirmIngButton.waitForExistence(timeout: 5))
+        confirmIngButton.tap()
+
+        let saveRecipeButton = app.buttons["recipeEditor.saveButton"]
+        XCTAssertTrue(saveRecipeButton.waitForExistence(timeout: 5))
+        saveRecipeButton.tap()
+
+        XCTAssertTrue(app.staticTexts["Strict Milk"].waitForExistence(timeout: 5))
+
+        // 3. Добавляем рецепт в меню -> в «Покупках» появляется дефицит именно на «Молоко коровье (2.5%)»
+        tapTab("Главная", in: app)
+        let emptyBreakfast = app.buttons["menu.emptySlot.breakfast"]
+        XCTAssertTrue(emptyBreakfast.waitForExistence(timeout: 5))
+        emptyBreakfast.tap()
+
+        let recipePick = app.buttons["menu.pickRecipe.Strict Milk"]
+        XCTAssertTrue(recipePick.waitForExistence(timeout: 5))
+        recipePick.tap()
+
+        tapTab("Покупки", in: app)
+        XCTAssertTrue(app.staticTexts["Молоко коровье (2.5%)"].waitForExistence(timeout: 5))
+    }
 }

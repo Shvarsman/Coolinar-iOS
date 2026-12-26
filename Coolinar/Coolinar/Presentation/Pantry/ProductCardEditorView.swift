@@ -4,34 +4,46 @@ import SwiftUI
 /// (используется и в `PantryView -> ProductDetailSheet`, и в `ProductPickerSheet`).
 struct ProductCardEditorView: View {
     let product: Product
+    let variants: [ProductVariant]
+    let initialVariantID: UUID?
     let initialQuantityInBaseUnit: Double
     let initialPricePerBaseUnit: Double?
     let initialExpiresAt: Date?
     let primaryButtonTitle: String
     let showDeleteButton: Bool
-    let onSave: (Double, MeasurementUnit, Double?, Date?) async -> Void
+    let onSave: (UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void
     let onDelete: (() async -> Void)?
     let onMarkSpoiled: (() async -> Void)?
+    let onCreateVariant: ((String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?)?
+    let onToggleDefaultVariant: ((ProductVariant) async -> Void)?
 
+    @State private var selectedVariantID: UUID?
     @State private var quantityValue: Double
     @State private var selectedUnit: MeasurementUnit
     @State private var standardUnitPriceText: String
     @State private var hasExpiration: Bool
     @State private var expirationDate: Date
     @State private var isShowingDeleteAlert = false
+    @State private var isShowingCreateVariantSheet = false
 
     init(
         product: Product,
+        variants: [ProductVariant] = [],
+        initialVariantID: UUID? = nil,
         initialQuantityInBaseUnit: Double,
         initialPricePerBaseUnit: Double?,
         initialExpiresAt: Date?,
         primaryButtonTitle: String,
         showDeleteButton: Bool = false,
-        onSave: @escaping (Double, MeasurementUnit, Double?, Date?) async -> Void,
+        onSave: @escaping (UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void,
         onDelete: (() async -> Void)? = nil,
-        onMarkSpoiled: (() async -> Void)? = nil
+        onMarkSpoiled: (() async -> Void)? = nil,
+        onCreateVariant: ((String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?)? = nil,
+        onToggleDefaultVariant: ((ProductVariant) async -> Void)? = nil
     ) {
         self.product = product
+        self.variants = variants
+        self.initialVariantID = initialVariantID
         self.initialQuantityInBaseUnit = initialQuantityInBaseUnit
         self.initialPricePerBaseUnit = initialPricePerBaseUnit
         self.initialExpiresAt = initialExpiresAt
@@ -40,6 +52,8 @@ struct ProductCardEditorView: View {
         self.onSave = onSave
         self.onDelete = onDelete
         self.onMarkSpoiled = onMarkSpoiled
+        self.onCreateVariant = onCreateVariant
+        self.onToggleDefaultVariant = onToggleDefaultVariant
 
         let displayUnit = Self.resolvedDisplayUnit(for: product)
         let convertedQty = UnitConverter.fromBaseUnit(
@@ -48,6 +62,7 @@ struct ProductCardEditorView: View {
             to: displayUnit
         ) ?? initialQuantityInBaseUnit
 
+        _selectedVariantID = State(initialValue: initialVariantID)
         _quantityValue = State(initialValue: convertedQty)
         _selectedUnit = State(initialValue: displayUnit)
 
@@ -90,6 +105,7 @@ struct ProductCardEditorView: View {
         ) ?? initialQuantityInBaseUnit
 
         selectedUnit = displayUnit
+        selectedVariantID = initialVariantID
         quantityValue = convertedQty
 
         if let pricePerBase = initialPricePerBaseUnit, pricePerBase > 0 {
@@ -132,6 +148,14 @@ struct ProductCardEditorView: View {
         }
     }
 
+    private var selectedVariant: ProductVariant? {
+        selectedVariantID.flatMap { id in variants.first(where: { $0.id == id }) }
+    }
+
+    private var effectiveProductForNutrition: Product {
+        selectedVariant?.effectiveProduct(over: product) ?? product
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
@@ -155,6 +179,67 @@ struct ProductCardEditorView: View {
                         .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
                 }
                 .padding(.top, 8)
+
+                // Блок разновидности продукта (жирность, безлактозное, марка)
+                if !variants.isEmpty || onCreateVariant != nil {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Разновидность")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if let selectedVariant, let onToggleDefaultVariant {
+                                Button {
+                                    Task { await onToggleDefaultVariant(selectedVariant) }
+                                } label: {
+                                    Label(
+                                        selectedVariant.isDefaultChoice ? "Привычный" : "Обычно беру",
+                                        systemImage: selectedVariant.isDefaultChoice ? "star.fill" : "star"
+                                    )
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(selectedVariant.isDefaultChoice ? CoolinarTheme.warmAmber : .secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("productCard.defaultVariantButton")
+                            }
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                variantChip(title: "Обычный", isSelected: selectedVariantID == nil) {
+                                    selectedVariantID = nil
+                                }
+                                .accessibilityIdentifier("productCard.variant.none")
+
+                                ForEach(variants) { variant in
+                                    variantChip(
+                                        title: variant.isDefaultChoice ? "★ \(variant.name)" : variant.name,
+                                        isSelected: selectedVariantID == variant.id
+                                    ) {
+                                        selectedVariantID = variant.id
+                                    }
+                                    .accessibilityIdentifier("productCard.variant.\(variant.name)")
+                                }
+
+                                if onCreateVariant != nil {
+                                    Button {
+                                        isShowingCreateVariantSheet = true
+                                    } label: {
+                                        Label("Свой", systemImage: "plus")
+                                            .font(.caption.weight(.semibold))
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                                            .foregroundStyle(CoolinarTheme.olive)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .coolinarCardStyle()
+                }
 
                 // Блок количества (- / + и выбор единицы)
                 VStack(spacing: 16) {
@@ -247,18 +332,18 @@ struct ProductCardEditorView: View {
                 }
                 .coolinarCardStyle()
 
-                if product.hasNutrition {
+                if effectiveProductForNutrition.hasNutrition {
                     NutritionSummaryCard(
                         title: product.baseUnit == .milliliter ? "КБЖУ на 100 мл" : "КБЖУ на 100 г",
                         macros: NutritionMacros(
-                            calories: product.caloriesPer100 ?? 0,
-                            protein: product.proteinPer100 ?? 0,
-                            fat: product.fatPer100 ?? 0,
-                            carbs: product.carbsPer100 ?? 0
+                            calories: effectiveProductForNutrition.caloriesPer100 ?? 0,
+                            protein: effectiveProductForNutrition.proteinPer100 ?? 0,
+                            fat: effectiveProductForNutrition.fatPer100 ?? 0,
+                            carbs: effectiveProductForNutrition.carbsPer100 ?? 0
                         ),
                         footerNote: product.baseUnit == .piece
                             ? product.gramsPerPiece.map { "Средний вес 1 шт ≈ \(Int($0.rounded())) г" }
-                            : nil,
+                            : selectedVariant.map { "Вариант: \($0.displayTitle)" },
                         compact: true
                     )
                 }
@@ -271,7 +356,7 @@ struct ProductCardEditorView: View {
                             product.baseUnit == .piece ? val : val / 1000.0
                         }
                         Task {
-                            await onSave(quantityValue, selectedUnit, pricePerBase, hasExpiration ? expirationDate : nil)
+                            await onSave(selectedVariantID, quantityValue, selectedUnit, pricePerBase, hasExpiration ? expirationDate : nil)
                         }
                     } label: {
                         Text(primaryButtonTitle)
@@ -333,5 +418,121 @@ struct ProductCardEditorView: View {
         .onChange(of: product.id) { _, _ in
             syncStateFromInputs()
         }
+        .sheet(isPresented: $isShowingCreateVariantSheet) {
+            if let onCreateVariant {
+                CreateProductVariantSheet(productName: product.name, baseUnit: product.baseUnit) { name, brand, kcal, p, f, c in
+                    if let created = await onCreateVariant(name, brand, kcal, p, f, c) {
+                        selectedVariantID = created.id
+                    }
+                }
+            }
+        }
+    }
+
+    private func variantChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(isSelected ? .semibold : .regular))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(
+                    isSelected ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                    in: Capsule()
+                )
+                .foregroundStyle(isSelected ? .white : .primary)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct CreateProductVariantSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let productName: String
+    let baseUnit: BaseUnit
+    let onCreate: (String, String?, Double?, Double?, Double?, Double?) async -> Void
+
+    @State private var name = ""
+    @State private var brand = ""
+    @State private var caloriesText = ""
+    @State private var proteinText = ""
+    @State private var fatText = ""
+    @State private var carbsText = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Вариант для «\(productName)»") {
+                    TextField("Название (например: 2.5% или Безлактозное)", text: $name)
+                    TextField("Марка (необязательно)", text: $brand)
+                }
+
+                Section("КБЖУ на 100 \(baseUnit == .milliliter ? "мл" : "г") (необязательно)") {
+                    HStack {
+                        Text("Калории")
+                        Spacer()
+                        TextField("ккал", text: $caloriesText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 90)
+                    }
+                    HStack {
+                        Text("Белки")
+                        Spacer()
+                        TextField("г", text: $proteinText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 90)
+                    }
+                    HStack {
+                        Text("Жиры")
+                        Spacer()
+                        TextField("г", text: $fatText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 90)
+                    }
+                    HStack {
+                        Text("Углеводы")
+                        Spacer()
+                        TextField("г", text: $carbsText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 90)
+                    }
+                }
+            }
+            .navigationTitle("Новый вариант")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Создать") {
+                        Task {
+                            await onCreate(
+                                name,
+                                brand,
+                                Self.parseOptionalDouble(caloriesText),
+                                Self.parseOptionalDouble(proteinText),
+                                Self.parseOptionalDouble(fatText),
+                                Self.parseOptionalDouble(carbsText)
+                            )
+                            dismiss()
+                        }
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private static func parseOptionalDouble(_ raw: String) -> Double? {
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard !normalized.isEmpty, let value = Double(normalized), value >= 0 else { return nil }
+        return value
     }
 }

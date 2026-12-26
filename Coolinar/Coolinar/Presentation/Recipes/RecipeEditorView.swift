@@ -8,6 +8,7 @@ struct RecipeEditorView: View {
     let householdID: UUID
     let existingRecipe: Recipe?
     let products: [Product]
+    let variantsByProductID: [UUID: [ProductVariant]]
     let fridgeProductIDs: Set<UUID>
     let onSave: (Recipe) async -> Void
 
@@ -38,12 +39,14 @@ struct RecipeEditorView: View {
         householdID: UUID,
         existingRecipe: Recipe?,
         products: [Product],
+        variantsByProductID: [UUID: [ProductVariant]] = [:],
         fridgeProductIDs: Set<UUID> = [],
         onSave: @escaping (Recipe) async -> Void
     ) {
         self.householdID = householdID
         self.existingRecipe = existingRecipe
         self.products = products
+        self.variantsByProductID = variantsByProductID
         self.fridgeProductIDs = fridgeProductIDs
         self.onSave = onSave
 
@@ -61,6 +64,10 @@ struct RecipeEditorView: View {
 
     private var productsByID: [UUID: Product] {
         Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
+    }
+
+    private var variantsByID: [UUID: ProductVariant] {
+        Dictionary(uniqueKeysWithValues: variantsByProductID.values.flatMap { $0 }.map { ($0.id, $0) })
     }
 
     var body: some View {
@@ -118,12 +125,14 @@ struct RecipeEditorView: View {
             .sheet(isPresented: $isShowingIngredientPicker) {
                 IngredientPickerSheet(
                     products: products,
+                    variantsByProductID: variantsByProductID,
                     fridgeProductIDs: fridgeProductIDs
-                ) { product, qty, unit, isOptional in
+                ) { product, variantID, qty, unit, isOptional in
                     let order = (ingredients.map(\.sortOrder).max() ?? -1) + 1
                     ingredients.append(
                         RecipeIngredient(
                             productID: product.id,
+                            variantID: variantID,
                             quantity: qty,
                             unit: unit,
                             isOptional: isOptional,
@@ -454,7 +463,8 @@ struct RecipeEditorView: View {
         let previewNutrition = NutritionEngine.estimateRecipeNutrition(
             recipe: previewRecipe,
             servings: baseServings,
-            productsByID: productsByID
+            productsByID: productsByID,
+            variantsByID: variantsByID
         )
 
         return VStack(alignment: .leading, spacing: 12) {
@@ -485,9 +495,10 @@ struct RecipeEditorView: View {
             } else {
                 ForEach(ingredients) { ing in
                     if let product = productsByID[ing.productID] {
+                        let variant = ing.variantID.flatMap { variantsByID[$0] }
                         HStack(spacing: 10) {
                             ProductIconView(iconName: product.iconName, category: product.category, size: 30)
-                            Text(product.name)
+                            Text(variant.map { "\(product.name) · \($0.name)" } ?? product.name)
                                 .font(.body)
                             Spacer()
                             Text(ing.unit.isExact ? "\(formatNum(ing.quantity)) \(ing.unit.localizedShortTitle)" : ing.unit.localizedShortTitle)
@@ -772,13 +783,15 @@ private struct IngredientPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let products: [Product]
+    let variantsByProductID: [UUID: [ProductVariant]]
     let fridgeProductIDs: Set<UUID>
-    let onAdd: (Product, Double, MeasurementUnit, Bool) -> Void
+    let onAdd: (Product, UUID?, Double, MeasurementUnit, Bool) -> Void
 
     @State private var searchText = ""
     @State private var selectedCategory: ProductCategory?
     @State private var onlyInFridge = false
     @State private var selectedProduct: Product?
+    @State private var selectedVariantID: UUID?
     @State private var quantityValue: Double = 100
     @State private var selectedUnit: MeasurementUnit = .gram
     @State private var isOptional = false
@@ -788,7 +801,9 @@ private struct IngredientPickerSheet: View {
             let matchesFridge = !onlyInFridge || fridgeProductIDs.contains(product.id)
             let matchesCat = selectedCategory == nil || product.category == selectedCategory
             let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = q.isEmpty || product.name.localizedCaseInsensitiveContains(q)
+            let matchesSearch = q.isEmpty ||
+                product.name.localizedCaseInsensitiveContains(q) ||
+                (product.nameEn?.localizedCaseInsensitiveContains(q) == true)
             return matchesFridge && matchesCat && matchesSearch
         }
     }
@@ -874,6 +889,7 @@ private struct IngredientPickerSheet: View {
                     Button {
                         selectedUnit = product.isDefaultToTaste ? .toTaste : product.defaultDisplayUnit
                         quantityValue = product.baseUnit == .piece ? 1 : (selectedUnit == .kilogram || selectedUnit == .liter ? 0.5 : 100)
+                        selectedVariantID = nil
                         isOptional = false
                         selectedProduct = product
                     } label: {
@@ -1030,13 +1046,40 @@ private struct IngredientPickerSheet: View {
                 }
                 .coolinarCardStyle()
 
+                let productVariants = variantsByProductID[product.id] ?? []
+                if !productVariants.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Разновидность")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                variantChip(title: "Любое", isSelected: selectedVariantID == nil) {
+                                    selectedVariantID = nil
+                                }
+                                .accessibilityIdentifier("ingredientPicker.variant.any")
+
+                                ForEach(productVariants) { variant in
+                                    variantChip(title: variant.name, isSelected: selectedVariantID == variant.id) {
+                                        selectedVariantID = variant.id
+                                    }
+                                    .accessibilityIdentifier("ingredientPicker.variant.\(variant.name)")
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .coolinarCardStyle()
+                }
+
                 Toggle("Опциональный ингредиент", isOn: $isOptional)
                     .tint(CoolinarTheme.olive)
                     .coolinarCardStyle()
 
                 Button {
                     let qty = selectedUnit.isExact ? max(0.01, quantityValue) : 1
-                    onAdd(product, qty, selectedUnit, isOptional)
+                    onAdd(product, selectedVariantID, qty, selectedUnit, isOptional)
                     dismiss()
                 } label: {
                     Text("Добавить в рецепт")
@@ -1061,5 +1104,20 @@ private struct IngredientPickerSheet: View {
         case .piece: [.piece]
         }
         return exact + [.tablespoon, .teaspoon, .pinch, .toTaste]
+    }
+
+    private func variantChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    isSelected ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                    in: Capsule()
+                )
+                .foregroundStyle(isSelected ? .white : .primary)
+        }
+        .buttonStyle(.plain)
     }
 }

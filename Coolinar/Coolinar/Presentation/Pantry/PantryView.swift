@@ -39,6 +39,7 @@ struct PantryView: View {
         .sheet(isPresented: $isShowingPicker) {
             ProductPickerSheet(
                 products: viewModel.allProducts,
+                variantsByProductID: viewModel.variantsByProductID,
                 onCreateCustomProduct: { name, category, baseUnit, kcal, protein, fat, carbs, gramsPerPiece in
                     await viewModel.createCustomProduct(
                         name: name,
@@ -51,9 +52,24 @@ struct PantryView: View {
                         gramsPerPiece: gramsPerPiece
                     )
                 },
-                onSelect: { product, quantity, unit, pricePerBaseUnit, expiresAt in
+                onCreateVariant: { product, name, brand, kcal, p, f, c in
+                    await viewModel.createVariant(
+                        for: product,
+                        name: name,
+                        brand: brand,
+                        caloriesPer100: kcal,
+                        proteinPer100: p,
+                        fatPer100: f,
+                        carbsPer100: c
+                    )
+                },
+                onToggleDefaultVariant: { variant in
+                    await viewModel.toggleDefaultVariant(variant)
+                },
+                onSelect: { product, variantID, quantity, unit, pricePerBaseUnit, expiresAt in
                     await viewModel.upsertFridgeItem(
                         product: product,
+                        variantID: variantID,
                         quantity: quantity,
                         unit: unit,
                         pricePerBaseUnit: pricePerBaseUnit,
@@ -65,9 +81,25 @@ struct PantryView: View {
         .sheet(item: $selectedItem) { item in
             ProductDetailSheet(
                 item: item,
-                onSave: { newQty, unit, pricePerBaseUnit, expiresAt in
+                variants: viewModel.variantsByProductID[item.product.id] ?? [],
+                onCreateVariant: { name, brand, kcal, p, f, c in
+                    await viewModel.createVariant(
+                        for: item.product,
+                        name: name,
+                        brand: brand,
+                        caloriesPer100: kcal,
+                        proteinPer100: p,
+                        fatPer100: f,
+                        carbsPer100: c
+                    )
+                },
+                onToggleDefaultVariant: { variant in
+                    await viewModel.toggleDefaultVariant(variant)
+                },
+                onSave: { variantID, newQty, unit, pricePerBaseUnit, expiresAt in
                     await viewModel.setExactQuantity(
                         for: item,
+                        variantID: variantID,
                         newQuantity: newQty,
                         unit: unit,
                         pricePerBaseUnit: pricePerBaseUnit,
@@ -139,7 +171,7 @@ struct PantryView: View {
                                                 size: 32
                                             )
                                             VStack(alignment: .leading, spacing: 2) {
-                                                Text(item.product.name)
+                                                Text(item.displayName)
                                                     .font(.body)
                                                     .foregroundStyle(.primary)
                                                     .lineLimit(1)
@@ -160,7 +192,7 @@ struct PantryView: View {
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
-                                    .accessibilityIdentifier("pantry.row.\(item.product.name)")
+                                    .accessibilityIdentifier("pantry.row.\(item.displayName)")
                                     .accessibilityValue(item.formattedQuantity)
 
                                     HStack(spacing: 6) {
@@ -174,8 +206,8 @@ struct PantryView: View {
                                                 .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
                                         }
                                         .buttonStyle(.borderless)
-                                        .accessibilityLabel("Уменьшить \(item.product.name)")
-                                        .accessibilityIdentifier("pantry.minus.\(item.product.name)")
+                                        .accessibilityLabel("Уменьшить \(item.displayName)")
+                                        .accessibilityIdentifier("pantry.minus.\(item.displayName)")
 
                                         Text(item.formattedQuantity)
                                             .font(.subheadline.weight(.medium).monospacedDigit())
@@ -192,8 +224,8 @@ struct PantryView: View {
                                                 .background(CoolinarTheme.olive, in: Circle())
                                         }
                                         .buttonStyle(.borderless)
-                                        .accessibilityLabel("Увеличить \(item.product.name)")
-                                        .accessibilityIdentifier("pantry.plus.\(item.product.name)")
+                                        .accessibilityLabel("Увеличить \(item.displayName)")
+                                        .accessibilityIdentifier("pantry.plus.\(item.displayName)")
                                     }
                                 }
                                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -365,7 +397,10 @@ private struct ProductDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let item: FridgeProductDisplayItem
-    let onSave: (Double, MeasurementUnit, Double?, Date?) async -> Void
+    let variants: [ProductVariant]
+    let onCreateVariant: (String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?
+    let onToggleDefaultVariant: (ProductVariant) async -> Void
+    let onSave: (UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void
     let onDelete: () async -> Void
     let onMarkSpoiled: () async -> Void
 
@@ -373,13 +408,15 @@ private struct ProductDetailSheet: View {
         NavigationStack {
             ProductCardEditorView(
                 product: item.product,
+                variants: variants,
+                initialVariantID: item.fridgeItem.variantID,
                 initialQuantityInBaseUnit: item.fridgeItem.quantityInBaseUnit,
                 initialPricePerBaseUnit: item.fridgeItem.lastPricePerBaseUnit,
                 initialExpiresAt: item.fridgeItem.expiresAt,
                 primaryButtonTitle: "Сохранить",
                 showDeleteButton: true,
-                onSave: { qty, unit, pricePerBase, expiresAt in
-                    await onSave(qty, unit, pricePerBase, expiresAt)
+                onSave: { variantID, qty, unit, pricePerBase, expiresAt in
+                    await onSave(variantID, qty, unit, pricePerBase, expiresAt)
                     dismiss()
                 },
                 onDelete: {
@@ -389,9 +426,11 @@ private struct ProductDetailSheet: View {
                 onMarkSpoiled: {
                     await onMarkSpoiled()
                     dismiss()
-                }
+                },
+                onCreateVariant: onCreateVariant,
+                onToggleDefaultVariant: onToggleDefaultVariant
             )
-            .id(item.product.id)
+            .id(item.id)
             .animation(nil, value: item.id)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
