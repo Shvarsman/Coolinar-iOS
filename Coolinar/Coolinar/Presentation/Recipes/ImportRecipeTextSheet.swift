@@ -10,6 +10,7 @@ struct ImportRecipeTextSheet: View {
     @State private var parsedDraft: ParsedRecipeDraft?
     @State private var editableIngredients: [ParsedRecipeIngredient] = []
     @State private var pickingProductForIngredientID: UUID?
+    @FocusState private var isEditorFocused: Bool
 
     private var productsByID: [UUID: Product] {
         Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
@@ -21,15 +22,27 @@ struct ImportRecipeTextSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    inputCard
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                    VStack(spacing: 16) {
+                        inputCard
+                            .id("importInputCard")
 
-                    if let draft = parsedDraft {
-                        previewSection(draft)
+                        if let draft = parsedDraft {
+                            previewSection(draft)
+                        }
+                    }
+                    .padding()
+                }
+                .onChange(of: isEditorFocused) { _, focused in
+                    guard focused else { return }
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(180))
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            scrollProxy.scrollTo("importInputCard", anchor: .top)
+                        }
                     }
                 }
-                .padding()
             }
             .background(CoolinarTheme.warmBackground)
             .navigationTitle("Импорт из текста")
@@ -81,6 +94,7 @@ struct ImportRecipeTextSheet: View {
                         Color(uiColor: .tertiarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                     )
+                    .focused($isEditorFocused)
                     .accessibilityIdentifier("recipeImport.textEditor")
 
                 if rawText.isEmpty {

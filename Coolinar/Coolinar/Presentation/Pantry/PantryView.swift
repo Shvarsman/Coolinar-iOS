@@ -19,7 +19,7 @@ struct PantryView: View {
                 }
             }
             .background(CoolinarTheme.warmBackground)
-            .navigationTitle("Запасы")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -40,7 +40,11 @@ struct PantryView: View {
                     .accessibilityIdentifier("pantry.addButton")
                 }
             }
-            .searchable(text: $viewModel.searchText, prompt: "Поиск продукта...")
+            .searchable(
+                text: $viewModel.searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Поиск продукта..."
+            )
             .task {
                 await viewModel.load()
             }
@@ -164,117 +168,117 @@ struct PantryView: View {
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            VStack(spacing: 0) {
-                if !viewModel.availableCategories.isEmpty || viewModel.expiringCount > 0 {
-                    categoryFilterBar
-                        .padding(.vertical, 6)
-                }
-
-                List {
-                    if viewModel.groupedFridgeProducts.isEmpty {
-                        Section {
-                            ContentUnavailableView(
-                                "Ничего не найдено",
-                                systemImage: "magnifyingglass",
-                                description: Text("Попробуйте изменить фильтр или поисковый запрос.")
-                            )
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 24)
-                            .listRowBackground(Color.clear)
-                        }
-                    } else {
-                        ForEach(viewModel.groupedFridgeProducts, id: \.category) { group in
-                            Section(group.category.localizedTitle) {
-                                ForEach(group.items) { item in
-                                    Button {
-                                        selectedItem = item
-                                    } label: {
-                                        HStack(spacing: 12) {
-                                            ProductIconView(
-                                                iconName: item.product.iconName,
-                                                category: item.product.category,
-                                                size: 34
-                                            )
-                                            VStack(alignment: .leading, spacing: 3) {
-                                                Text(item.displayName)
-                                                    .font(.body)
-                                                    .foregroundStyle(.primary)
-                                                    .lineLimit(2)
-                                                    .fixedSize(horizontal: false, vertical: true)
-                                                if let badge = item.expirationBadgeText {
-                                                    Text(badge)
-                                                        .font(.caption2.weight(.semibold))
-                                                        .foregroundStyle(item.isExpired ? .red : CoolinarTheme.warmAmber)
-                                                        .padding(.horizontal, 6)
-                                                        .padding(.vertical, 1)
-                                                        .background(
-                                                            (item.isExpired ? Color.red : CoolinarTheme.warmAmber).opacity(0.14),
-                                                            in: Capsule()
-                                                        )
-                                                }
+            List {
+                if viewModel.groupedFridgeProducts.isEmpty {
+                    Section {
+                        ContentUnavailableView(
+                            "Ничего не найдено",
+                            systemImage: "magnifyingglass",
+                            description: Text("Попробуйте изменить фильтр или поисковый запрос.")
+                        )
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                        .listRowBackground(Color.clear)
+                    }
+                } else {
+                    ForEach(viewModel.groupedFridgeProducts, id: \.category) { group in
+                        Section(group.category.localizedTitle) {
+                            ForEach(group.items) { item in
+                                Button {
+                                    selectedItem = item
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        ProductIconView(
+                                            iconName: item.product.iconName,
+                                            category: item.product.category,
+                                            size: 34
+                                        )
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(item.displayName)
+                                                .font(.body)
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(2)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                            if let badge = item.expirationBadgeText {
+                                                Text(badge)
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(item.isExpired ? .red : CoolinarTheme.warmAmber)
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 1)
+                                                    .background(
+                                                        (item.isExpired ? Color.red : CoolinarTheme.warmAmber).opacity(0.14),
+                                                        in: Capsule()
+                                                    )
                                             }
-                                            Spacer(minLength: 8)
-                                            Text(item.formattedQuantity)
-                                                .font(.subheadline.weight(.medium).monospacedDigit())
-                                                .foregroundStyle(.secondary)
                                         }
-                                        .contentShape(Rectangle())
+                                        Spacer(minLength: 8)
+                                        Text(item.formattedQuantity)
+                                            .font(.subheadline.weight(.medium).monospacedDigit())
+                                            .foregroundStyle(.secondary)
                                     }
-                                    .buttonStyle(.plain)
-                                    .accessibilityIdentifier("pantry.row.\(item.displayName)")
-                                    .accessibilityValue(item.formattedQuantity)
-                                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                        Button {
-                                            Task { await viewModel.markItemFinished(item, allowUndo: true) }
-                                        } label: {
-                                            Label("Закончилось", systemImage: "checkmark.circle.fill")
-                                        }
-                                        .tint(CoolinarTheme.olive)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("pantry.row.\(item.displayName)")
+                                .accessibilityValue(item.formattedQuantity)
+                                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                    Button {
+                                        Task { await viewModel.markItemFinished(item, allowUndo: true) }
+                                    } label: {
+                                        Label("Закончилось", systemImage: "checkmark.circle.fill")
                                     }
-                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                        Button(role: .destructive) {
-                                            Task { await viewModel.removeFromFridge(item, allowUndo: true) }
-                                        } label: {
-                                            Label("Удалить", systemImage: "trash")
-                                        }
-                                        .tint(.red)
-
-                                        Button {
-                                            Task { await viewModel.markItemSpoiled(item, allowUndo: true) }
-                                        } label: {
-                                            Label("Испортилось", systemImage: "exclamationmark.triangle.fill")
-                                        }
-                                        .tint(CoolinarTheme.warmAmber)
+                                    .tint(CoolinarTheme.olive)
+                                }
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button(role: .destructive) {
+                                        Task { await viewModel.removeFromFridge(item, allowUndo: true) }
+                                    } label: {
+                                        Label("Удалить", systemImage: "trash")
                                     }
-                                    .contextMenu {
-                                        Button {
-                                            Task { await viewModel.markItemFinished(item, allowUndo: true) }
-                                        } label: {
-                                            Label("Закончилось", systemImage: "checkmark.circle.fill")
-                                        }
+                                    .tint(.red)
 
-                                        Button {
-                                            Task { await viewModel.markItemSpoiled(item, allowUndo: true) }
-                                        } label: {
-                                            Label("Испортилось", systemImage: "exclamationmark.triangle.fill")
-                                        }
+                                    Button {
+                                        Task { await viewModel.markItemSpoiled(item, allowUndo: true) }
+                                    } label: {
+                                        Label("Испортилось", systemImage: "exclamationmark.triangle.fill")
+                                    }
+                                    .tint(CoolinarTheme.warmAmber)
+                                }
+                                .contextMenu {
+                                    Button {
+                                        Task { await viewModel.markItemFinished(item, allowUndo: true) }
+                                    } label: {
+                                        Label("Закончилось", systemImage: "checkmark.circle.fill")
+                                    }
 
-                                        Divider()
+                                    Button {
+                                        Task { await viewModel.markItemSpoiled(item, allowUndo: true) }
+                                    } label: {
+                                        Label("Испортилось", systemImage: "exclamationmark.triangle.fill")
+                                    }
 
-                                        Button(role: .destructive) {
-                                            Task { await viewModel.removeFromFridge(item, allowUndo: true) }
-                                        } label: {
-                                            Label("Удалить", systemImage: "trash")
-                                        }
+                                    Divider()
+
+                                    Button(role: .destructive) {
+                                        Task { await viewModel.removeFromFridge(item, allowUndo: true) }
+                                    } label: {
+                                        Label("Удалить", systemImage: "trash")
                                     }
                                 }
                             }
                         }
                     }
                 }
-                .listStyle(.insetGrouped)
-                .listSectionSpacing(8)
-                .contentMargins(.top, 4, for: .scrollContent)
+            }
+            .listStyle(.insetGrouped)
+            .listSectionSpacing(8)
+            .contentMargins(.top, 4, for: .scrollContent)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !viewModel.availableCategories.isEmpty || viewModel.expiringCount > 0 {
+                    categoryFilterBar
+                        .padding(.vertical, 6)
+                        .background(CoolinarTheme.warmBackground)
+                }
             }
         }
     }

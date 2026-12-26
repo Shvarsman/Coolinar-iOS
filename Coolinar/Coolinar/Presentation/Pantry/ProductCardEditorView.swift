@@ -22,6 +22,10 @@ struct ProductCardEditorView: View {
     let onDeleteVariant: ((ProductVariant) async -> Void)?
     let onContentHeightChange: ((CGFloat) -> Void)?
 
+    private enum FocusField: Hashable {
+        case quantity, price
+    }
+
     @State private var selectedVariantID: UUID?
     @State private var quantityValue: Double
     @State private var selectedUnit: MeasurementUnit
@@ -32,6 +36,7 @@ struct ProductCardEditorView: View {
     @State private var isShowingCreateVariantSheet = false
     @State private var isStorePricesExpanded = false
     @State private var variantPendingDelete: ProductVariant?
+    @FocusState private var focusedField: FocusField?
 
     init(
         product: Product,
@@ -184,6 +189,7 @@ struct ProductCardEditorView: View {
     }
 
     var body: some View {
+        ScrollViewReader { scrollProxy in
         ScrollView {
             VStack(spacing: 16) {
                 // Заголовок с большой парящей SVG-иконкой
@@ -318,6 +324,7 @@ struct ProductCardEditorView: View {
                                 .font(.system(size: 34, weight: .bold))
                                 .multilineTextAlignment(.center)
                                 .keyboardType(.decimalPad)
+                                .focused($focusedField, equals: .quantity)
                                 .frame(minWidth: 90)
                                 .accessibilityIdentifier("productCard.quantityField")
                             Text(selectedUnit.localizedShortTitle)
@@ -355,6 +362,7 @@ struct ProductCardEditorView: View {
                     }
                 }
                 .coolinarCardStyle()
+                .id(FocusField.quantity)
 
                 // Блок срока годности
                 VStack(alignment: .leading, spacing: 10) {
@@ -391,10 +399,15 @@ struct ProductCardEditorView: View {
                         )
                         .keyboardType(.decimalPad)
                         .font(.title3.weight(.medium))
+                        .focused($focusedField, equals: .price)
                         .accessibilityIdentifier("productCard.priceField")
                         Text(CoolinarCurrency.currentSymbol)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        focusedField = .price
                     }
 
                     if !priceSummary.isEmpty {
@@ -479,6 +492,7 @@ struct ProductCardEditorView: View {
                     }
                 }
                 .coolinarCardStyle()
+                .id(FocusField.price)
 
                 if effectiveProductForNutrition.hasNutrition {
                     NutritionSummaryCard(
@@ -566,6 +580,16 @@ struct ProductCardEditorView: View {
             } action: { newHeight in
                 onContentHeightChange?(newHeight)
             }
+        }
+        .onChange(of: focusedField) { _, newField in
+            guard let newField else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(180))
+                withAnimation(.easeOut(duration: 0.25)) {
+                    scrollProxy.scrollTo(newField, anchor: .center)
+                }
+            }
+        }
         }
         .background(CoolinarTheme.warmBackground)
         .onChange(of: product.id) { _, _ in

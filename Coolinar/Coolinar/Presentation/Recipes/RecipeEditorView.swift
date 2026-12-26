@@ -34,6 +34,11 @@ struct RecipeEditorView: View {
     @State private var editingTimerMinutes = 5
     @State private var coverPickerItem: PhotosPickerItem?
     @State private var stepPhotoPickerItems: [PhotosPickerItem] = []
+    @FocusState private var focusedField: EditorField?
+
+    private enum EditorField: Hashable {
+        case title, description, newStep
+    }
 
     init(
         householdID: UUID,
@@ -71,18 +76,29 @@ struct RecipeEditorView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                importFromTextButton
-                coverAndTitleCard
-                bentoParametersGrid
-                RecipeDifficultyCard(difficulty: difficulty) { newLevel in
-                    difficulty = newLevel
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                VStack(spacing: 16) {
+                    importFromTextButton
+                    coverAndTitleCard
+                    bentoParametersGrid
+                    RecipeDifficultyCard(difficulty: difficulty) { newLevel in
+                        difficulty = newLevel
+                    }
+                    ingredientsCard
+                    stepsCard
                 }
-                ingredientsCard
-                stepsCard
+                .padding()
             }
-            .padding()
+            .onChange(of: focusedField) { _, field in
+                guard let field else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(180))
+                    withAnimation(.easeOut(duration: 0.25)) {
+                        scrollProxy.scrollTo(field, anchor: .center)
+                    }
+                }
+            }
         }
         .background(CoolinarTheme.warmBackground)
         .navigationTitle(existingRecipe == nil ? "Новый рецепт" : "Редактировать")
@@ -348,6 +364,8 @@ struct RecipeEditorView: View {
             VStack(alignment: .leading, spacing: 8) {
                 TextField("Название рецепта", text: $title)
                     .font(.title3.weight(.semibold))
+                    .focused($focusedField, equals: .title)
+                    .id(EditorField.title)
                     .accessibilityIdentifier("recipeEditor.titleField")
 
                 Divider()
@@ -355,6 +373,8 @@ struct RecipeEditorView: View {
                 TextField("Краткое описание (необязательно)", text: $descriptionText, axis: .vertical)
                     .font(.subheadline)
                     .lineLimit(1...4)
+                    .focused($focusedField, equals: .description)
+                    .id(EditorField.description)
             }
         }
         .coolinarCardStyle()
@@ -608,6 +628,8 @@ struct RecipeEditorView: View {
                 TextField("Описание шага...", text: $newStepText, axis: .vertical)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
+                    .focused($focusedField, equals: .newStep)
+                    .id(EditorField.newStep)
                     .background(
                         Color(uiColor: .tertiarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous)

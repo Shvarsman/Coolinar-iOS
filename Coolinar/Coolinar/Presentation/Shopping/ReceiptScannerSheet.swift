@@ -28,6 +28,7 @@ struct ReceiptScannerSheet: View {
     @State private var editableItems: [ParsedReceiptItem] = []
     @State private var editingItemID: UUID?
     @State private var errorMessage: String?
+    @FocusState private var isRawTextFocused: Bool
 
     private var includedMatchedCount: Int {
         editableItems.filter { $0.isIncluded && $0.matchedProductID != nil && $0.quantityInBaseUnit > 0 }.count
@@ -120,8 +121,9 @@ struct ReceiptScannerSheet: View {
     // MARK: - Шаг 1: Фото / Галерея / Текст чека
 
     private var inputStepView: some View {
-        ScrollView {
-            VStack(spacing: 16) {
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                VStack(spacing: 16) {
                 VStack(spacing: 10) {
                     Image(systemName: "doc.text.viewfinder")
                         .font(.system(size: 44))
@@ -192,6 +194,7 @@ struct ReceiptScannerSheet: View {
                         .padding(8)
                         .background(Color(uiColor: .tertiarySystemFill).opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .font(.subheadline.monospaced())
+                        .focused($isRawTextFocused)
                         .accessibilityIdentifier("receiptScanner.rawTextEditor")
 
                     Button {
@@ -215,10 +218,21 @@ struct ReceiptScannerSheet: View {
                     .accessibilityIdentifier("receiptScanner.parseTextButton")
                 }
                 .coolinarCardStyle()
+                .id("receiptTextCard")
             }
             .padding()
         }
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: isRawTextFocused) { _, focused in
+            guard focused else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(180))
+                withAnimation(.easeOut(duration: 0.25)) {
+                    scrollProxy.scrollTo("receiptTextCard", anchor: .center)
+                }
+            }
+        }
+        }
     }
 
     // MARK: - Шаг 2: Предпросмотр и подтверждение позиций
