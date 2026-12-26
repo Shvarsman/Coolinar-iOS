@@ -58,6 +58,7 @@ struct MainTabView: View {
                     }
                 }
                 .id(dependencies.currentHouseholdID)
+                .coolinarKeyboardDismissable()
             }
         }
         .task {

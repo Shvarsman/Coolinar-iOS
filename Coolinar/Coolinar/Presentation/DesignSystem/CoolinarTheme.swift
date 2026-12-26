@@ -38,10 +38,30 @@ extension Color {
     }
 }
 
+enum CoolinarKeyboard {
+    static func dismiss() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
+
 extension View {
     func coolinarCardStyle() -> some View {
         self
             .padding(16)
             .background(CoolinarTheme.cardSurface, in: RoundedRectangle(cornerRadius: CoolinarTheme.cornerMedium, style: .continuous))
+    }
+
+    func coolinarKeyboardDismissable() -> some View {
+        self
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Готово") {
+                        CoolinarKeyboard.dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
     }
 }

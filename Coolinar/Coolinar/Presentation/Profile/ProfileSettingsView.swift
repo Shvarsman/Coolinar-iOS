@@ -190,6 +190,7 @@ struct ProfileSettingsView: View {
             }
             .navigationTitle("Профиль")
             .navigationBarTitleDisplayMode(.inline)
+            .coolinarKeyboardDismissable()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Готово") {

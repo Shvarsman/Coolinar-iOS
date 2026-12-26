@@ -75,6 +75,8 @@ struct PantryRemovalBanner: Equatable {
     let product: Product
     let kind: PantryRemovalKind
     var addedToShopping: Bool = false
+    var createdShoppingItemID: UUID? = nil
+    var shoppingQuantityNote: String? = nil
 }
 
 @Observable
@@ -85,6 +87,8 @@ final class PantryViewModel {
     private let fridgeRepository: FridgeRepository
     private let wasteRepository: WasteRepository
     private let shoppingRepository: ShoppingRepository
+    private let mealPlanRepository: MealPlanRepository
+    private let recipeRepository: RecipeRepository
     private let storeRepository: StoreRepository
     private let storePriceRepository: StorePriceRepository
     private let plannerSettingsRepository: PlannerSettingsRepository
@@ -113,6 +117,8 @@ final class PantryViewModel {
         self.fridgeRepository = dependencies.fridgeRepository
         self.wasteRepository = dependencies.wasteRepository
         self.shoppingRepository = dependencies.shoppingRepository
+        self.mealPlanRepository = dependencies.mealPlanRepository
+        self.recipeRepository = dependencies.recipeRepository
         self.storeRepository = dependencies.storeRepository
         self.storePriceRepository = dependencies.storePriceRepository
         self.plannerSettingsRepository = dependencies.plannerSettingsRepository
@@ -319,6 +325,16 @@ final class PantryViewModel {
         }
     }
 
+    func deleteVariant(_ variant: ProductVariant) async {
+        guard variant.householdID != nil else { return }
+        do {
+            try await productVariantRepository.delete(id: variant.id)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func adjustQuantity(for item: FridgeProductDisplayItem, direction: Int) async {
         let updated = CostAndDeductionEngine.quickAdjustFridgeItem(
             item.fridgeItem,
@@ -369,23 +385,77 @@ final class PantryViewModel {
         guard let banner = lastRemovedBanner, !banner.addedToShopping else { return }
 
         do {
-            let existingItems = try await shoppingRepository.fetchManualItems(householdID: householdID)
-            let alreadyPresent = existingItems.contains {
-                $0.deletedAt == nil && !$0.isPurchased && $0.productID == banner.product.id
-            }
-            if !alreadyPresent {
-                let defaults = CostAndDeductionEngine.defaultRestockQuantity(for: banner.product.baseUnit)
-                let newItem = ShoppingListItem(
-                    householdID: householdID,
-                    productID: banner.product.id,
-                    customName: banner.product.name,
-                    quantityInBaseUnit: defaults.quantityInBaseUnit,
-                    displayUnit: defaults.displayUnit,
-                    isManual: true
+            let start = Calendar.current.startOfDay(for: Date())
+            let end = Calendar.current.date(byAdding: .day, value: 30, to: start) ?? start
+
+            async let slotsTask = mealPlanRepository.fetchSlots(householdID: householdID, from: start, to: end)
+            async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
+            async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
+            async let manualTask = shoppingRepository.fetchManualItems(householdID: householdID)
+
+            let (slots, recipes, currentFridge, existingItems) = try await (slotsTask, recipesTask, fridgeTask, manualTask)
+            let recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
+            let productsByID = Dictionary(uniqueKeysWithValues: allProducts.map { ($0.id, $0) })
+
+            let calculation = ShoppingListCalculator.calculate(
+                mealSlots: slots,
+                recipesByID: recipesByID,
+                productsByID: productsByID,
+                fridgeItems: currentFridge,
+                preparedDishes: [],
+                manualItems: existingItems,
+                variantsByID: variantsByID,
+                storePrices: storePrices,
+                preferredStoreID: preferredStoreID
+            )
+
+            // 1. Если продукт уже попал в автодефицит из-за запланированных блюд,
+            // не создаём дублирующую ручную строку — в Покупках уже нужное количество.
+            if let deficitReq = calculation.requirements.first(where: { req in
+                req.product.id == banner.product.id &&
+                (req.variant?.id == banner.item.variantID || banner.item.variantID == nil)
+            }) {
+                lastRemovedBanner?.addedToShopping = true
+                lastRemovedBanner?.createdShoppingItemID = nil
+                lastRemovedBanner?.shoppingQuantityNote = UnitConverter.formatBaseQuantity(
+                    deficitReq.deficitInBaseUnit,
+                    baseUnit: banner.product.baseUnit
                 )
-                try await shoppingRepository.save(newItem)
+                return
             }
+
+            // 2. Если товар уже был в ручных покупках раньше — не дублируем и не удалим его при «Отменить».
+            let alreadyPresent = existingItems.contains {
+                $0.deletedAt == nil &&
+                !$0.isPurchased &&
+                $0.productID == banner.product.id &&
+                $0.variantID == banner.item.variantID
+            }
+            if alreadyPresent {
+                lastRemovedBanner?.addedToShopping = true
+                lastRemovedBanner?.createdShoppingItemID = nil
+                return
+            }
+
+            let defaults = CostAndDeductionEngine.defaultRestockQuantity(for: banner.product.baseUnit)
+            let restockQty = max(banner.item.quantityInBaseUnit, defaults.quantityInBaseUnit)
+            let displayUnit = banner.product.defaultDisplayUnit
+            let newItem = ShoppingListItem(
+                householdID: householdID,
+                productID: banner.product.id,
+                variantID: banner.item.variantID,
+                customName: banner.product.name,
+                quantityInBaseUnit: restockQty,
+                displayUnit: displayUnit,
+                isManual: true
+            )
+            try await shoppingRepository.save(newItem)
             lastRemovedBanner?.addedToShopping = true
+            lastRemovedBanner?.createdShoppingItemID = newItem.id
+            lastRemovedBanner?.shoppingQuantityNote = UnitConverter.formatBaseQuantity(
+                restockQty,
+                baseUnit: banner.product.baseUnit
+            )
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -455,6 +525,9 @@ final class PantryViewModel {
         do {
             if case .spoiled(let wasteID) = banner.kind {
                 try await wasteRepository.delete(id: wasteID)
+            }
+            if let createdShoppingID = banner.createdShoppingItemID {
+                try await shoppingRepository.delete(id: createdShoppingID)
             }
             try await fridgeRepository.upsert(restored)
             await load()

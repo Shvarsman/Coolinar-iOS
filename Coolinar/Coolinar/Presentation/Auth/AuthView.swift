@@ -59,6 +59,7 @@ struct AuthView: View {
                 authManager.errorMessage = nil
                 authManager.infoMessage = nil
             }
+            .coolinarKeyboardDismissable()
         }
     }
 

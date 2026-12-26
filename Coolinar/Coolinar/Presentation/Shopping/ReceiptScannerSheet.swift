@@ -55,6 +55,7 @@ struct ReceiptScannerSheet: View {
             .background(CoolinarTheme.warmBackground)
             .navigationTitle(draft == nil ? "Сканер чека" : "Проверка чека")
             .navigationBarTitleDisplayMode(.inline)
+            .coolinarKeyboardDismissable()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(draft == nil ? "Закрыть" : "Назад") {

@@ -34,6 +34,7 @@ struct ImportRecipeTextSheet: View {
             .background(CoolinarTheme.warmBackground)
             .navigationTitle("Импорт из текста")
             .navigationBarTitleDisplayMode(.inline)
+            .coolinarKeyboardDismissable()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") { dismiss() }

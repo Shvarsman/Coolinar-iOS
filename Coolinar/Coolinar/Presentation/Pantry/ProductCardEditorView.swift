@@ -19,6 +19,8 @@ struct ProductCardEditorView: View {
     let onMarkSpoiled: (() async -> Void)?
     let onCreateVariant: ((String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?)?
     let onToggleDefaultVariant: ((ProductVariant) async -> Void)?
+    let onDeleteVariant: ((ProductVariant) async -> Void)?
+    let onContentHeightChange: ((CGFloat) -> Void)?
 
     @State private var selectedVariantID: UUID?
     @State private var quantityValue: Double
@@ -29,6 +31,7 @@ struct ProductCardEditorView: View {
     @State private var isShowingDeleteAlert = false
     @State private var isShowingCreateVariantSheet = false
     @State private var isStorePricesExpanded = false
+    @State private var variantPendingDelete: ProductVariant?
 
     init(
         product: Product,
@@ -46,7 +49,9 @@ struct ProductCardEditorView: View {
         onDelete: (() async -> Void)? = nil,
         onMarkSpoiled: (() async -> Void)? = nil,
         onCreateVariant: ((String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?)? = nil,
-        onToggleDefaultVariant: ((ProductVariant) async -> Void)? = nil
+        onToggleDefaultVariant: ((ProductVariant) async -> Void)? = nil,
+        onDeleteVariant: ((ProductVariant) async -> Void)? = nil,
+        onContentHeightChange: ((CGFloat) -> Void)? = nil
     ) {
         self.product = product
         self.variants = variants
@@ -64,6 +69,8 @@ struct ProductCardEditorView: View {
         self.onMarkSpoiled = onMarkSpoiled
         self.onCreateVariant = onCreateVariant
         self.onToggleDefaultVariant = onToggleDefaultVariant
+        self.onDeleteVariant = onDeleteVariant
+        self.onContentHeightChange = onContentHeightChange
 
         let displayUnit = Self.resolvedDisplayUnit(for: product)
         let convertedQty = UnitConverter.fromBaseUnit(
@@ -209,18 +216,33 @@ struct ProductCardEditorView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             if let selectedVariant, let onToggleDefaultVariant {
-                                Button {
-                                    Task { await onToggleDefaultVariant(selectedVariant) }
-                                } label: {
-                                    Label(
-                                        selectedVariant.isDefaultChoice ? "Привычный" : "Обычно беру",
-                                        systemImage: selectedVariant.isDefaultChoice ? "star.fill" : "star"
-                                    )
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(selectedVariant.isDefaultChoice ? CoolinarTheme.warmAmber : .secondary)
+                                HStack(spacing: 10) {
+                                    Button {
+                                        Task { await onToggleDefaultVariant(selectedVariant) }
+                                    } label: {
+                                        Label(
+                                            selectedVariant.isDefaultChoice ? "Привычный" : "Обычно беру",
+                                            systemImage: selectedVariant.isDefaultChoice ? "star.fill" : "star"
+                                        )
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(selectedVariant.isDefaultChoice ? CoolinarTheme.warmAmber : .secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("productCard.defaultVariantButton")
+
+                                    if selectedVariant.householdID != nil, onDeleteVariant != nil {
+                                        Button(role: .destructive) {
+                                            variantPendingDelete = selectedVariant
+                                        } label: {
+                                            Image(systemName: "trash")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(.red)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel("Удалить вариант \(selectedVariant.name)")
+                                        .accessibilityIdentifier("productCard.deleteVariantButton")
+                                    }
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("productCard.defaultVariantButton")
                             }
                         }
 
@@ -239,6 +261,15 @@ struct ProductCardEditorView: View {
                                         selectedVariantID = variant.id
                                     }
                                     .accessibilityIdentifier("productCard.variant.\(variant.name)")
+                                    .contextMenu {
+                                        if variant.householdID != nil, onDeleteVariant != nil {
+                                            Button(role: .destructive) {
+                                                variantPendingDelete = variant
+                                            } label: {
+                                                Label("Удалить вариант", systemImage: "trash")
+                                            }
+                                        }
+                                    }
                                 }
 
                                 if onCreateVariant != nil {
@@ -255,7 +286,9 @@ struct ProductCardEditorView: View {
                                     .buttonStyle(.plain)
                                 }
                             }
+                            .padding(.horizontal, 16)
                         }
+                        .padding(.horizontal, -16)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .coolinarCardStyle()
@@ -528,10 +561,38 @@ struct ProductCardEditorView: View {
                 }
             }
             .padding()
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { newHeight in
+                onContentHeightChange?(newHeight)
+            }
         }
         .background(CoolinarTheme.warmBackground)
         .onChange(of: product.id) { _, _ in
             syncStateFromInputs()
+        }
+        .alert(
+            "Удалить вариант «\(variantPendingDelete?.name ?? "")»?",
+            isPresented: Binding(
+                get: { variantPendingDelete != nil },
+                set: { if !$0 { variantPendingDelete = nil } }
+            )
+        ) {
+            Button("Удалить", role: .destructive) {
+                guard let target = variantPendingDelete else { return }
+                variantPendingDelete = nil
+                Task {
+                    await onDeleteVariant?(target)
+                    if selectedVariantID == target.id {
+                        selectedVariantID = nil
+                    }
+                }
+            }
+            Button("Отмена", role: .cancel) {
+                variantPendingDelete = nil
+            }
+        } message: {
+            Text("Пользовательская разновидность будет удалена из списка.")
         }
         .sheet(isPresented: $isShowingCreateVariantSheet) {
             if let onCreateVariant {
@@ -561,6 +622,10 @@ struct ProductCardEditorView: View {
 }
 
 private struct CreateProductVariantSheet: View {
+    private enum Field: Hashable {
+        case name, brand, calories, protein, fat, carbs
+    }
+
     @Environment(\.dismiss) private var dismiss
 
     let productName: String
@@ -573,52 +638,28 @@ private struct CreateProductVariantSheet: View {
     @State private var proteinText = ""
     @State private var fatText = ""
     @State private var carbsText = ""
+    @FocusState private var focusedField: Field?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Вариант для «\(productName)»") {
                     TextField("Название (например: 2.5% или Безлактозное)", text: $name)
+                        .focused($focusedField, equals: .name)
                     TextField("Марка (необязательно)", text: $brand)
+                        .focused($focusedField, equals: .brand)
                 }
 
                 Section("КБЖУ на 100 \(baseUnit == .milliliter ? "мл" : "г") (необязательно)") {
-                    HStack {
-                        Text("Калории")
-                        Spacer()
-                        TextField("ккал", text: $caloriesText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 90)
-                    }
-                    HStack {
-                        Text("Белки")
-                        Spacer()
-                        TextField("г", text: $proteinText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 90)
-                    }
-                    HStack {
-                        Text("Жиры")
-                        Spacer()
-                        TextField("г", text: $fatText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 90)
-                    }
-                    HStack {
-                        Text("Углеводы")
-                        Spacer()
-                        TextField("г", text: $carbsText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 90)
-                    }
+                    macroRow(title: "Калории", placeholder: "ккал", text: $caloriesText, field: .calories)
+                    macroRow(title: "Белки", placeholder: "г", text: $proteinText, field: .protein)
+                    macroRow(title: "Жиры", placeholder: "г", text: $fatText, field: .fat)
+                    macroRow(title: "Углеводы", placeholder: "г", text: $carbsText, field: .carbs)
                 }
             }
             .navigationTitle("Новый вариант")
             .navigationBarTitleDisplayMode(.inline)
+            .coolinarKeyboardDismissable()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Отмена") { dismiss() }
@@ -643,6 +684,21 @@ private struct CreateProductVariantSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func macroRow(title: String, placeholder: String, text: Binding<String>, field: Field) -> some View {
+        HStack {
+            Text(title)
+            TextField(placeholder, text: text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .focused($focusedField, equals: field)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            focusedField = field
+        }
     }
 
     private static func parseOptionalDouble(_ raw: String) -> Double? {

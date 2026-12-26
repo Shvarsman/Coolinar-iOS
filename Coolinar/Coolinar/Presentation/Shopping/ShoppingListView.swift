@@ -155,21 +155,21 @@ struct ShoppingListView: View {
                 .accessibilityIdentifier("shopping.storeMenu")
             }
 
-            ToolbarItem(placement: .primaryAction) {
-                HStack(spacing: 12) {
-                    Button {
-                        isShowingReceiptScanner = true
-                    } label: {
-                        Image(systemName: "doc.text.viewfinder")
-                    }
-                    .accessibilityLabel("Сканировать чек")
-                    .accessibilityIdentifier("shopping.scanReceiptButton")
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isShowingReceiptScanner = true
+                } label: {
+                    Image(systemName: "doc.text.viewfinder")
+                }
+                .accessibilityLabel("Сканировать чек")
+                .accessibilityIdentifier("shopping.scanReceiptButton")
+            }
 
-                    Button {
-                        isShowingAddManual = true
-                    } label: {
-                        Image(systemName: "plus")
-                    }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isShowingAddManual = true
+                } label: {
+                    Image(systemName: "plus")
                 }
             }
         }
@@ -342,6 +342,7 @@ struct ShoppingListView: View {
             } label: {
                 Label("Удалить", systemImage: "trash")
             }
+            .tint(.red)
         }
     }
 
@@ -407,6 +408,7 @@ private struct ShoppingProductPickerSheet: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .coolinarKeyboardDismissable()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(selectedProduct != nil || isCreatingCustomText ? "Назад" : "Закрыть") {

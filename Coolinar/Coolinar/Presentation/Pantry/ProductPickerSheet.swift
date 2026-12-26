@@ -1,6 +1,10 @@
 import SwiftUI
 
 struct ProductPickerSheet: View {
+    private enum CustomField: Hashable {
+        case name, gramsPerPiece, price, calories, protein, fat, carbs
+    }
+
     @Environment(\.dismiss) private var dismiss
 
     let products: [Product]
@@ -11,21 +15,25 @@ struct ProductPickerSheet: View {
     let onCreateCustomProduct: (String, ProductCategory, BaseUnit, Double?, Double?, Double?, Double?, Double?) async -> Product?
     let onCreateVariant: (Product, String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?
     let onToggleDefaultVariant: (ProductVariant) async -> Void
+    let onDeleteVariant: (ProductVariant) async -> Void
     let onSelect: (Product, UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void
 
     @State private var searchText = ""
     @State private var selectedCategory: ProductCategory?
     @State private var selectedProduct: Product?
+    @State private var selectedInitialPricePerBaseUnit: Double?
 
     @State private var isCreatingCustom = false
     @State private var customName = ""
     @State private var customCategory: ProductCategory = .other
     @State private var customBaseUnit: BaseUnit = .gram
+    @State private var customPriceText = ""
     @State private var customCaloriesText = ""
     @State private var customProteinText = ""
     @State private var customFatText = ""
     @State private var customCarbsText = ""
     @State private var customGramsPerPieceText = ""
+    @FocusState private var focusedCustomField: CustomField?
 
     private var filteredProducts: [Product] {
         products.filter { product in
@@ -50,7 +58,7 @@ struct ProductPickerSheet: View {
                         preferredStoreID: preferredStoreID,
                         initialVariantID: nil,
                         initialQuantityInBaseUnit: product.baseUnit == .piece ? 1 : 500,
-                        initialPricePerBaseUnit: nil,
+                        initialPricePerBaseUnit: selectedInitialPricePerBaseUnit,
                         initialExpiresAt: nil,
                         primaryButtonTitle: "Добавить в холодильник",
                         showDeleteButton: false,
@@ -61,7 +69,8 @@ struct ProductPickerSheet: View {
                         onCreateVariant: { name, brand, kcal, p, f, c in
                             await onCreateVariant(product, name, brand, kcal, p, f, c)
                         },
-                        onToggleDefaultVariant: onToggleDefaultVariant
+                        onToggleDefaultVariant: onToggleDefaultVariant,
+                        onDeleteVariant: onDeleteVariant
                     )
                     .id(product.id)
                 } else if isCreatingCustom {
@@ -72,11 +81,13 @@ struct ProductPickerSheet: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .coolinarKeyboardDismissable()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(selectedProduct != nil || isCreatingCustom ? "Назад" : "Закрыть") {
                         if selectedProduct != nil {
                             selectedProduct = nil
+                            selectedInitialPricePerBaseUnit = nil
                         } else if isCreatingCustom {
                             isCreatingCustom = false
                         } else {
@@ -110,52 +121,51 @@ struct ProductPickerSheet: View {
     }
 
     private var catalogList: some View {
-        List {
-            Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        categoryChip(title: "Все", category: nil)
-                        ForEach(ProductCategory.allCases, id: \.self) { category in
-                            categoryChip(title: category.localizedTitle, category: category)
-                        }
+        VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    categoryChip(title: "Все", category: nil)
+                    ForEach(ProductCategory.allCases, id: \.self) { category in
+                        categoryChip(title: category.localizedTitle, category: category)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
                 }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
             }
 
-            Section {
-                ForEach(filteredProducts) { product in
-                    Button {
-                        selectedProduct = product
-                    } label: {
-                        HStack(spacing: 12) {
-                            ProductIconView(iconName: product.iconName, category: product.category, size: 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(product.name)
-                                    .font(.body)
-                                    .foregroundStyle(.primary)
-                                Text(product.category.localizedTitle)
-                                    .font(.caption)
+            List {
+                Section {
+                    ForEach(filteredProducts) { product in
+                        Button {
+                            selectedInitialPricePerBaseUnit = nil
+                            selectedProduct = product
+                        } label: {
+                            HStack(spacing: 12) {
+                                ProductIconView(iconName: product.iconName, category: product.category, size: 34)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(product.name)
+                                        .font(.body)
+                                        .foregroundStyle(.primary)
+                                    Text(product.category.localizedTitle)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(product.baseUnit.localizedShortTitle)
+                                    .font(.subheadline.weight(.medium))
                                     .foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            Text(product.baseUnit.localizedShortTitle)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.secondary)
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("picker.product.\(product.name)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("picker.product.\(product.name)")
                 }
             }
+            .listStyle(.insetGrouped)
+            .listSectionSpacing(8)
+            .contentMargins(.top, 4, for: .scrollContent)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(8)
-        .contentMargins(.top, 4, for: .scrollContent)
         .searchable(text: $searchText, prompt: "Поиск по каталогу")
     }
 
@@ -178,9 +188,11 @@ struct ProductPickerSheet: View {
     }
 
     private var customProductForm: some View {
-        Form {
+        let standardUnitLabel = StorePriceEngine.standardUnitLabel(for: customBaseUnit)
+        return Form {
             Section("Название и категория") {
                 TextField("Например: Авокадо", text: $customName)
+                    .focused($focusedCustomField, equals: .name)
                 Picker("Категория", selection: $customCategory) {
                     ForEach(ProductCategory.allCases, id: \.self) { cat in
                         Text(cat.localizedTitle).tag(cat)
@@ -199,50 +211,41 @@ struct ProductPickerSheet: View {
                 if customBaseUnit == .piece {
                     HStack {
                         Text("Средний вес 1 шт")
-                        Spacer()
                         TextField("г", text: $customGramsPerPieceText)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
-                            .frame(width: 90)
+                            .focused($focusedCustomField, equals: .gramsPerPiece)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                         Text("г")
                             .foregroundStyle(.secondary)
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        focusedCustomField = .gramsPerPiece
+                    }
+                }
+
+                HStack {
+                    Text("Цена за 1 \(standardUnitLabel)")
+                    TextField("Необязательно", text: $customPriceText)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .focused($focusedCustomField, equals: .price)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    Text(CoolinarCurrency.currentSymbol)
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    focusedCustomField = .price
                 }
             }
 
             Section("КБЖУ на 100 \(customBaseUnit == .milliliter ? "мл" : "г") (необязательно)") {
-                HStack {
-                    Text("Калории")
-                    Spacer()
-                    TextField("ккал", text: $customCaloriesText)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 90)
-                }
-                HStack {
-                    Text("Белки")
-                    Spacer()
-                    TextField("г", text: $customProteinText)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 90)
-                }
-                HStack {
-                    Text("Жиры")
-                    Spacer()
-                    TextField("г", text: $customFatText)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 90)
-                }
-                HStack {
-                    Text("Углеводы")
-                    Spacer()
-                    TextField("г", text: $customCarbsText)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 90)
-                }
+                customMacroRow(title: "Калории", placeholder: "ккал", text: $customCaloriesText, field: .calories)
+                customMacroRow(title: "Белки", placeholder: "г", text: $customProteinText, field: .protein)
+                customMacroRow(title: "Жиры", placeholder: "г", text: $customFatText, field: .fat)
+                customMacroRow(title: "Углеводы", placeholder: "г", text: $customCarbsText, field: .carbs)
             }
 
             Section {
@@ -258,6 +261,10 @@ struct ProductPickerSheet: View {
                             Self.parseOptionalDouble(customCarbsText),
                             customBaseUnit == .piece ? Self.parseOptionalDouble(customGramsPerPieceText) : nil
                         ) {
+                            let parsedStandardPrice = Self.parseOptionalDouble(customPriceText)
+                            selectedInitialPricePerBaseUnit = parsedStandardPrice.map {
+                                created.baseUnit == .piece ? $0 : $0 / 1000.0
+                            }
                             isCreatingCustom = false
                             selectedProduct = created
                         }
@@ -272,6 +279,21 @@ struct ProductPickerSheet: View {
                 .buttonStyle(.borderedProminent)
                 .tint(CoolinarTheme.olive)
             }
+        }
+    }
+
+    private func customMacroRow(title: String, placeholder: String, text: Binding<String>, field: CustomField) -> some View {
+        HStack {
+            Text(title)
+            TextField(placeholder, text: text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .focused($focusedCustomField, equals: field)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            focusedCustomField = field
         }
     }
 

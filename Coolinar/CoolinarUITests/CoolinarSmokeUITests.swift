@@ -655,13 +655,13 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Apple Smoothie"].waitForExistence(timeout: 5))
     }
 
-    // MARK: - 12. Быстрые действия в Запасах: ± и «Закончилось» → «В покупки» (TC-A32)
+    // MARK: - 12. «Закончилось» → «В покупки» и «Отменить» (TC-A32)
 
     func test12_PantryQuickStepperAndFinishedToShopping() {
         let app = launchApp(showOnboarding: false)
         tapTab("Запасы", in: app)
 
-        // 1. Добавляем «Абрикос» (500 г)
+        // 1. Добавляем «Абрикос» (500 г) и «Ананасы консервированные» (1 шт)
         let addButton = app.buttons["pantry.addButton"]
         XCTAssertTrue(addButton.waitForExistence(timeout: 5))
         addButton.tap()
@@ -679,22 +679,6 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertTrue(apricotRow.waitForExistence(timeout: 5))
         XCTAssertEqual(apricotRow.value as? String, "500 г")
 
-        // 2. Быстрый +100 г и -100 г прямо в списке
-        let plusApricot = app.buttons["pantry.plus.Абрикос"]
-        XCTAssertTrue(plusApricot.waitForExistence(timeout: 5))
-        plusApricot.tap()
-        let plusPredicate = NSPredicate(format: "value == %@", "600 г")
-        expectation(for: plusPredicate, evaluatedWith: apricotRow)
-        waitForExpectations(timeout: 5)
-
-        let minusApricot = app.buttons["pantry.minus.Абрикос"]
-        XCTAssertTrue(minusApricot.waitForExistence(timeout: 5))
-        minusApricot.tap()
-        let minusPredicate = NSPredicate(format: "value == %@", "500 г")
-        expectation(for: minusPredicate, evaluatedWith: apricotRow)
-        waitForExpectations(timeout: 5)
-
-        // 3. Добавляем «Ананасы консервированные» (1 шт) и списываем кнопкой «−» в 0
         XCTAssertTrue(addButton.waitForExistence(timeout: 5))
         addButton.tap()
 
@@ -706,20 +690,40 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertTrue(saveCardButton.waitForExistence(timeout: 5))
         saveCardButton.tap()
 
-        let pineappleMinus = app.buttons["pantry.minus.Ананасы консервированные"]
-        XCTAssertTrue(pineappleMinus.waitForExistence(timeout: 5))
-        pineappleMinus.tap()
+        let pineappleRow = app.buttons["pantry.row.Ананасы консервированные"]
+        XCTAssertTrue(pineappleRow.waitForExistence(timeout: 5))
 
-        // 4. В баннере «Закончилось» нажимаем «В покупки»
+        // 2. Свайп вправо «Закончилось» на «Абрикос» → «В покупки» → «Отменить»
+        // Товар возвращается в «Запасы» и удаляется из «Покупок»
+        apricotRow.swipeRight()
+        let finishAction = app.buttons["Закончилось"]
+        if finishAction.waitForExistence(timeout: 2) {
+            finishAction.tap()
+        }
+
         let addToShoppingButton = app.buttons["pantry.banner.addToShoppingButton"]
         XCTAssertTrue(addToShoppingButton.waitForExistence(timeout: 5))
         addToShoppingButton.tap()
-
         XCTAssertTrue(app.staticTexts["pantry.banner.addedToShoppingLabel"].waitForExistence(timeout: 5))
 
-        // 5. Проверяем появление в «Покупках»
+        let undoButton = app.buttons["pantry.banner.undoButton"]
+        XCTAssertTrue(undoButton.waitForExistence(timeout: 5))
+        undoButton.tap()
+        XCTAssertTrue(apricotRow.waitForExistence(timeout: 5))
+
+        // 3. Свайп вправо «Закончилось» на «Ананасы консервированные» → «В покупки»
+        pineappleRow.swipeRight()
+        if finishAction.waitForExistence(timeout: 2) {
+            finishAction.tap()
+        }
+        XCTAssertTrue(addToShoppingButton.waitForExistence(timeout: 5))
+        addToShoppingButton.tap()
+        XCTAssertTrue(app.staticTexts["pantry.banner.addedToShoppingLabel"].waitForExistence(timeout: 5))
+
+        // 4. В «Покупках» есть «Ананасы консервированные», а отменённого «Абрикоса» нет
         tapTab("Покупки", in: app)
         XCTAssertTrue(app.staticTexts["Ананасы консервированные"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Абрикос"].exists)
     }
 
     // MARK: - 13. Хронологическое бронирование остатков по дням и приёмам пищи (TC-A34)
