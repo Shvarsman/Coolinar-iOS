@@ -10,16 +10,16 @@
 - В **Linear** тест-кейсы не дублируются — в задачах остаётся только краткий **QA-отчёт** в комментарии.
 - После каждой новой задачи обновляются файлы в `docs/qa/`, автотесты прогоняются, а задача переводится в **`Ready for Testing`**.
 
-## Сводка покрытия (`2026-12-26` · **81 тест-кейс**)
+## Сводка покрытия (`2026-12-26` · **86 тест-кейсов**)
 
-- 🤖 **Автотесты:** `28 / 28 passed` (`CoolinarDomain`: **18/18**, `CoolinarSmokeUITests`: **10/10**)
-- 👤 **Ручные тест-кейсы:** `53` (`40 passed`, `13 pending` по `CLNR-11`, `CLNR-12` и `CLNR-13`)
+- 🤖 **Автотесты:** `30 / 30 passed` (`CoolinarDomain`: **19/19**, `CoolinarSmokeUITests`: **11/11** на `iPhone 15`)
+- 👤 **Ручные тест-кейсы:** `56` (`40 passed`, `16 pending` по `CLNR-11`, `CLNR-12`, `CLNR-13` и `CLNR-14`)
 
 | Функциональность | Авто `[auto]` | Ручные | Статус |
 |---|---:|---:|---|
 | `01. Онбординг и навигация/` | 1 | 7 | всё пройдено |
 | `02. Запасы/` | 4 | 3 | всё пройдено |
-| `03. Рецепты/` | 1 | 3 | всё пройдено |
+| `03. Рецепты/` | 3 | 6 | 3 на проверке |
 | `04. Главная и Меню/` | 6 | 12 | 3 на проверке |
 | `05. Готовка/` | 2 | 1 | всё пройдено |
 | `06. Покупки/` | 4 | 2 | всё пройдено |
@@ -38,7 +38,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-pa
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test \
   -project Coolinar/Coolinar.xcodeproj \
   -scheme Coolinar \
-  -destination 'platform=iOS Simulator,id=BE874239-AAD3-46CF-A9A5-2D7D554720CC'
+  -destination 'platform=iOS Simulator,id=C725D036-A644-4737-B70E-4667AA8005AF'
 ```
 
 ## Табличный реестр (Obsidian Bases)

@@ -10,6 +10,7 @@ struct PurchasePriceSheet: View {
     @State private var quantityValue: Double
     @State private var selectedUnit: MeasurementUnit
     @State private var totalPriceText: String
+    @FocusState private var isPriceFocused: Bool
 
     init(
         requirement: ShoppingRequirement,
@@ -139,6 +140,7 @@ struct PurchasePriceSheet: View {
                             TextField("0", text: $totalPriceText)
                                 .keyboardType(.decimalPad)
                                 .font(.title2.weight(.semibold))
+                                .focused($isPriceFocused)
                                 .accessibilityIdentifier("purchase.priceField")
                             Text(CoolinarCurrency.currentSymbol)
                                 .font(.subheadline.weight(.semibold))
@@ -162,6 +164,7 @@ struct PurchasePriceSheet: View {
                 }
                 .padding()
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(CoolinarTheme.warmBackground)
             .navigationTitle("Покупка")
             .navigationBarTitleDisplayMode(.inline)
@@ -169,8 +172,14 @@ struct PurchasePriceSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Отмена") { dismiss() }
                 }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Готово") {
+                        isPriceFocused = false
+                    }
+                }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }

@@ -890,4 +890,108 @@ struct CoolinarDomainTests {
         let copiedAgain = MenuTemplateEngine.copyPreviousWeek(around: wednesday, allSlots: allSlots + copied, now: now, calendar: calendar)
         #expect(copiedAgain.isEmpty)
     }
+
+    // MARK: - RecipeTextParser (TC-A29)
+
+    @Test("Parses structured Russian and English recipes and unstructured text with catalog matching")
+    func recipeTextParserExtractsTitleIngredientsAndSteps() {
+        let chicken = Product(householdID: householdID, name: "Куриное филе", nameEn: "Chicken breast", category: .poultry, baseUnit: .gram)
+        let egg = Product(householdID: householdID, name: "Яйцо куриное", nameEn: "Egg", category: .eggs, baseUnit: .piece)
+        let milk = Product(householdID: householdID, name: "Молоко", nameEn: "Milk", category: .dairy, baseUnit: .milliliter)
+        let salt = Product(householdID: householdID, name: "Соль", nameEn: "Salt", category: .spices, baseUnit: .gram)
+        let pepper = Product(householdID: householdID, name: "Чёрный перец", nameEn: "Black pepper", category: .spices, baseUnit: .gram)
+        let apple = Product(householdID: householdID, name: "Яблоко", nameEn: "Apple", category: .fruits, baseUnit: .gram)
+        let banana = Product(householdID: householdID, name: "Банан", nameEn: "Banana", category: .fruits, baseUnit: .gram)
+        let catalog = [chicken, egg, milk, salt, pepper, apple, banana]
+
+        // 1. Структурированный русский рецепт
+        let russianText = """
+        Омлет с курицей
+        3 порции
+        Время приготовления: 1 ч 15 мин
+        Нежный завтрак на всю семью.
+
+        Ингредиенты:
+        - Куриного филе — 300 г
+        • Яйца — 2 шт
+        0,5 л молока
+        Соль по вкусу
+        1/2 ч. л. чёрного перца
+        Драконий фрукт — 100 г
+
+        Приготовление:
+        1. Нарезать куриное филе кубиками.
+        2) Взбить яйца с молоком и специями.
+        Шаг 3: Обжарить всё до готовности.
+        """
+        let ruDraft = RecipeTextParser.parse(russianText, products: catalog)
+        #expect(ruDraft.title == "Омлет с курицей")
+        #expect(ruDraft.servings == 3)
+        #expect(ruDraft.prepTimeMinutes == 75)
+        #expect(ruDraft.descriptionText == "Нежный завтрак на всю семью.")
+        #expect(ruDraft.ingredients.count == 6)
+
+        #expect(ruDraft.ingredients[0].matchedProductID == chicken.id)
+        #expect(ruDraft.ingredients[0].quantity == 300)
+        #expect(ruDraft.ingredients[0].unit == .gram)
+
+        #expect(ruDraft.ingredients[1].matchedProductID == egg.id)
+        #expect(ruDraft.ingredients[1].quantity == 2)
+        #expect(ruDraft.ingredients[1].unit == .piece)
+
+        #expect(ruDraft.ingredients[2].matchedProductID == milk.id)
+        #expect(abs(ruDraft.ingredients[2].quantity - 0.5) < 0.01)
+        #expect(ruDraft.ingredients[2].unit == .liter)
+
+        #expect(ruDraft.ingredients[3].matchedProductID == salt.id)
+        #expect(ruDraft.ingredients[3].unit == .toTaste)
+
+        #expect(ruDraft.ingredients[4].matchedProductID == pepper.id)
+        #expect(abs(ruDraft.ingredients[4].quantity - 0.5) < 0.01)
+        #expect(ruDraft.ingredients[4].unit == .teaspoon)
+
+        #expect(ruDraft.ingredients[5].matchedProductID == nil)
+        #expect(ruDraft.ingredients[5].parsedName == "Драконий фрукт")
+
+        #expect(ruDraft.steps == [
+            "Нарезать куриное филе кубиками.",
+            "Взбить яйца с молоком и специями.",
+            "Обжарить всё до готовности."
+        ])
+
+        // 2. Английский рецепт (матчинг по nameEn)
+        let englishText = """
+        Apple Smoothie
+        Servings: 2
+        Ingredients:
+        Apple - 200 g
+        Banana - 150 g
+        Steps:
+        1. Slice fruits
+        2. Blend until smooth
+        """
+        let enDraft = RecipeTextParser.parse(englishText, products: catalog)
+        #expect(enDraft.title == "Apple Smoothie")
+        #expect(enDraft.servings == 2)
+        #expect(enDraft.ingredients.count == 2)
+        #expect(enDraft.ingredients[0].matchedProductID == apple.id)
+        #expect(enDraft.ingredients[1].matchedProductID == banana.id)
+        #expect(enDraft.steps.count == 2)
+
+        // 3. Рецепт без заголовков секций и пустая строка
+        let plainText = """
+        Фруктовый перекус
+        Яблоко 150 г
+        Банан 100 г
+        1. Нарезать фрукты и подавать охлаждёнными.
+        """
+        let plainDraft = RecipeTextParser.parse(plainText, products: catalog)
+        #expect(plainDraft.title == "Фруктовый перекус")
+        #expect(plainDraft.ingredients.count == 2)
+        #expect(plainDraft.ingredients[0].matchedProductID == apple.id)
+        #expect(plainDraft.ingredients[1].matchedProductID == banana.id)
+        #expect(plainDraft.steps == ["Нарезать фрукты и подавать охлаждёнными."])
+
+        #expect(RecipeTextParser.parse("   \n  ", products: catalog).isEmpty)
+    }
 }

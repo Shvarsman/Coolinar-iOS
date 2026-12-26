@@ -191,9 +191,14 @@ final class CoolinarSmokeUITests: XCTestCase {
         priceField.tap()
         priceField.typeText("15")
 
-        let navBar = app.navigationBars["Покупка"]
-        if navBar.exists {
-            navBar.tap()
+        let doneButton = app.toolbars.buttons["Готово"]
+        if doneButton.waitForExistence(timeout: 2) {
+            doneButton.tap()
+        } else {
+            let navBar = app.navigationBars["Покупка"]
+            if navBar.exists {
+                navBar.tap()
+            }
         }
 
         let confirmPurchase = app.buttons["purchase.confirmButton"]
@@ -598,5 +603,55 @@ final class CoolinarSmokeUITests: XCTestCase {
         let copiedPredicate = NSPredicate(format: "exists == true AND label BEGINSWITH %@", "Скопировано с прошлой недели:")
         expectation(for: copiedPredicate, evaluatedWith: toast)
         waitForExpectations(timeout: 6)
+    }
+
+    // MARK: - 11. Импорт рецепта из скопированного текста (TC-A30)
+
+    func test11_ImportRecipeFromTextAndSave() {
+        let app = launchApp(showOnboarding: false)
+        tapTab("Рецепты", in: app)
+
+        let addRecipeButton = app.buttons["recipes.addButton"]
+        XCTAssertTrue(addRecipeButton.waitForExistence(timeout: 5))
+        addRecipeButton.tap()
+
+        let importButton = app.buttons["recipeEditor.importTextButton"]
+        XCTAssertTrue(importButton.waitForExistence(timeout: 5))
+        importButton.tap()
+
+        let textEditor = app.textViews["recipeImport.textEditor"]
+        XCTAssertTrue(textEditor.waitForExistence(timeout: 5))
+        textEditor.tap()
+        textEditor.typeText("Apple Smoothie\nServings: 3\nIngredients:\nApple - 200 g\nBanana - 150 g\nSteps:\n1. Slice fruits\n2. Blend until smooth")
+
+        let navTitle = app.navigationBars["Импорт из текста"].staticTexts["Импорт из текста"]
+        if navTitle.exists {
+            navTitle.tap()
+        }
+
+        let parseButton = app.buttons["recipeImport.parseButton"]
+        scrollToElement(parseButton, in: app)
+        XCTAssertTrue(parseButton.waitForExistence(timeout: 5))
+        parseButton.tap()
+
+        XCTAssertTrue(app.staticTexts["Яблоко"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Банан"].waitForExistence(timeout: 5))
+
+        let applyButton = app.buttons["recipeImport.applyButton"]
+        scrollToElement(applyButton, in: app)
+        XCTAssertTrue(applyButton.waitForExistence(timeout: 5))
+        applyButton.tap()
+
+        let titleField = app.textFields["recipeEditor.titleField"]
+        XCTAssertTrue(titleField.waitForExistence(timeout: 5))
+        XCTAssertEqual(titleField.value as? String, "Apple Smoothie")
+        XCTAssertTrue(app.staticTexts["Яблоко"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Банан"].waitForExistence(timeout: 5))
+
+        let saveButton = app.buttons["recipeEditor.saveButton"]
+        XCTAssertTrue(saveButton.waitForExistence(timeout: 5))
+        saveButton.tap()
+
+        XCTAssertTrue(app.staticTexts["Apple Smoothie"].waitForExistence(timeout: 5))
     }
 }

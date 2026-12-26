@@ -23,6 +23,7 @@ struct RecipeEditorView: View {
     @State private var coverImagePath: String?
 
     @State private var isShowingIngredientPicker = false
+    @State private var isShowingImportTextSheet = false
     @State private var isShowingCategoryPicker = false
     @State private var isShowingCookingMethodPicker = false
     @State private var isShowingPrepTimePicker = false
@@ -65,6 +66,7 @@ struct RecipeEditorView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                importFromTextButton
                 coverAndTitleCard
                 bentoParametersGrid
                 RecipeDifficultyCard(difficulty: difficulty) { newLevel in
@@ -158,6 +160,11 @@ struct RecipeEditorView: View {
                     prepTimeMinutes = newMinutes
                 }
             }
+            .sheet(isPresented: $isShowingImportTextSheet) {
+                ImportRecipeTextSheet(products: products) { draft in
+                    applyImportedDraft(draft)
+                }
+            }
             .onChange(of: coverPickerItem) { _, newItem in
                 guard let newItem else { return }
                 Task {
@@ -194,6 +201,83 @@ struct RecipeEditorView: View {
     }
 
     // MARK: - Bento Cards
+
+    private var importFromTextButton: some View {
+        Button {
+            isShowingImportTextSheet = true
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "doc.on.clipboard")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(CoolinarTheme.olive)
+                Text("Вставить из текста")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Text("Авторазбор")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(CoolinarTheme.olive)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(
+                CoolinarTheme.olive.opacity(0.08),
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(CoolinarTheme.olive.opacity(0.22), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("recipeEditor.importTextButton")
+    }
+
+    private func applyImportedDraft(_ draft: ParsedRecipeDraft) {
+        if !draft.title.isEmpty && (existingRecipe == nil || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+            title = draft.title
+        }
+        if descriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !draft.descriptionText.isEmpty {
+            descriptionText = draft.descriptionText
+        }
+        if let servings = draft.servings {
+            baseServings = max(1, min(20, servings))
+        }
+        if let mins = draft.prepTimeMinutes {
+            prepTimeMinutes = mins
+        }
+
+        var nextOrder = (ingredients.map(\.sortOrder).max() ?? -1) + 1
+        for parsed in draft.ingredients {
+            guard let productID = parsed.matchedProductID else { continue }
+            ingredients.append(
+                RecipeIngredient(
+                    productID: productID,
+                    quantity: parsed.unit.isExact ? max(0.01, parsed.quantity) : 1,
+                    unit: parsed.unit,
+                    isOptional: false,
+                    sortOrder: nextOrder
+                )
+            )
+            nextOrder += 1
+        }
+
+        for stepText in draft.steps {
+            let trimmed = stepText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            steps.append(
+                RecipeStep(
+                    order: steps.count + 1,
+                    kind: .text,
+                    text: trimmed
+                )
+            )
+        }
+        renumberSteps()
+    }
 
     private var coverAndTitleCard: some View {
         VStack(alignment: .leading, spacing: 14) {
