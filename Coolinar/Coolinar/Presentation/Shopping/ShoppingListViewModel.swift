@@ -28,6 +28,7 @@ final class ShoppingListViewModel {
     private(set) var productsByID: [UUID: Product] = [:]
     private(set) var variantsByID: [UUID: ProductVariant] = [:]
     private(set) var fridgeByKey: [FridgeVariantKey: FridgeItem] = [:]
+    private var fridgeItems: [FridgeItem] = []
     private(set) var stores: [Store] = []
     private(set) var storePrices: [StoreProductPrice] = []
     private(set) var settings: PlannerSettings
@@ -71,6 +72,32 @@ final class ShoppingListViewModel {
         calculation.requirements.count + calculation.manualItems.filter { !$0.isPurchased }.count
     }
 
+    var manualEstimatedTotalCost: Double {
+        calculation.manualItems
+            .filter { !$0.isPurchased }
+            .compactMap { estimatedPrice(for: $0) }
+            .reduce(0, +)
+    }
+
+    func estimatedPrice(for manualItem: ShoppingListItem) -> Double? {
+        guard let productID = manualItem.productID, let product = productsByID[productID] else {
+            return nil
+        }
+        let qty = manualItem.quantityInBaseUnit ?? (product.baseUnit == .piece ? 1 : 500)
+        guard qty > 0 else { return nil }
+        guard let unitPrice = StorePriceEngine.resolveUnitPrice(
+            productID: productID,
+            variantID: manualItem.variantID,
+            fridgeItems: fridgeItems,
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: settings.preferredStoreID
+        ) else {
+            return nil
+        }
+        return unitPrice * qty
+    }
+
     func load() async {
         do {
             let start = Calendar.current.startOfDay(for: Date())
@@ -99,6 +126,7 @@ final class ShoppingListViewModel {
             self.productsByID = productsByID
             self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
             let recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
+            self.fridgeItems = fridge
             self.fridgeByKey = Dictionary(
                 fridge.filter { $0.deletedAt == nil }.map { (FridgeVariantKey(productID: $0.productID, variantID: $0.variantID), $0) },
                 uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }

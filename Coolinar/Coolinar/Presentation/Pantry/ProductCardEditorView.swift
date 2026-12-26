@@ -334,46 +334,47 @@ struct ProductCardEditorView: View {
                 }
                 .coolinarCardStyle()
 
-                // Блок цены за 1 кг / 1 л / 1 шт
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Цена за \(priceUnitLabel)")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
+                // Единый блок цены и сравнения по магазинам
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Цена за \(priceUnitLabel)")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if !priceSummary.isEmpty, let avgPrice = priceSummary.averagePricePerBaseUnit {
+                            Text("Средняя: \(StorePriceEngine.formatStandardPrice(avgPrice, baseUnit: product.baseUnit))")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("productCard.avgStorePriceLabel")
+                        }
+                    }
 
                     HStack {
-                        TextField("Не указана", text: $standardUnitPriceText)
-                            .keyboardType(.decimalPad)
-                            .font(.title3.weight(.medium))
-                            .accessibilityIdentifier("productCard.priceField")
+                        TextField(
+                            priceSummary.averagePricePerBaseUnit.map {
+                                "~\(StorePriceEngine.formatStandardValue($0, baseUnit: product.baseUnit))"
+                            } ?? "Не указана",
+                            text: $standardUnitPriceText
+                        )
+                        .keyboardType(.decimalPad)
+                        .font(.title3.weight(.medium))
+                        .accessibilityIdentifier("productCard.priceField")
                         Text(CoolinarCurrency.currentSymbol)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
-                }
-                .coolinarCardStyle()
 
-                if !priceSummary.isEmpty, let avgPrice = priceSummary.averagePricePerBaseUnit {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .firstTextBaseline) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Средняя по магазинам")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.secondary)
-                                if let selectedVariant {
-                                    Text("Вариант: \(selectedVariant.displayTitle)")
-                                        .font(.caption)
-                                        .foregroundStyle(.tertiary)
-                                } else if priceSummary.isAggregatedFromVariants {
-                                    Text("По всем разновидностям")
-                                        .font(.caption)
-                                        .foregroundStyle(.tertiary)
-                                }
-                            }
-                            Spacer()
-                            Text(StorePriceEngine.formatStandardPrice(avgPrice, baseUnit: product.baseUnit))
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .accessibilityIdentifier("productCard.avgStorePriceLabel")
+                    if !priceSummary.isEmpty {
+                        Divider()
+
+                        if let selectedVariant {
+                            Text("Вариант: \(selectedVariant.displayTitle)")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        } else if priceSummary.isAggregatedFromVariants {
+                            Text("По всем разновидностям")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
                         }
 
                         DisclosureGroup(isExpanded: $isStorePricesExpanded) {
@@ -443,8 +444,8 @@ struct ProductCardEditorView: View {
                         .tint(CoolinarTheme.olive)
                         .accessibilityIdentifier("productCard.storePricesDisclosure")
                     }
-                    .coolinarCardStyle()
                 }
+                .coolinarCardStyle()
 
                 if effectiveProductForNutrition.hasNutrition {
                     NutritionSummaryCard(

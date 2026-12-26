@@ -41,9 +41,19 @@ struct ShoppingListView: View {
                     }
 
                     if !uncheckedManualItems.isEmpty {
-                        Section("Добавлено вручную") {
+                        Section {
                             ForEach(uncheckedManualItems) { item in
                                 manualRow(item)
+                            }
+                        } header: {
+                            HStack {
+                                Text("Добавлено вручную")
+                                Spacer()
+                                if viewModel.manualEstimatedTotalCost > 0 {
+                                    Text("План: ~\(StorePriceEngine.formatAmount(viewModel.manualEstimatedTotalCost))")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(CoolinarTheme.olive)
+                                }
                             }
                         }
                     }
@@ -251,9 +261,14 @@ struct ShoppingListView: View {
                     .foregroundStyle(isChecked ? .secondary : .primary)
 
                 if let pending, pending.totalPrice > 0 {
-                    Text("Куплено за \(Int(pending.totalPrice.rounded())) \(CoolinarCurrency.currentSymbol)")
+                    Text("Куплено за \(StorePriceEngine.formatAmount(pending.totalPrice))")
                         .font(.caption)
                         .foregroundStyle(CoolinarTheme.olive)
+                } else if let est = req.estimatedTotalPrice, est > 0 {
+                    Text(priceHintText(for: est))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("shopping.itemPrice.\(req.displayName)")
                 }
             }
 
@@ -297,9 +312,17 @@ struct ShoppingListView: View {
                 ProductIconView(iconName: product.iconName, category: product.category, size: 32)
             }
 
-            Text(product?.name ?? item.customName ?? "Позиция")
-                .strikethrough(item.isPurchased)
-                .foregroundStyle(item.isPurchased ? .secondary : .primary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(product?.name ?? item.customName ?? "Позиция")
+                    .strikethrough(item.isPurchased)
+                    .foregroundStyle(item.isPurchased ? .secondary : .primary)
+
+                if !item.isPurchased, let est = viewModel.estimatedPrice(for: item), est > 0 {
+                    Text(priceHintText(for: est))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
 
             Spacer()
 
@@ -320,6 +343,14 @@ struct ShoppingListView: View {
                 Label("Удалить", systemImage: "trash")
             }
         }
+    }
+
+    private func priceHintText(for amount: Double) -> String {
+        let formatted = "~\(StorePriceEngine.formatAmount(amount))"
+        if let storeName = viewModel.preferredStore?.name {
+            return "\(formatted) · \(storeName)"
+        }
+        return formatted
     }
 }
 
