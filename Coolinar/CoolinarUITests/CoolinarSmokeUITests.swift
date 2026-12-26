@@ -654,4 +654,71 @@ final class CoolinarSmokeUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Apple Smoothie"].waitForExistence(timeout: 5))
     }
+
+    // MARK: - 12. Быстрые действия в Запасах: ± и «Закончилось» → «В покупки» (TC-A32)
+
+    func test12_PantryQuickStepperAndFinishedToShopping() {
+        let app = launchApp(showOnboarding: false)
+        tapTab("Запасы", in: app)
+
+        // 1. Добавляем «Абрикос» (500 г)
+        let addButton = app.buttons["pantry.addButton"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        addButton.tap()
+
+        let apricotPicker = app.buttons["picker.product.Абрикос"]
+        XCTAssertTrue(apricotPicker.waitForExistence(timeout: 5))
+        apricotPicker.tap()
+
+        let saveCardButton = app.buttons["productCard.saveButton"]
+        scrollToElement(saveCardButton, in: app)
+        XCTAssertTrue(saveCardButton.waitForExistence(timeout: 5))
+        saveCardButton.tap()
+
+        let apricotRow = app.buttons["pantry.row.Абрикос"]
+        XCTAssertTrue(apricotRow.waitForExistence(timeout: 5))
+        XCTAssertEqual(apricotRow.value as? String, "500 г")
+
+        // 2. Быстрый +100 г и -100 г прямо в списке
+        let plusApricot = app.buttons["pantry.plus.Абрикос"]
+        XCTAssertTrue(plusApricot.waitForExistence(timeout: 5))
+        plusApricot.tap()
+        let plusPredicate = NSPredicate(format: "value == %@", "600 г")
+        expectation(for: plusPredicate, evaluatedWith: apricotRow)
+        waitForExpectations(timeout: 5)
+
+        let minusApricot = app.buttons["pantry.minus.Абрикос"]
+        XCTAssertTrue(minusApricot.waitForExistence(timeout: 5))
+        minusApricot.tap()
+        let minusPredicate = NSPredicate(format: "value == %@", "500 г")
+        expectation(for: minusPredicate, evaluatedWith: apricotRow)
+        waitForExpectations(timeout: 5)
+
+        // 3. Добавляем «Ананасы консервированные» (1 шт) и списываем кнопкой «−» в 0
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        addButton.tap()
+
+        let pineapplePicker = app.buttons["picker.product.Ананасы консервированные"]
+        XCTAssertTrue(pineapplePicker.waitForExistence(timeout: 5))
+        pineapplePicker.tap()
+
+        scrollToElement(saveCardButton, in: app)
+        XCTAssertTrue(saveCardButton.waitForExistence(timeout: 5))
+        saveCardButton.tap()
+
+        let pineappleMinus = app.buttons["pantry.minus.Ананасы консервированные"]
+        XCTAssertTrue(pineappleMinus.waitForExistence(timeout: 5))
+        pineappleMinus.tap()
+
+        // 4. В баннере «Закончилось» нажимаем «В покупки»
+        let addToShoppingButton = app.buttons["pantry.banner.addToShoppingButton"]
+        XCTAssertTrue(addToShoppingButton.waitForExistence(timeout: 5))
+        addToShoppingButton.tap()
+
+        XCTAssertTrue(app.staticTexts["pantry.banner.addedToShoppingLabel"].waitForExistence(timeout: 5))
+
+        // 5. Проверяем появление в «Покупках»
+        tapTab("Покупки", in: app)
+        XCTAssertTrue(app.staticTexts["Ананасы консервированные"].waitForExistence(timeout: 5))
+    }
 }

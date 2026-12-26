@@ -994,4 +994,40 @@ struct CoolinarDomainTests {
 
         #expect(RecipeTextParser.parse("   \n  ", products: catalog).isEmpty)
     }
+
+    // MARK: - Pantry Quick Actions (TC-A31)
+
+    @Test("Adjusts pantry quantities with unit-aware steps, clamps at zero, and returns restock defaults")
+    func pantryQuickAdjustmentAndRestockDefaults() {
+        #expect(CostAndDeductionEngine.quickAdjustmentStep(for: .gram) == 100)
+        #expect(CostAndDeductionEngine.quickAdjustmentStep(for: .milliliter) == 100)
+        #expect(CostAndDeductionEngine.quickAdjustmentStep(for: .piece) == 1)
+
+        let appleID = UUID()
+        let milkID = UUID()
+        let eggID = UUID()
+        let now = Date()
+
+        let appleItem = FridgeItem(householdID: householdID, productID: appleID, quantityInBaseUnit: 500)
+        let applePlus = CostAndDeductionEngine.quickAdjustFridgeItem(appleItem, baseUnit: .gram, direction: 1, now: now)
+        let appleMinus = CostAndDeductionEngine.quickAdjustFridgeItem(appleItem, baseUnit: .gram, direction: -1, now: now)
+        #expect(applePlus.quantityInBaseUnit == 600)
+        #expect(appleMinus.quantityInBaseUnit == 400)
+        #expect(applePlus.updatedAt == now)
+
+        let milkItem = FridgeItem(householdID: householdID, productID: milkID, quantityInBaseUnit: 50)
+        let milkClamped = CostAndDeductionEngine.quickAdjustFridgeItem(milkItem, baseUnit: .milliliter, direction: -1, now: now)
+        #expect(milkClamped.quantityInBaseUnit == 0)
+
+        let eggItem = FridgeItem(householdID: householdID, productID: eggID, quantityInBaseUnit: 2)
+        #expect(CostAndDeductionEngine.quickAdjustFridgeItem(eggItem, baseUnit: .piece, direction: 1, now: now).quantityInBaseUnit == 3)
+        #expect(CostAndDeductionEngine.quickAdjustFridgeItem(eggItem, baseUnit: .piece, direction: -1, now: now).quantityInBaseUnit == 1)
+
+        let gramRestock = CostAndDeductionEngine.defaultRestockQuantity(for: .gram)
+        #expect(gramRestock.quantityInBaseUnit == 500 && gramRestock.displayUnit == .gram)
+        let mlRestock = CostAndDeductionEngine.defaultRestockQuantity(for: .milliliter)
+        #expect(mlRestock.quantityInBaseUnit == 1000 && mlRestock.displayUnit == .liter)
+        let pcsRestock = CostAndDeductionEngine.defaultRestockQuantity(for: .piece)
+        #expect(pcsRestock.quantityInBaseUnit == 1 && pcsRestock.displayUnit == .piece)
+    }
 }

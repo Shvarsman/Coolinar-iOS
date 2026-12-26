@@ -50,12 +50,26 @@ struct FridgeProductDisplayItem: Identifiable, Equatable {
     }
 }
 
+enum PantryRemovalKind: Equatable {
+    case removed
+    case finished
+    case spoiled(wasteRecordID: UUID)
+}
+
+struct PantryRemovalBanner: Equatable {
+    let item: FridgeItem
+    let product: Product
+    let kind: PantryRemovalKind
+    var addedToShopping: Bool = false
+}
+
 @Observable
 final class PantryViewModel {
     private let householdID: UUID
     private let productRepository: ProductRepository
     private let fridgeRepository: FridgeRepository
     private let wasteRepository: WasteRepository
+    private let shoppingRepository: ShoppingRepository
     private let onFridgeChanged: () async -> Void
 
     var searchText: String = ""
@@ -65,7 +79,7 @@ final class PantryViewModel {
     private(set) var fridgeProducts: [FridgeProductDisplayItem] = []
     private(set) var allProducts: [Product] = []
     private(set) var isLoading = false
-    private(set) var lastRemovedItem: (item: FridgeItem, name: String, wasteRecordID: UUID?)?
+    private(set) var lastRemovedBanner: PantryRemovalBanner?
     var errorMessage: String?
 
     init(dependencies: AppDependencies) {
@@ -73,6 +87,7 @@ final class PantryViewModel {
         self.productRepository = dependencies.productRepository
         self.fridgeRepository = dependencies.fridgeRepository
         self.wasteRepository = dependencies.wasteRepository
+        self.shoppingRepository = dependencies.shoppingRepository
         self.onFridgeChanged = {
             await dependencies.rescheduleExpirationNotifications()
         }
@@ -211,11 +226,87 @@ final class PantryViewModel {
         }
     }
 
+    func adjustQuantity(for item: FridgeProductDisplayItem, direction: Int) async {
+        let updated = CostAndDeductionEngine.quickAdjustFridgeItem(
+            item.fridgeItem,
+            baseUnit: item.product.baseUnit,
+            direction: direction
+        )
+
+        do {
+            try await fridgeRepository.upsert(updated)
+            if updated.quantityInBaseUnit <= 0 {
+                lastRemovedBanner = PantryRemovalBanner(
+                    item: item.fridgeItem,
+                    product: item.product,
+                    kind: .finished
+                )
+            }
+            await load()
+            await onFridgeChanged()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func markItemFinished(_ item: FridgeProductDisplayItem, allowUndo: Bool = true) async {
+        var updated = item.fridgeItem
+        updated.quantityInBaseUnit = 0
+        updated.updatedAt = Date()
+
+        do {
+            try await fridgeRepository.upsert(updated)
+            if allowUndo {
+                lastRemovedBanner = PantryRemovalBanner(
+                    item: item.fridgeItem,
+                    product: item.product,
+                    kind: .finished
+                )
+            } else {
+                lastRemovedBanner = nil
+            }
+            await load()
+            await onFridgeChanged()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func addRemovedItemToShoppingList() async {
+        guard let banner = lastRemovedBanner, !banner.addedToShopping else { return }
+
+        do {
+            let existingItems = try await shoppingRepository.fetchManualItems(householdID: householdID)
+            let alreadyPresent = existingItems.contains {
+                $0.deletedAt == nil && !$0.isPurchased && $0.productID == banner.product.id
+            }
+            if !alreadyPresent {
+                let defaults = CostAndDeductionEngine.defaultRestockQuantity(for: banner.product.baseUnit)
+                let newItem = ShoppingListItem(
+                    householdID: householdID,
+                    productID: banner.product.id,
+                    customName: banner.product.name,
+                    quantityInBaseUnit: defaults.quantityInBaseUnit,
+                    displayUnit: defaults.displayUnit,
+                    isManual: true
+                )
+                try await shoppingRepository.save(newItem)
+            }
+            lastRemovedBanner?.addedToShopping = true
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func removeFromFridge(_ item: FridgeProductDisplayItem, allowUndo: Bool = true) async {
         if allowUndo {
-            lastRemovedItem = (item.fridgeItem, item.product.name, nil)
+            lastRemovedBanner = PantryRemovalBanner(
+                item: item.fridgeItem,
+                product: item.product,
+                kind: .removed
+            )
         } else {
-            lastRemovedItem = nil
+            lastRemovedBanner = nil
         }
 
         var updated = item.fridgeItem
@@ -248,9 +339,13 @@ final class PantryViewModel {
             try await wasteRepository.recordWaste(wasteRecord)
             try await fridgeRepository.upsert(updated)
             if allowUndo {
-                lastRemovedItem = (item.fridgeItem, item.product.name, wasteRecord.id)
+                lastRemovedBanner = PantryRemovalBanner(
+                    item: item.fridgeItem,
+                    product: item.product,
+                    kind: .spoiled(wasteRecordID: wasteRecord.id)
+                )
             } else {
-                lastRemovedItem = nil
+                lastRemovedBanner = nil
             }
             await load()
             await onFridgeChanged()
@@ -260,12 +355,12 @@ final class PantryViewModel {
     }
 
     func undoLastRemoval() async {
-        guard let removed = lastRemovedItem else { return }
-        lastRemovedItem = nil
-        var restored = removed.item
+        guard let banner = lastRemovedBanner else { return }
+        lastRemovedBanner = nil
+        var restored = banner.item
         restored.updatedAt = Date()
         do {
-            if let wasteID = removed.wasteRecordID {
+            if case .spoiled(let wasteID) = banner.kind {
                 try await wasteRepository.delete(id: wasteID)
             }
             try await fridgeRepository.upsert(restored)
@@ -277,7 +372,7 @@ final class PantryViewModel {
     }
 
     func dismissUndo() {
-        lastRemovedItem = nil
+        lastRemovedBanner = nil
     }
 
     func createCustomProduct(

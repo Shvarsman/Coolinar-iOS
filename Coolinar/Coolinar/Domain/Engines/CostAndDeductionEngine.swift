@@ -316,4 +316,36 @@ public enum CostAndDeductionEngine {
             updatedAt: wastedAt
         )
     }
+
+    // MARK: - Быстрые действия в Запасах
+
+    public static func quickAdjustmentStep(for baseUnit: BaseUnit) -> Double {
+        switch baseUnit {
+        case .piece: return 1
+        case .gram, .milliliter: return 100
+        }
+    }
+
+    public static func quickAdjustFridgeItem(
+        _ item: FridgeItem,
+        baseUnit: BaseUnit,
+        direction: Int,
+        now: Date = Date()
+    ) -> FridgeItem {
+        let delta = Double(direction) * quickAdjustmentStep(for: baseUnit)
+        var updated = item
+        updated.quantityInBaseUnit = max(0, ((item.quantityInBaseUnit + delta) * 100).rounded() / 100)
+        updated.updatedAt = now
+        return updated
+    }
+
+    public static func defaultRestockQuantity(
+        for baseUnit: BaseUnit
+    ) -> (quantityInBaseUnit: Double, displayUnit: MeasurementUnit) {
+        switch baseUnit {
+        case .gram: return (500, .gram)
+        case .milliliter: return (1000, .liter)
+        case .piece: return (1, .piece)
+        }
+    }
 }

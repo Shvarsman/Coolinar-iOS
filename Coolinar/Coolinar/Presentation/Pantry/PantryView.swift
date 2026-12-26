@@ -13,8 +13,8 @@ struct PantryView: View {
     var body: some View {
         productsContent
             .overlay(alignment: .bottom) {
-                if let removed = viewModel.lastRemovedItem {
-                    undoToast(name: removed.name, isWaste: removed.wasteRecordID != nil)
+                if let banner = viewModel.lastRemovedBanner {
+                    removalBanner(for: banner)
                 }
             }
             .background(CoolinarTheme.warmBackground)
@@ -128,40 +128,82 @@ struct PantryView: View {
                     ForEach(viewModel.groupedFridgeProducts, id: \.category) { group in
                         Section(group.category.localizedTitle) {
                             ForEach(group.items) { item in
-                                Button {
-                                    selectedItem = item
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        ProductIconView(
-                                            iconName: item.product.iconName,
-                                            category: item.product.category,
-                                            size: 32
-                                        )
-                                        Text(item.product.name)
-                                            .font(.body)
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        Spacer()
-                                        if let badge = item.expirationBadgeText {
-                                            Text(badge)
-                                                .font(.caption2.weight(.semibold))
-                                                .foregroundStyle(item.isExpired ? .red : CoolinarTheme.warmAmber)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(
-                                                    (item.isExpired ? Color.red : CoolinarTheme.warmAmber).opacity(0.14),
-                                                    in: Capsule()
-                                                )
+                                HStack(spacing: 10) {
+                                    Button {
+                                        selectedItem = item
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            ProductIconView(
+                                                iconName: item.product.iconName,
+                                                category: item.product.category,
+                                                size: 32
+                                            )
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(item.product.name)
+                                                    .font(.body)
+                                                    .foregroundStyle(.primary)
+                                                    .lineLimit(1)
+                                                if let badge = item.expirationBadgeText {
+                                                    Text(badge)
+                                                        .font(.caption2.weight(.semibold))
+                                                        .foregroundStyle(item.isExpired ? .red : CoolinarTheme.warmAmber)
+                                                        .padding(.horizontal, 6)
+                                                        .padding(.vertical, 1)
+                                                        .background(
+                                                            (item.isExpired ? Color.red : CoolinarTheme.warmAmber).opacity(0.14),
+                                                            in: Capsule()
+                                                        )
+                                                }
+                                            }
+                                            Spacer(minLength: 4)
                                         }
-                                        Text(item.formattedQuantity)
-                                            .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(.secondary)
+                                        .contentShape(Rectangle())
                                     }
-                                    .contentShape(Rectangle())
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("pantry.row.\(item.product.name)")
+                                    .accessibilityValue(item.formattedQuantity)
+
+                                    HStack(spacing: 6) {
+                                        Button {
+                                            Task { await viewModel.adjustQuantity(for: item, direction: -1) }
+                                        } label: {
+                                            Image(systemName: "minus")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(CoolinarTheme.olive)
+                                                .frame(width: 28, height: 28)
+                                                .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .accessibilityLabel("Уменьшить \(item.product.name)")
+                                        .accessibilityIdentifier("pantry.minus.\(item.product.name)")
+
+                                        Text(item.formattedQuantity)
+                                            .font(.subheadline.weight(.medium).monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                            .frame(minWidth: 46, alignment: .center)
+
+                                        Button {
+                                            Task { await viewModel.adjustQuantity(for: item, direction: 1) }
+                                        } label: {
+                                            Image(systemName: "plus")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(.white)
+                                                .frame(width: 28, height: 28)
+                                                .background(CoolinarTheme.olive, in: Circle())
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .accessibilityLabel("Увеличить \(item.product.name)")
+                                        .accessibilityIdentifier("pantry.plus.\(item.product.name)")
+                                    }
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("pantry.row.\(item.product.name)")
-                                .accessibilityValue(item.formattedQuantity)
+                                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                    Button {
+                                        Task { await viewModel.markItemFinished(item, allowUndo: true) }
+                                    } label: {
+                                        Label("Закончилось", systemImage: "checkmark.circle.fill")
+                                    }
+                                    .tint(CoolinarTheme.olive)
+                                }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) {
                                         Task { await viewModel.removeFromFridge(item, allowUndo: true) }
@@ -175,6 +217,27 @@ struct PantryView: View {
                                         Label("Испортилось", systemImage: "exclamationmark.triangle.fill")
                                     }
                                     .tint(CoolinarTheme.warmAmber)
+                                }
+                                .contextMenu {
+                                    Button {
+                                        Task { await viewModel.markItemFinished(item, allowUndo: true) }
+                                    } label: {
+                                        Label("Закончилось", systemImage: "checkmark.circle.fill")
+                                    }
+
+                                    Button {
+                                        Task { await viewModel.markItemSpoiled(item, allowUndo: true) }
+                                    } label: {
+                                        Label("Испортилось", systemImage: "exclamationmark.triangle.fill")
+                                    }
+
+                                    Divider()
+
+                                    Button(role: .destructive) {
+                                        Task { await viewModel.removeFromFridge(item, allowUndo: true) }
+                                    } label: {
+                                        Label("Удалить", systemImage: "trash")
+                                    }
                                 }
                             }
                         }
@@ -236,17 +299,48 @@ struct PantryView: View {
         .buttonStyle(.plain)
     }
 
-    private func undoToast(name: String, isWaste: Bool) -> some View {
-        HStack(spacing: 12) {
-            Text(isWaste ? "Списано (порча): \(name)" : "Удалено: \(name)")
+    private func removalBanner(for banner: PantryRemovalBanner) -> some View {
+        let title: String = switch banner.kind {
+        case .finished: "Закончилось: \(banner.product.name)"
+        case .spoiled: "Списано (порча): \(banner.product.name)"
+        case .removed: "Удалено: \(banner.product.name)"
+        }
+
+        return HStack(spacing: 10) {
+            Text(title)
                 .font(.subheadline)
                 .lineLimit(1)
-            Spacer()
+
+            Spacer(minLength: 4)
+
+            if case .finished = banner.kind {
+                if banner.addedToShopping {
+                    Text("В покупках ✓")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CoolinarTheme.olive)
+                        .accessibilityIdentifier("pantry.banner.addedToShoppingLabel")
+                } else {
+                    Button {
+                        Task { await viewModel.addRemovedItemToShoppingList() }
+                    } label: {
+                        Label("В покупки", systemImage: "cart.badge.plus")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(CoolinarTheme.olive, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("pantry.banner.addToShoppingButton")
+                }
+            }
+
             Button("Отменить") {
                 Task { await viewModel.undoLastRemoval() }
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(CoolinarTheme.olive)
+            .accessibilityIdentifier("pantry.banner.undoButton")
 
             Button {
                 viewModel.dismissUndo()
@@ -256,7 +350,7 @@ struct PantryView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .padding(.horizontal)
