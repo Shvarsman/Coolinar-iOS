@@ -976,4 +976,51 @@ final class CoolinarSmokeUITests: XCTestCase {
         expectation(for: changedPricePredicate, evaluatedWith: avgPriceLabel)
         waitForExpectations(timeout: 5)
     }
+
+    // MARK: - 16. Сканер чека: импорт позиций в Запасы и обновление цен магазина (TC-A40)
+
+    func test16_ReceiptScannerImportUpdatesPantryAndStorePrices() {
+        let app = launchApp(showOnboarding: false)
+
+        tapTab("Покупки", in: app)
+        let scanButton = app.buttons["shopping.scanReceiptButton"]
+        XCTAssertTrue(scanButton.waitForExistence(timeout: 5))
+        scanButton.tap()
+
+        let editor = app.textViews["receiptScanner.rawTextEditor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("САНТА РИТЕЙЛ\nМолоко 2.5% 1000 мл 1.85\nЯблоко 500 г 1.90\nИТОГО: 3.75")
+
+        let parseButton = app.buttons["receiptScanner.parseTextButton"]
+        scrollToElement(parseButton, in: app)
+        XCTAssertTrue(parseButton.waitForExistence(timeout: 5))
+        parseButton.tap()
+
+        let detectedLabel = app.staticTexts["receiptScanner.detectedStoreLabel"]
+        XCTAssertTrue(detectedLabel.waitForExistence(timeout: 5))
+        XCTAssertTrue(detectedLabel.label.contains("Санта"))
+
+        let confirmButton = app.buttons["receiptScanner.confirmButton"]
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 5))
+        confirmButton.tap()
+
+        // Проверяем пополнение «Запасов»
+        tapTab("Запасы", in: app)
+        let milkRow = app.buttons["pantry.row.Молоко коровье · 2.5%"]
+        let appleRow = app.buttons["pantry.row.Яблоко"]
+        XCTAssertTrue(milkRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(appleRow.waitForExistence(timeout: 5))
+
+        // Открываем карточку молока 2.5% -> проверяем, что чек Санта стал самой выгодной ценой (1.85 BYN/л)
+        milkRow.tap()
+        let disclosure = app.descendants(matching: .any)["productCard.storePricesDisclosure"]
+        scrollToElement(disclosure, in: app)
+        XCTAssertTrue(disclosure.waitForExistence(timeout: 5))
+        disclosure.tap()
+
+        XCTAssertTrue(app.staticTexts["Санта"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Из ваших чеков"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["productCard.cheapestStoreBadge"].waitForExistence(timeout: 5))
+    }
 }

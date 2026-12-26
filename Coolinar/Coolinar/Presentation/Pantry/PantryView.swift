@@ -4,6 +4,7 @@ struct PantryView: View {
     @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: PantryViewModel
     @State private var isShowingPicker = false
+    @State private var isShowingReceiptScanner = false
     @State private var selectedItem: FridgeProductDisplayItem?
 
     init(dependencies: AppDependencies) {
@@ -21,12 +22,22 @@ struct PantryView: View {
             .navigationTitle("Запасы")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        isShowingPicker = true
-                    } label: {
-                        Image(systemName: "plus")
+                    HStack(spacing: 12) {
+                        Button {
+                            isShowingReceiptScanner = true
+                        } label: {
+                            Image(systemName: "doc.text.viewfinder")
+                        }
+                        .accessibilityLabel("Сканировать чек")
+                        .accessibilityIdentifier("pantry.scanReceiptButton")
+
+                        Button {
+                            isShowingPicker = true
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .accessibilityIdentifier("pantry.addButton")
                     }
-                    .accessibilityIdentifier("pantry.addButton")
                 }
             }
             .searchable(text: $viewModel.searchText, prompt: "Поиск продукта...")
@@ -36,6 +47,11 @@ struct PantryView: View {
             .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
                 Task { await viewModel.load() }
             }
+        .sheet(isPresented: $isShowingReceiptScanner) {
+            ReceiptScannerSheet(dependencies: dependencies) {
+                await viewModel.load()
+            }
+        }
         .sheet(isPresented: $isShowingPicker) {
             ProductPickerSheet(
                 products: viewModel.allProducts,

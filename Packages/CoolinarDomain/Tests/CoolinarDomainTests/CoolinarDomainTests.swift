@@ -1345,4 +1345,91 @@ struct CoolinarDomainTests {
         #expect(shopping.requirements.count == 1)
         #expect(abs(shopping.estimatedTotalCost - 2.25) < 0.01)
     }
+
+    // MARK: - ReceiptTextParser (TC-A39)
+
+    @Test("Parses Belarus receipt lines, detects store, matches variants, learns aliases, and builds commit plan")
+    func receiptTextParserMatchesStoresProductsVariantsAndAliases() {
+        let santaStore = Store(
+            id: UUID(uuidString: "50000000-0000-4000-8000-000000000006")!,
+            slug: "santa",
+            name: "Санта",
+            chain: "Санта"
+        )
+        let greenStore = Store(
+            id: UUID(uuidString: "50000000-0000-4000-8000-000000000002")!,
+            slug: "green",
+            name: "Green",
+            chain: "Green"
+        )
+        let milk = Product(householdID: householdID, name: "Молоко коровье", category: .dairy, baseUnit: .milliliter)
+        let milk25 = ProductVariant(householdID: householdID, productID: milk.id, name: "2.5%")
+        let apple = Product(householdID: householdID, name: "Яблоко", category: .fruits, baseUnit: .gram)
+
+        let rawReceipt = """
+        ООО «САНТА РИТЕЙЛ»
+        г. Минск, ул. Притыцкого 15
+        Дата: 26.12.2026
+        --------------------------------
+        МОЛОКО САВУШКИН 2,5% 900МЛ
+        2 x 2.15 = 4.30
+        ЯБЛ. ГОЛДЕН ВЕС.
+        0.750 кг x 3.80 = 2.85
+        --------------------------------
+        ИТОГО К ОПЛАТЕ: 7.15
+        СПАСИБО ЗА ПОКУПКУ!
+        """
+
+        let draft = ReceiptTextParser.parse(
+            rawReceipt,
+            products: [milk, apple],
+            variants: [milk25],
+            stores: [santaStore, greenStore]
+        )
+
+        #expect(draft.detectedStoreID == santaStore.id)
+        #expect(draft.detectedTotal == 7.15)
+        #expect(draft.detectedDate != nil)
+        #expect(draft.items.count == 2)
+
+        let milkItem = draft.items[0]
+        #expect(milkItem.matchedProductID == milk.id)
+        #expect(milkItem.matchedVariantID == milk25.id)
+        #expect(abs(milkItem.quantityInBaseUnit - 1800) < 0.01)
+        #expect(abs(milkItem.totalPrice - 4.30) < 0.01)
+
+        let appleItem = draft.items[1]
+        #expect(appleItem.matchedProductID == apple.id)
+        #expect(abs(appleItem.quantityInBaseUnit - 750) < 0.01)
+        #expect(abs(appleItem.totalPrice - 2.85) < 0.01)
+
+        let plan = ReceiptTextParser.buildCommitPlan(
+            householdID: householdID,
+            storeID: draft.detectedStoreID,
+            receiptDate: draft.detectedDate ?? Date(),
+            items: draft.items,
+            productsByID: [milk.id: milk, apple.id: apple],
+            variantsByID: [milk25.id: milk25],
+            existingFridgeItems: []
+        )
+
+        #expect(plan.updatedFridgeItems.count == 2)
+        #expect(plan.purchaseRecords.count == 2)
+        #expect(plan.storePrices.count == 2)
+        #expect(plan.storePrices.allSatisfy { $0.source == .receipt && $0.householdID == householdID && $0.storeID == santaStore.id })
+        #expect(plan.updatedVariants.count == 1)
+        #expect(!plan.updatedVariants[0].aliases.isEmpty)
+
+        // Повторное распознавание с обученным алиасом -> 100% автоузнавание
+        let reparsed = ReceiptTextParser.parse(
+            "МОЛОКО САВУШКИН 2,5% 900МЛ 2.15",
+            products: [milk, apple],
+            variants: plan.updatedVariants,
+            stores: [santaStore]
+        )
+        #expect(reparsed.items.count == 1)
+        #expect(reparsed.items[0].matchedProductID == milk.id)
+        #expect(reparsed.items[0].matchedVariantID == milk25.id)
+        #expect(reparsed.items[0].confidence == 1.0)
+    }
 }

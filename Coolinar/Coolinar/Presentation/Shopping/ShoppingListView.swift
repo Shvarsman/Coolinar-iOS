@@ -5,6 +5,7 @@ struct ShoppingListView: View {
     @State private var viewModel: ShoppingListViewModel
     @State private var activeRequirement: ShoppingRequirement?
     @State private var isShowingAddManual = false
+    @State private var isShowingReceiptScanner = false
 
     init(dependencies: AppDependencies) {
         _viewModel = State(initialValue: ShoppingListViewModel(dependencies: dependencies))
@@ -145,10 +146,20 @@ struct ShoppingListView: View {
             }
 
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    isShowingAddManual = true
-                } label: {
-                    Image(systemName: "plus")
+                HStack(spacing: 12) {
+                    Button {
+                        isShowingReceiptScanner = true
+                    } label: {
+                        Image(systemName: "doc.text.viewfinder")
+                    }
+                    .accessibilityLabel("Сканировать чек")
+                    .accessibilityIdentifier("shopping.scanReceiptButton")
+
+                    Button {
+                        isShowingAddManual = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
                 }
             }
         }
@@ -182,6 +193,11 @@ struct ShoppingListView: View {
                     await viewModel.addManualItem(name: name)
                 }
             )
+        }
+        .sheet(isPresented: $isShowingReceiptScanner) {
+            ReceiptScannerSheet(dependencies: dependencies) {
+                await viewModel.load()
+            }
         }
     }
 
