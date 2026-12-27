@@ -9,6 +9,7 @@ enum CatalogSeeder {
         let existingCount = (try? context.fetchCount(FetchDescriptor<ProductEntity>())) ?? 0
         if existingCount >= 50 {
             backfillNutritionIfNeeded(context: context)
+            syncSystemCatalogFromCSVIfNeeded(context: context)
             seedDefaultVariantsIfNeeded(context: context)
             seedDefaultStoresAndPricesIfNeeded(context: context)
             return
@@ -224,7 +225,42 @@ enum CatalogSeeder {
             // Сливки
             ("Cream", "10", "10%", 118, 2.7, 10.0, 4.0),
             ("Cream", "20", "20%", 207, 2.5, 20.0, 3.7),
-            ("Cream", "33", "33%", 322, 2.2, 33.0, 3.2)
+            ("Cream", "33", "33%", 322, 2.2, 33.0, 3.2),
+            // Соль
+            ("Table salt", "table", "Поваренная", 0, 0, 0, 0),
+            ("Table salt", "sea", "Морская", 0, 0, 0, 0),
+            ("Table salt", "iodized", "Йодированная", 0, 0, 0, 0),
+            // Рис
+            ("Long-grain rice", "long_grain", "Длиннозерный", 365, 7.1, 0.7, 79.9),
+            ("Long-grain rice", "round_grain", "Круглозерный", 358, 6.5, 0.5, 79.1),
+            ("Long-grain rice", "basmati", "Басмати", 356, 7.5, 0.6, 78.0),
+            ("Long-grain rice", "jasmine", "Жасмин", 352, 7.2, 0.5, 79.0),
+            ("Long-grain rice", "brown", "Бурый", 362, 7.5, 2.7, 76.2),
+            ("Long-grain rice", "arborio", "Арборио", 354, 6.8, 0.6, 79.5),
+            // Мёд
+            ("Flower honey", "flower", "Цветочный", 304, 0.3, 0, 82.4),
+            ("Flower honey", "buckwheat", "Гречишный", 309, 0.5, 0, 81.3),
+            ("Flower honey", "linden", "Липовый", 323, 0.4, 0, 81.5),
+            // Вода питьевая
+            ("Still drinking water", "still", "Негазированная", 0, 0, 0, 0),
+            ("Still drinking water", "sparkling", "Газированная", 0, 0, 0, 0),
+            ("Still drinking water", "mineral", "Минеральная", 0, 0, 0, 0),
+            // Креветки
+            ("King prawns", "small", "Мелкие", 85, 18.0, 1.0, 0.2),
+            ("King prawns", "king", "Королевские", 87, 18.3, 1.1, 0.2),
+            ("King prawns", "tiger", "Тигровые", 89, 19.2, 1.0, 0.2),
+            ("King prawns", "frozen", "Замороженные", 83, 17.5, 1.0, 0.2),
+            // Макароны
+            ("Macaroni", "elbow", "Рожки", 350, 12.0, 1.5, 71.0),
+            ("Macaroni", "penne", "Перья (Пенне)", 350, 12.0, 1.5, 71.0),
+            ("Macaroni", "fusilli", "Спиральки (Фузилли)", 350, 12.0, 1.5, 71.0),
+            ("Macaroni", "farfalle", "Бантики (Фарфалле)", 350, 12.0, 1.5, 71.0),
+            // Сыр твёрдый
+            ("Gouda", "rossiyskiy", "Российский", 364, 23.2, 29.5, 0),
+            ("Gouda", "gouda", "Гауда", 356, 24.9, 27.4, 2.2),
+            ("Gouda", "tilsiter", "Тильзитер", 340, 24.4, 26.0, 0),
+            ("Gouda", "cheddar", "Чеддер", 403, 24.9, 33.1, 1.3),
+            ("Gouda", "creamy", "Сливочный", 352, 23.0, 28.5, 0)
         ]
 
         let seedDate = Date(timeIntervalSince1970: 0)
@@ -298,6 +334,160 @@ enum CatalogSeeder {
             context.insert(ProductEntity(from: product))
         }
         try? context.save()
+    }
+
+    private static let systemCatalogSyncVersionKey = "coolinar.systemCatalogSyncVersion"
+    private static let currentSystemCatalogSyncVersion = 2
+
+    /// Идемпотентно синхронизирует системный каталог с обновлённым `seed_products.csv`
+    /// на существующих установках: добавляет новые продукты, обновляет переименованные/перенесённые
+    /// и мягко удаляет (`deletedAt`) исключённые позиции только если они нигде не используются.
+    private static func syncSystemCatalogFromCSVIfNeeded(context: ModelContext) {
+        let appliedVersion = UserDefaults.standard.integer(forKey: systemCatalogSyncVersionKey)
+        guard appliedVersion < currentSystemCatalogSyncVersion else { return }
+
+        guard let csvURL = Bundle.main.url(forResource: "seed_products", withExtension: "csv"),
+              let content = try? String(contentsOf: csvURL, encoding: .utf8) else {
+            return
+        }
+
+        let systemEntities = (try? context.fetch(
+            FetchDescriptor<ProductEntity>(predicate: #Predicate { $0.householdID == nil })
+        )) ?? []
+        let entityByID = Dictionary(uniqueKeysWithValues: systemEntities.map { ($0.id, $0) })
+
+        let lines = content.components(separatedBy: .newlines).dropFirst()
+        var activeCSVProductIDs = Set<UUID>()
+        var didChange = false
+        let now = Date()
+
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let cols = trimmed.components(separatedBy: ";")
+            guard cols.count >= 7 else { continue }
+
+            let nameRu = cols[0].trimmingCharacters(in: .whitespacesAndNewlines)
+            let categoryRaw = cols[1].trimmingCharacters(in: .whitespacesAndNewlines)
+            let unitRaw = cols[2].trimmingCharacters(in: .whitespacesAndNewlines)
+            let toTaste = cols[3].trimmingCharacters(in: .whitespacesAndNewlines) == "1"
+            let rawIcon = cols[4].trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "с", with: "c")
+            let alwaysAvailable = cols[5].trimmingCharacters(in: .whitespacesAndNewlines) == "1"
+            let nameEn = cols[6].trimmingCharacters(in: .whitespacesAndNewlines)
+            let nutrition = parseNutritionColumns(cols)
+            let (baseUnit, displayUnit) = mapCSVUnit(unitRaw)
+            let category = ProductCategory.fromCSV(categoryRaw)
+            let iconKey = rawIcon.isEmpty
+                ? nameEn.lowercased().replacingOccurrences(of: " ", with: "_")
+                : rawIcon
+
+            let id = deterministicUUID(for: "seed:\(nameEn.lowercased())")
+            activeCSVProductIDs.insert(id)
+
+            if let existing = entityByID[id] {
+                if existing.name != nameRu
+                    || existing.categoryRaw != category.rawValue
+                    || existing.iconName != iconKey
+                    || existing.isDefaultToTaste != toTaste
+                    || existing.isAlwaysAvailable != alwaysAvailable
+                    || existing.caloriesPer100 != nutrition.calories
+                    || existing.proteinPer100 != nutrition.protein
+                    || existing.fatPer100 != nutrition.fat
+                    || existing.carbsPer100 != nutrition.carbs
+                    || existing.gramsPerPiece != nutrition.gramsPerPiece
+                    || existing.deletedAt != nil
+                {
+                    existing.name = nameRu
+                    existing.nameEn = nameEn
+                    existing.categoryRaw = category.rawValue
+                    existing.baseUnitRaw = baseUnit.rawValue
+                    existing.defaultDisplayUnitRaw = displayUnit.rawValue
+                    existing.iconName = iconKey
+                    existing.isDefaultToTaste = toTaste
+                    existing.isAlwaysAvailable = alwaysAvailable
+                    existing.caloriesPer100 = nutrition.calories
+                    existing.proteinPer100 = nutrition.protein
+                    existing.fatPer100 = nutrition.fat
+                    existing.carbsPer100 = nutrition.carbs
+                    existing.gramsPerPiece = nutrition.gramsPerPiece
+                    existing.deletedAt = nil
+                    existing.updatedAt = now
+                    didChange = true
+                }
+            } else {
+                let product = Product(
+                    id: id,
+                    householdID: nil,
+                    name: nameRu,
+                    nameEn: nameEn,
+                    category: category,
+                    baseUnit: baseUnit,
+                    defaultDisplayUnit: displayUnit,
+                    iconName: iconKey,
+                    isDefaultToTaste: toTaste,
+                    isAlwaysAvailable: alwaysAvailable,
+                    caloriesPer100: nutrition.calories,
+                    proteinPer100: nutrition.protein,
+                    fatPer100: nutrition.fat,
+                    carbsPer100: nutrition.carbs,
+                    gramsPerPiece: nutrition.gramsPerPiece,
+                    updatedAt: now
+                )
+                context.insert(ProductEntity(from: product))
+                didChange = true
+            }
+        }
+
+        var referencedIDs = Set<UUID>()
+        if let fridge = try? context.fetch(FetchDescriptor<FridgeItemEntity>()) {
+            for item in fridge { referencedIDs.insert(item.productID) }
+        }
+        if let recipes = try? context.fetch(FetchDescriptor<RecipeEntity>()) {
+            let decoder = JSONDecoder()
+            for recipe in recipes {
+                if let ingredients = try? decoder.decode([RecipeIngredient].self, from: recipe.ingredientsData) {
+                    for ing in ingredients { referencedIDs.insert(ing.productID) }
+                }
+            }
+        }
+        if let slots = try? context.fetch(FetchDescriptor<MealSlotEntity>()) {
+            for slot in slots {
+                if let pid = slot.productID { referencedIDs.insert(pid) }
+            }
+        }
+        if let shopping = try? context.fetch(FetchDescriptor<ShoppingListItemEntity>()) {
+            for item in shopping {
+                if let pid = item.productID { referencedIDs.insert(pid) }
+            }
+        }
+        if let purchases = try? context.fetch(FetchDescriptor<PurchaseRecordEntity>()) {
+            for rec in purchases {
+                if let pid = rec.productID { referencedIDs.insert(pid) }
+            }
+        }
+        if let waste = try? context.fetch(FetchDescriptor<WasteRecordEntity>()) {
+            for rec in waste {
+                if let pid = rec.productID { referencedIDs.insert(pid) }
+            }
+        }
+
+        for entity in systemEntities where !activeCSVProductIDs.contains(entity.id) {
+            if entity.deletedAt == nil && !referencedIDs.contains(entity.id) {
+                entity.deletedAt = now
+                entity.updatedAt = now
+                didChange = true
+            }
+        }
+
+        if didChange {
+            do {
+                try context.save()
+            } catch {
+                return
+            }
+        }
+
+        UserDefaults.standard.set(currentSystemCatalogSyncVersion, forKey: systemCatalogSyncVersionKey)
     }
 
     private static func backfillNutritionIfNeeded(context: ModelContext) {
