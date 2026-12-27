@@ -9,6 +9,8 @@ struct RecipeDetailView: View {
 
     @State private var selectedServings: Int
     @State private var isShowingEditor = false
+    @State private var titleHeight: CGFloat = 44
+    @State private var isTitleCollapsed = false
 
     init(
         recipe: Recipe,
@@ -57,6 +59,16 @@ struct RecipeDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                Text(currentRecipe.title)
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
+                        if newHeight > 0 { titleHeight = newHeight }
+                    }
+
                 if let path = currentRecipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
                     RecipeImageView(path: path, contentMode: .fill)
                         .id("\(path)-\(dependencies.syncEngine.remoteRevision)")
@@ -92,11 +104,18 @@ struct RecipeDetailView: View {
                     stepsCard
                 }
             }
-            .padding()
+            .padding(.horizontal)
+            .padding(.top, 4)
+            .padding(.bottom, 16)
+        }
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            (geo.contentOffset.y + geo.contentInsets.top) > max(24, titleHeight - 4)
+        } action: { _, collapsed in
+            isTitleCollapsed = collapsed
         }
         .background(CoolinarTheme.warmBackground)
-        .navigationTitle(currentRecipe.title)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             if viewModel.items.isEmpty {
                 await viewModel.load()
@@ -106,6 +125,14 @@ struct RecipeDetailView: View {
             Task { await viewModel.load() }
         }
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(currentRecipe.title)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .opacity(isTitleCollapsed ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.18), value: isTitleCollapsed)
+            }
+
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     Task {
