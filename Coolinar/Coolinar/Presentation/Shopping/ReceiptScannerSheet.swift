@@ -607,8 +607,8 @@ private struct ReceiptItemMatcherSheet: View {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return products }
         return products.filter {
-            $0.name.localizedCaseInsensitiveContains(q) ||
-            ($0.nameEn?.localizedCaseInsensitiveContains(q) == true)
+            $0.name.matchesCoolinarSearch(q) ||
+            ($0.nameEn?.matchesCoolinarSearch(q) == true)
         }
     }
 

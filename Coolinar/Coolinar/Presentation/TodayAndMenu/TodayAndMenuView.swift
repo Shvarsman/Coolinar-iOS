@@ -918,7 +918,7 @@ private struct AddMealSlotSheet: View {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return recipes
             .filter { $0.deletedAt == nil }
-            .filter { q.isEmpty || $0.title.localizedCaseInsensitiveContains(q) }
+            .filter { q.isEmpty || $0.title.matchesCoolinarSearch(q) }
             .filter { !onlyFavorites || $0.isFavorite }
             .map { recipe in
                 let estimate = CostAndDeductionEngine.estimateRecipeCost(
@@ -936,7 +936,11 @@ private struct AddMealSlotSheet: View {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return allProducts
             .filter { $0.deletedAt == nil }
-            .filter { q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) }
+            .filter {
+                q.isEmpty ||
+                $0.name.matchesCoolinarSearch(q) ||
+                ($0.nameEn?.matchesCoolinarSearch(q) == true)
+            }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 

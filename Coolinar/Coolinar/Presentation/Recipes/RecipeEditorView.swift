@@ -839,8 +839,8 @@ private struct IngredientPickerSheet: View {
             let matchesCat = selectedCategory == nil || product.category == selectedCategory
             let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             let matchesSearch = q.isEmpty ||
-                product.name.localizedCaseInsensitiveContains(q) ||
-                (product.nameEn?.localizedCaseInsensitiveContains(q) == true)
+                product.name.matchesCoolinarSearch(q) ||
+                (product.nameEn?.matchesCoolinarSearch(q) == true)
             return matchesFridge && matchesCat && matchesSearch
         }
     }

@@ -90,7 +90,7 @@ final class RecipesViewModel {
             let matchesReady = !onlyReadyToCook || item.isReadyToCook
             let matchesFav = !onlyFavorites || item.recipe.isFavorite
             let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = query.isEmpty || item.recipe.title.localizedCaseInsensitiveContains(query)
+            let matchesSearch = query.isEmpty || item.recipe.title.matchesCoolinarSearch(query)
             return matchesCat && matchesReady && matchesFav && matchesSearch
         }
     }

@@ -348,8 +348,8 @@ private struct ImportProductMatchPickerSheet: View {
             .filter { $0.deletedAt == nil }
             .filter {
                 q.isEmpty ||
-                $0.name.localizedCaseInsensitiveContains(q) ||
-                ($0.nameEn?.localizedCaseInsensitiveContains(q) == true)
+                $0.name.matchesCoolinarSearch(q) ||
+                ($0.nameEn?.matchesCoolinarSearch(q) == true)
             }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }

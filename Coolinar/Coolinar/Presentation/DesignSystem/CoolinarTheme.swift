@@ -65,3 +65,18 @@ extension View {
             }
     }
 }
+
+extension String {
+    /// Поиск без учёта регистра и с приравниванием букв «ё» и «е».
+    func matchesCoolinarSearch(_ rawQuery: String) -> Bool {
+        let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return true }
+        let normalizedSelf = self
+            .replacingOccurrences(of: "ё", with: "е")
+            .replacingOccurrences(of: "Ё", with: "Е")
+        let normalizedQuery = query
+            .replacingOccurrences(of: "ё", with: "е")
+            .replacingOccurrences(of: "Ё", with: "Е")
+        return normalizedSelf.localizedCaseInsensitiveContains(normalizedQuery)
+    }
+}

@@ -142,7 +142,10 @@ final class PantryViewModel {
             let matchesCategory = selectedCategory == nil || item.product.category == selectedCategory
             let matchesExpiring = !onlyExpiringSoon || item.isExpired || item.isExpiringSoon
             let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = query.isEmpty || item.product.name.localizedCaseInsensitiveContains(query)
+            let matchesSearch = query.isEmpty ||
+                item.product.name.matchesCoolinarSearch(query) ||
+                (item.variant?.name.matchesCoolinarSearch(query) == true) ||
+                (item.product.nameEn?.matchesCoolinarSearch(query) == true)
             return matchesCategory && matchesExpiring && matchesSearch
         }
     }

@@ -375,7 +375,9 @@ private struct ShoppingProductPickerSheet: View {
         products.filter { product in
             let matchesCat = selectedCategory == nil || product.category == selectedCategory
             let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = q.isEmpty || product.name.localizedCaseInsensitiveContains(q)
+            let matchesSearch = q.isEmpty ||
+                product.name.matchesCoolinarSearch(q) ||
+                (product.nameEn?.matchesCoolinarSearch(q) == true)
             return matchesCat && matchesSearch
         }
     }
