@@ -311,7 +311,8 @@ enum SharePDFRenderer {
                 let hasExact = UnitConverter.toBaseUnit(
                     quantity: scaledQty,
                     from: ing.unit,
-                    expectedBaseUnit: product.baseUnit
+                    expectedBaseUnit: product.baseUnit,
+                    gramsPerPiece: product.gramsPerPiece
                 ) != nil
                 return RecipePDFIngredientRowData(
                     id: ing.id,
@@ -320,7 +321,8 @@ enum SharePDFRenderer {
                     quantityText: UnitConverter.formatIngredientQuantity(
                         quantity: scaledQty,
                         unit: ing.unit,
-                        baseUnit: product.baseUnit
+                        baseUnit: product.baseUnit,
+                        gramsPerPiece: product.gramsPerPiece
                     ),
                     isExactQuantity: hasExact,
                     iconName: product.iconName,

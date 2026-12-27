@@ -1684,4 +1684,115 @@ struct CoolinarDomainTests {
         #expect(text.contains("Масло подсолнечное — 4 ст. л."))
         #expect(text.contains("Сахар — 6 ч. л."))
     }
+
+    @Test("Converts piece to grams via gramsPerPiece across RecipeTextParser, UnitConverter, NutritionEngine, CostAndDeductionEngine, and ShoppingListCalculator")
+    func pieceToGramConversionEndToEnd() {
+        let potato = Product(
+            householdID: householdID,
+            name: "Картофель",
+            nameEn: "Potato",
+            category: .vegetables,
+            baseUnit: .gram,
+            caloriesPer100: 77,
+            proteinPer100: 2,
+            fatPer100: 0.4,
+            carbsPer100: 16.3,
+            gramsPerPiece: 150
+        )
+        let garlic = Product(
+            householdID: householdID,
+            name: "Чеснок",
+            nameEn: "Garlic",
+            category: .vegetables,
+            baseUnit: .gram,
+            caloriesPer100: 149,
+            proteinPer100: 6.5,
+            fatPer100: 0.5,
+            carbsPer100: 29.9,
+            gramsPerPiece: 5
+        )
+        let catalog = [potato, garlic]
+
+        // 1. Парсер сохраняет штуки и зубчики как `.piece`
+        let draft = RecipeTextParser.parse(
+            """
+            Печёный картофель
+            Ингредиенты:
+            - Картофель — 5 шт
+            - 2 зубчика чеснока
+            Приготовление:
+            1. Запечь до готовности.
+            """,
+            products: catalog
+        )
+        #expect(draft.ingredients.count == 2)
+        let parsedPotato = draft.ingredients.first { $0.matchedProductID == potato.id }
+        let parsedGarlic = draft.ingredients.first { $0.matchedProductID == garlic.id }
+        #expect(parsedPotato?.unit == .piece)
+        #expect(parsedPotato?.quantity == 5)
+        #expect(parsedGarlic?.unit == .piece)
+        #expect(parsedGarlic?.quantity == 2)
+
+        // 2. UnitConverter + форматирование
+        #expect(UnitConverter.toBaseUnit(quantity: 5, from: .piece, expectedBaseUnit: .gram, gramsPerPiece: 150) == 750)
+        #expect(UnitConverter.fromBaseUnit(quantity: 750, baseUnit: .gram, to: .piece, gramsPerPiece: 150) == 5)
+        #expect(UnitConverter.toBaseUnit(quantity: 5, from: .piece, expectedBaseUnit: .gram, gramsPerPiece: nil) == nil)
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 5, unit: .piece, baseUnit: .gram, gramsPerPiece: 150) == "5 шт (750 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 5, unit: .piece, baseUnit: .gram, gramsPerPiece: nil) == "5 шт")
+
+        // 3. КБЖУ, стоимость, списание и покупки
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Печёный картофель",
+            category: .sidesSauces,
+            baseServings: 3,
+            ingredients: [
+                RecipeIngredient(productID: potato.id, quantity: 5, unit: .piece, sortOrder: 0), // 750 г
+                RecipeIngredient(productID: garlic.id, quantity: 2, unit: .piece, sortOrder: 1)  // 10 г
+            ]
+        )
+        let productsByID = [potato.id: potato, garlic.id: garlic]
+
+        let nutrition = NutritionEngine.estimateRecipeNutrition(recipe: recipe, servings: 3, productsByID: productsByID)
+        #expect(nutrition.hasData)
+        #expect(!nutrition.hasMissingNutrition)
+        // 750 * 0.77 + 10 * 1.49 = 577.5 + 14.9 = 592.4
+        #expect(abs(nutrition.total.calories - 592.4) < 0.1)
+
+        let fridge = [
+            FridgeItem(householdID: householdID, productID: potato.id, quantityInBaseUnit: 1000, lastPricePerBaseUnit: 0.002),
+            FridgeItem(householdID: householdID, productID: garlic.id, quantityInBaseUnit: 50, lastPricePerBaseUnit: 0.01)
+        ]
+        let cost = CostAndDeductionEngine.estimateRecipeCost(
+            recipe: recipe,
+            servings: 3,
+            productsByID: productsByID,
+            fridgeItems: fridge
+        )
+        #expect(cost.availability == .readyToCook)
+        #expect(abs((cost.totalCost ?? 0) - 1.6) < 0.001)
+
+        let cooked = CostAndDeductionEngine.cookBatch(
+            recipe: recipe,
+            cookedServings: 3,
+            productsByID: productsByID,
+            fridgeItems: fridge
+        )
+        #expect(cooked.updatedFridgeItems.first { $0.productID == potato.id }?.quantityInBaseUnit == 250)
+        #expect(cooked.updatedFridgeItems.first { $0.productID == garlic.id }?.quantityInBaseUnit == 40)
+
+        let slot = MealSlot(householdID: householdID, date: Date(), mealType: .dinner, recipeID: recipe.id, servings: 3)
+        let partialFridge = [FridgeItem(householdID: householdID, productID: potato.id, quantityInBaseUnit: 300)]
+        let shopping = ShoppingListCalculator.calculate(
+            mealSlots: [slot],
+            recipesByID: [recipe.id: recipe],
+            productsByID: productsByID,
+            fridgeItems: partialFridge,
+            preparedDishes: [],
+            manualItems: []
+        )
+        #expect(shopping.tasteReminders.isEmpty)
+        #expect(shopping.requirements.first { $0.product.id == potato.id }?.deficitInBaseUnit == 450)
+        #expect(shopping.requirements.first { $0.product.id == garlic.id }?.deficitInBaseUnit == 10)
+    }
 }

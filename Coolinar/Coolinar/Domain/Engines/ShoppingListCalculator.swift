@@ -124,7 +124,8 @@ public enum ShoppingListCalculator {
                     if let exactBaseQty = UnitConverter.toBaseUnit(
                         quantity: ingredient.quantity * scale,
                         from: ingredient.unit,
-                        expectedBaseUnit: product.baseUnit
+                        expectedBaseUnit: product.baseUnit,
+                        gramsPerPiece: product.gramsPerPiece
                     ) {
                         if let variantID = ingredient.variantID {
                             let key = FridgeVariantKey(productID: product.id, variantID: variantID)
@@ -132,7 +133,7 @@ public enum ShoppingListCalculator {
                         } else {
                             neededAnyByProduct[product.id, default: 0] += exactBaseQty
                         }
-                    } else if !ingredient.unit.isExact || ingredient.unit.isSpoon {
+                    } else if !ingredient.unit.isExact || ingredient.unit.isSpoon || ingredient.unit == .piece {
                         if reminderByProduct[product.id] == nil {
                             reminderByProduct[product.id] = ingredient.unit
                         }

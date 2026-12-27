@@ -374,7 +374,8 @@ struct RecipeDetailView: View {
                         let exactNeeded = UnitConverter.toBaseUnit(
                             quantity: ing.quantity * scale,
                             from: ing.unit,
-                            expectedBaseUnit: product.baseUnit
+                            expectedBaseUnit: product.baseUnit,
+                            gramsPerPiece: product.gramsPerPiece
                         )
                         let available: Double = {
                             if let variantID = ing.variantID {
@@ -406,7 +407,8 @@ struct RecipeDetailView: View {
                                 UnitConverter.formatIngredientQuantity(
                                     quantity: ing.quantity * scale,
                                     unit: ing.unit,
-                                    baseUnit: product.baseUnit
+                                    baseUnit: product.baseUnit,
+                                    gramsPerPiece: product.gramsPerPiece
                                 )
                             )
                             .font(exactNeeded != nil ? .subheadline.weight(.medium) : .subheadline)

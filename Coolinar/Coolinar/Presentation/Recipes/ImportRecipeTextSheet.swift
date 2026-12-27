@@ -255,9 +255,19 @@ struct ImportRecipeTextSheet: View {
 
     private func ingredientPreviewRow(_ ing: ParsedRecipeIngredient) -> some View {
         let matchedProduct = ing.matchedProductID.flatMap { productsByID[$0] }
-        let qtyText = ing.unit.isExact
-            ? "\(formatNum(ing.quantity)) \(ing.unit.localizedShortTitle)"
-            : ing.unit.localizedShortTitle
+        let qtyText: String = {
+            if let matchedProduct {
+                return UnitConverter.formatIngredientQuantity(
+                    quantity: ing.quantity,
+                    unit: ing.unit,
+                    baseUnit: matchedProduct.baseUnit,
+                    gramsPerPiece: matchedProduct.gramsPerPiece
+                )
+            }
+            return ing.unit.isExact
+                ? "\(formatNum(ing.quantity)) \(ing.unit.localizedShortTitle)"
+                : ing.unit.localizedShortTitle
+        }()
 
         return HStack(spacing: 10) {
             if let matchedProduct {

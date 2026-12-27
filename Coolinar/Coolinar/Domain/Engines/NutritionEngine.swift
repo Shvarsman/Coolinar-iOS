@@ -262,7 +262,8 @@ public enum NutritionEngine {
         if let baseAmount = UnitConverter.toBaseUnit(
             quantity: quantity,
             from: unit,
-            expectedBaseUnit: product.baseUnit
+            expectedBaseUnit: product.baseUnit,
+            gramsPerPiece: product.gramsPerPiece
         ) {
             switch product.baseUnit {
             case .gram, .milliliter:

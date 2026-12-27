@@ -337,7 +337,7 @@ enum CatalogSeeder {
     }
 
     private static let systemCatalogSyncVersionKey = "coolinar.systemCatalogSyncVersion"
-    private static let currentSystemCatalogSyncVersion = 2
+    private static let currentSystemCatalogSyncVersion = 3
 
     /// Идемпотентно синхронизирует системный каталог с обновлённым `seed_products.csv`
     /// на существующих установках: добавляет новые продукты, обновляет переименованные/перенесённые

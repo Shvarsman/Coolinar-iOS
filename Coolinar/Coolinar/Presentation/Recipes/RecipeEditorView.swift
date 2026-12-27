@@ -1,6 +1,7 @@
 import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct RecipeEditorView: View {
     @Environment(\.dismiss) private var dismiss
@@ -32,6 +33,7 @@ struct RecipeEditorView: View {
     @State private var isShowingTimerPicker = false
     @State private var editingTimerStepID: UUID?
     @State private var editingTimerMinutes = 5
+    @State private var draggingStepID: UUID?
     @State private var coverPickerItem: PhotosPickerItem?
     @State private var stepPhotoPickerItems: [PhotosPickerItem] = []
     @FocusState private var focusedField: EditorField?
@@ -505,7 +507,14 @@ struct RecipeEditorView: View {
                                         }
                                     }
                                     Spacer(minLength: 8)
-                                    Text(UnitConverter.formatIngredientQuantity(quantity: ing.quantity, unit: ing.unit, baseUnit: product.baseUnit))
+                                    Text(
+                                        UnitConverter.formatIngredientQuantity(
+                                            quantity: ing.quantity,
+                                            unit: ing.unit,
+                                            baseUnit: product.baseUnit,
+                                            gramsPerPiece: product.gramsPerPiece
+                                        )
+                                    )
                                         .font(.subheadline)
                                         .foregroundStyle(.secondary)
                                         .multilineTextAlignment(.trailing)
@@ -549,8 +558,15 @@ struct RecipeEditorView: View {
         let indexed = indexedEditorSteps()
 
         return VStack(alignment: .leading, spacing: 14) {
-            Text("Шаги приготовления")
-                .font(.headline)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Шаги приготовления")
+                    .font(.headline)
+                if steps.count > 1 {
+                    Text("Зажмите и перетащите для смены порядка")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
 
             ForEach(Array(indexed.enumerated()), id: \.element.step.id) { idx, entry in
                 let step = entry.step
@@ -562,11 +578,25 @@ struct RecipeEditorView: View {
                                 .frame(height: 160)
                                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                            stepControlsOverlay(index: idx, stepID: step.id, imagePath: step.imagePath)
+                            HStack {
+                                Image(systemName: "line.3.horizontal")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 28, height: 28)
+                                    .background(Color.black.opacity(0.55), in: Circle())
+                                    .padding(8)
+                                Spacer()
+                                stepControlsOverlay(index: idx, stepID: step.id, imagePath: step.imagePath)
+                            }
                         }
                     } else if step.kind == .timer {
                         let minutes = max(1, (step.timerSeconds ?? 300) / 60)
-                        HStack(spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "line.3.horizontal")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 16)
+
                             Button {
                                 editingTimerStepID = step.id
                                 editingTimerMinutes = minutes
@@ -594,7 +624,13 @@ struct RecipeEditorView: View {
                             stepReorderAndDeleteButtons(index: idx, stepID: step.id, imagePath: nil)
                         }
                     } else {
-                        HStack(alignment: .top, spacing: 10) {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "line.3.horizontal")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 16)
+                                .padding(.top, 9)
+
                             Text("\(entry.displayNumber)")
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(CoolinarTheme.olive)
@@ -622,6 +658,20 @@ struct RecipeEditorView: View {
                         }
                     }
                 }
+                .opacity(draggingStepID == step.id ? 0.45 : 1.0)
+                .onDrag {
+                    draggingStepID = step.id
+                    return NSItemProvider(object: step.id.uuidString as NSString)
+                }
+                .onDrop(
+                    of: [.plainText],
+                    delegate: RecipeStepDropDelegate(
+                        targetStepID: step.id,
+                        steps: $steps,
+                        draggingStepID: $draggingStepID,
+                        onReorder: { renumberSteps() }
+                    )
+                )
 
                 if idx < indexed.count - 1 {
                     Divider()
@@ -695,6 +745,13 @@ struct RecipeEditorView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .coolinarCardStyle()
+        .onDrop(of: [.plainText], isTargeted: nil) { _ in
+            draggingStepID = nil
+            return false
+        }
+        .onDisappear {
+            draggingStepID = nil
+        }
     }
 
     private func stepReorderAndDeleteButtons(index: Int, stepID: UUID, imagePath: String?) -> some View {
@@ -1120,11 +1177,12 @@ private struct IngredientPickerSheet: View {
                             .accessibilityIdentifier("ingredientPicker.incrementButton")
                         }
 
-                        if selectedUnit.isSpoon,
+                        if (selectedUnit.isSpoon || (selectedUnit == .piece && product.baseUnit == .gram)),
                            let baseQty = UnitConverter.toBaseUnit(
                                quantity: quantityValue,
                                from: selectedUnit,
-                               expectedBaseUnit: product.baseUnit
+                               expectedBaseUnit: product.baseUnit,
+                               gramsPerPiece: product.gramsPerPiece
                            ) {
                             Text("≈ \(UnitConverter.formatBaseQuantity(baseQty, baseUnit: product.baseUnit))")
                                 .font(.subheadline.weight(.medium))
@@ -1233,14 +1291,16 @@ private struct IngredientPickerSheet: View {
         if let baseQty = UnitConverter.toBaseUnit(
             quantity: quantityValue,
             from: previousUnit,
-            expectedBaseUnit: product.baseUnit
+            expectedBaseUnit: product.baseUnit,
+            gramsPerPiece: product.gramsPerPiece
         ),
            let converted = UnitConverter.fromBaseUnit(
                quantity: baseQty,
                baseUnit: product.baseUnit,
-               to: unit
+               to: unit,
+               gramsPerPiece: product.gramsPerPiece
            ) {
-            if unit.isSpoon && !previousUnit.isSpoon {
+            if (unit.isSpoon && !previousUnit.isSpoon) || (unit == .piece && previousUnit != .piece && product.baseUnit == .gram) {
                 let halfStep = (converted * 2).rounded() / 2
                 quantityValue = max(0.5, halfStep)
             } else {
@@ -1297,12 +1357,20 @@ private struct IngredientPickerSheet: View {
     }
 
     private func unitsForProduct(_ product: Product) -> [MeasurementUnit] {
-        let exact: [MeasurementUnit] = switch product.baseUnit {
-        case .gram: [.gram, .kilogram]
-        case .milliliter: [.milliliter, .liter]
-        case .piece: [.piece]
+        var exact: [MeasurementUnit]
+        switch product.baseUnit {
+        case .gram:
+            exact = (product.gramsPerPiece ?? 0) > 0 ? [.gram, .kilogram, .piece] : [.gram, .kilogram]
+        case .milliliter:
+            exact = [.milliliter, .liter]
+        case .piece:
+            exact = (product.gramsPerPiece ?? 0) > 0 ? [.piece, .gram] : [.piece]
         }
-        return exact + [.tablespoon, .teaspoon, .pinch, .toTaste]
+        var result = exact + [.tablespoon, .teaspoon, .pinch, .toTaste]
+        if !result.contains(selectedUnit) {
+            result.insert(selectedUnit, at: 0)
+        }
+        return result
     }
 
     private func variantChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -1318,5 +1386,38 @@ private struct IngredientPickerSheet: View {
                 .foregroundStyle(isSelected ? .white : .primary)
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct RecipeStepDropDelegate: DropDelegate {
+    let targetStepID: UUID
+    @Binding var steps: [RecipeStep]
+    @Binding var draggingStepID: UUID?
+    let onReorder: () -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let draggingID = draggingStepID,
+              draggingID != targetStepID,
+              let fromIndex = steps.firstIndex(where: { $0.id == draggingID }),
+              let toIndex = steps.firstIndex(where: { $0.id == targetStepID }) else {
+            return
+        }
+        withAnimation(.snappy(duration: 0.2)) {
+            steps.move(
+                fromOffsets: IndexSet(integer: fromIndex),
+                toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex
+            )
+            onReorder()
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingStepID = nil
+        return true
     }
 }

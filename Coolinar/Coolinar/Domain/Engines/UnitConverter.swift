@@ -8,11 +8,13 @@ public enum UnitConverter {
 
     /// Конвертирует количество из `unit` в базовую единицу продукта (`g`, `ml`, `pcs`).
     /// Ложки (`tbsp`, `tsp`) конвертируются в `g`/`ml` (1 ст. л. = 15, 1 ч. л. = 5); для `pcs` возвращают `nil`.
+    /// При передаче `gramsPerPiece > 0` также поддерживает конвертацию `pcs ↔ g/kg`.
     /// Для оценочных единиц (`pinch`, `toTaste`) или несовместимых размерностей возвращает `nil`.
     public static func toBaseUnit(
         quantity: Double,
         from unit: MeasurementUnit,
-        expectedBaseUnit: BaseUnit
+        expectedBaseUnit: BaseUnit,
+        gramsPerPiece: Double? = nil
     ) -> Double? {
         switch unit {
         case .tablespoon:
@@ -23,20 +25,40 @@ public enum UnitConverter {
             return quantity * baseUnitsPerTeaspoon
         case .pinch, .toTaste:
             return nil
-        case .gram, .milliliter, .piece:
-            guard unit.correspondingBaseUnit == expectedBaseUnit else { return nil }
+        case .piece:
+            if expectedBaseUnit == .piece { return quantity }
+            if expectedBaseUnit == .gram, let gpp = gramsPerPiece, gpp > 0 {
+                return quantity * gpp
+            }
+            return nil
+        case .gram:
+            if expectedBaseUnit == .gram { return quantity }
+            if expectedBaseUnit == .piece, let gpp = gramsPerPiece, gpp > 0 {
+                return quantity / gpp
+            }
+            return nil
+        case .kilogram:
+            if expectedBaseUnit == .gram { return quantity * 1000.0 }
+            if expectedBaseUnit == .piece, let gpp = gramsPerPiece, gpp > 0 {
+                return (quantity * 1000.0) / gpp
+            }
+            return nil
+        case .milliliter:
+            guard expectedBaseUnit == .milliliter else { return nil }
             return quantity
-        case .kilogram, .liter:
-            guard unit.correspondingBaseUnit == expectedBaseUnit else { return nil }
+        case .liter:
+            guard expectedBaseUnit == .milliliter else { return nil }
             return quantity * 1000.0
         }
     }
 
     /// Конвертирует количество из базовой единицы в целевую единицу отображения.
+    /// При передаче `gramsPerPiece > 0` также поддерживает конвертацию `g ↔ pcs/kg`.
     public static func fromBaseUnit(
         quantity: Double,
         baseUnit: BaseUnit,
-        to targetUnit: MeasurementUnit
+        to targetUnit: MeasurementUnit,
+        gramsPerPiece: Double? = nil
     ) -> Double? {
         switch targetUnit {
         case .tablespoon:
@@ -47,11 +69,29 @@ public enum UnitConverter {
             return quantity / baseUnitsPerTeaspoon
         case .pinch, .toTaste:
             return nil
-        case .gram, .milliliter, .piece:
-            guard targetUnit.correspondingBaseUnit == baseUnit else { return nil }
+        case .piece:
+            if baseUnit == .piece { return quantity }
+            if baseUnit == .gram, let gpp = gramsPerPiece, gpp > 0 {
+                return quantity / gpp
+            }
+            return nil
+        case .gram:
+            if baseUnit == .gram { return quantity }
+            if baseUnit == .piece, let gpp = gramsPerPiece, gpp > 0 {
+                return quantity * gpp
+            }
+            return nil
+        case .kilogram:
+            if baseUnit == .gram { return quantity / 1000.0 }
+            if baseUnit == .piece, let gpp = gramsPerPiece, gpp > 0 {
+                return (quantity * gpp) / 1000.0
+            }
+            return nil
+        case .milliliter:
+            guard baseUnit == .milliliter else { return nil }
             return quantity
-        case .kilogram, .liter:
-            guard targetUnit.correspondingBaseUnit == baseUnit else { return nil }
+        case .liter:
+            guard baseUnit == .milliliter else { return nil }
             return quantity / 1000.0
         }
     }
@@ -74,23 +114,36 @@ public enum UnitConverter {
         }
     }
 
-    /// Форматирует количество ингредиента рецепта (для ложек добавляет эквивалент в базовой единице, например `2 ст. л. (30 г)`).
+    /// Форматирует количество ингредиента рецепта (для ложек и `шт` у весовых продуктов добавляет эквивалент,
+    /// например `2 ст. л. (30 г)` или `5 шт (750 г)`).
     public static func formatIngredientQuantity(
         quantity: Double,
         unit: MeasurementUnit,
-        baseUnit: BaseUnit
+        baseUnit: BaseUnit,
+        gramsPerPiece: Double? = nil
     ) -> String {
         guard unit.isExact else {
             return unit.localizedShortTitle
         }
         if unit.isSpoon {
             let spoonText = "\(formatNumber(quantity)) \(unit.localizedShortTitle)"
-            if let baseQty = toBaseUnit(quantity: quantity, from: unit, expectedBaseUnit: baseUnit) {
+            if let baseQty = toBaseUnit(quantity: quantity, from: unit, expectedBaseUnit: baseUnit, gramsPerPiece: gramsPerPiece) {
                 return "\(spoonText) (\(formatBaseQuantity(baseQty, baseUnit: baseUnit)))"
             }
             return spoonText
         }
-        if let baseQty = toBaseUnit(quantity: quantity, from: unit, expectedBaseUnit: baseUnit) {
+        if unit == .piece && baseUnit == .gram {
+            let pieceText = "\(formatNumber(quantity)) \(unit.localizedShortTitle)"
+            if let baseQty = toBaseUnit(quantity: quantity, from: .piece, expectedBaseUnit: .gram, gramsPerPiece: gramsPerPiece) {
+                return "\(pieceText) (\(formatBaseQuantity(baseQty, baseUnit: .gram)))"
+            }
+            return pieceText
+        }
+        if (unit == .gram || unit == .kilogram) && baseUnit == .piece {
+            let grams = unit == .kilogram ? quantity * 1000.0 : quantity
+            return formatBaseQuantity(grams, baseUnit: .gram)
+        }
+        if let baseQty = toBaseUnit(quantity: quantity, from: unit, expectedBaseUnit: baseUnit, gramsPerPiece: gramsPerPiece) {
             return formatBaseQuantity(baseQty, baseUnit: baseUnit)
         }
         return "\(formatNumber(quantity)) \(unit.localizedShortTitle)"

@@ -85,7 +85,8 @@ public enum CostAndDeductionEngine {
             guard let exactNeeded = UnitConverter.toBaseUnit(
                 quantity: ingredient.quantity * scale,
                 from: ingredient.unit,
-                expectedBaseUnit: product.baseUnit
+                expectedBaseUnit: product.baseUnit,
+                gramsPerPiece: product.gramsPerPiece
             ) else {
                 // Оценочные единицы не блокируют готовку и не считаются в точной себестоимости
                 continue
@@ -222,7 +223,8 @@ public enum CostAndDeductionEngine {
                       let exactNeeded = UnitConverter.toBaseUnit(
                         quantity: ingredient.quantity * scale,
                         from: ingredient.unit,
-                        expectedBaseUnit: product.baseUnit
+                        expectedBaseUnit: product.baseUnit,
+                        gramsPerPiece: product.gramsPerPiece
                       ),
                       exactNeeded > 0
                 else {
@@ -471,7 +473,8 @@ public enum CostAndDeductionEngine {
                           let exactNeeded = UnitConverter.toBaseUnit(
                             quantity: ingredient.quantity * scale,
                             from: ingredient.unit,
-                            expectedBaseUnit: product.baseUnit
+                            expectedBaseUnit: product.baseUnit,
+                            gramsPerPiece: product.gramsPerPiece
                           ), exactNeeded > 0 else {
                         continue
                     }

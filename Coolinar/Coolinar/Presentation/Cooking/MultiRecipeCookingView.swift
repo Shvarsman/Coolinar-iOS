@@ -227,7 +227,8 @@ private struct RecipeCookingPane: View {
                             let exactNeeded = UnitConverter.toBaseUnit(
                                 quantity: ing.quantity * scale,
                                 from: ing.unit,
-                                expectedBaseUnit: product.baseUnit
+                                expectedBaseUnit: product.baseUnit,
+                                gramsPerPiece: product.gramsPerPiece
                             )
 
                             HStack(spacing: 10) {
@@ -235,15 +236,16 @@ private struct RecipeCookingPane: View {
                                 Text(product.name)
                                     .font(.subheadline)
                                 Spacer()
-                                if let exactNeeded {
-                                    Text(UnitConverter.formatBaseQuantity(exactNeeded, baseUnit: product.baseUnit))
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(.secondary)
-                                } else {
-                                    Text(ing.unit.localizedShortTitle)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
+                                Text(
+                                    UnitConverter.formatIngredientQuantity(
+                                        quantity: ing.quantity * scale,
+                                        unit: ing.unit,
+                                        baseUnit: product.baseUnit,
+                                        gramsPerPiece: product.gramsPerPiece
+                                    )
+                                )
+                                .font(exactNeeded != nil ? .subheadline.weight(.medium) : .caption)
+                                .foregroundStyle(.secondary)
                             }
                         }
                     }
