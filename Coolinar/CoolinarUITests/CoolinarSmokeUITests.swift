@@ -1061,6 +1061,35 @@ final class CoolinarSmokeUITests: XCTestCase {
         let recipeToast = app.descendants(matching: .any)["share.copiedToast"]
         XCTAssertTrue(recipeToast.waitForExistence(timeout: 5))
 
+        // Проверяем реальную генерацию PDF и открытие системного Share Sheet
+        shareRecipeMenu.tap()
+        let sharePDFButton = app.buttons["Поделиться PDF"]
+        XCTAssertTrue(sharePDFButton.waitForExistence(timeout: 5))
+        sharePDFButton.tap()
+
+        let activityCloseButton = app.buttons["Close"]
+        let activityShareList = app.collectionViews.firstMatch
+        let sheetOpened = activityShareList.waitForExistence(timeout: 8) || activityCloseButton.waitForExistence(timeout: 3)
+        XCTAssertTrue(sheetOpened, "Ожидалось открытие системного меню шаринга с PDF")
+
+        // Закрываем системный Share Sheet
+        let closeLabels = ["Close", "Закрыть", "Отмена", "Cancel"]
+        var closedByButton = false
+        for label in closeLabels {
+            let btn = app.buttons[label]
+            if btn.exists && btn.isHittable {
+                btn.tap()
+                closedByButton = true
+                break
+            }
+        }
+        if !closedByButton {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
+            start.press(forDuration: 0.1, thenDragTo: end)
+        }
+        sleep(1)
+
         // Возвращаемся из просмотра рецепта (там док скрыт), чтобы переключиться на «Покупки»
         let backButton = app.navigationBars.buttons["Рецепты"]
         if backButton.exists {

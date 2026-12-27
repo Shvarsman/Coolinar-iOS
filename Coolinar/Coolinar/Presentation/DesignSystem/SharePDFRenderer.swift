@@ -12,8 +12,18 @@ enum SharePDFRenderer {
     private static var contentWidth: CGFloat { pageWidth - margin * 2 }
     private static var maxContentY: CGFloat { pageHeight - margin - footerHeight }
 
-    // MARK: - PDF Рецепт
+    // MARK: - PDF Рецепт (в стиле экрана просмотра рецепта)
 
+    private static let recipeHorizontalMargin: CGFloat = 32
+    private static let recipeTopMargin: CGFloat = 28
+    private static let recipeFooterHeight: CGFloat = 24
+    private static let recipeBottomMargin: CGFloat = 20
+    private static let recipeSectionSpacing: CGFloat = 14
+    private static let recipeContentWidth: CGFloat = pageWidth - recipeHorizontalMargin * 2
+    private static let recipeMaxContentY: CGFloat = pageHeight - recipeBottomMargin - recipeFooterHeight
+    private static let recipeUsablePageHeight: CGFloat = recipeMaxContentY - recipeTopMargin
+
+    @MainActor
     static func renderRecipePDF(
         recipe: Recipe,
         servings: Int,
@@ -23,217 +33,249 @@ enum SharePDFRenderer {
     ) -> URL? {
         let effectiveServings = max(1, servings)
         let scale = Double(effectiveServings) / Double(max(1, recipe.baseServings))
-        let accent = UIColor(recipe.category.accentColor)
+        let lightTraits = UITraitCollection(userInterfaceStyle: .light)
 
-        let bounds = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
-        let renderer = UIGraphicsPDFRenderer(bounds: bounds)
-
-        let data = renderer.pdfData { ctx in
-            var pageNumber = 0
-            var y: CGFloat = margin
+        var pdfData: Data?
+        lightTraits.performAsCurrent {
+            var pages: [[(y: CGFloat, block: SwiftUIPDFBlock)]] = [[]]
+            var currentY: CGFloat = recipeTopMargin
 
             func startNewPage() {
-                pageNumber += 1
-                ctx.beginPage()
-                let cg = ctx.cgContext
-                cg.setFillColor(accent.cgColor)
-                cg.fill(CGRect(x: 0, y: 0, width: pageWidth, height: 6))
-                y = margin
-                drawFooter(pageNumber: pageNumber, in: cg)
+                if let last = pages.last, !last.isEmpty {
+                    pages.append([])
+                }
+                currentY = recipeTopMargin
             }
 
-            func ensureSpace(_ needed: CGFloat) {
-                if y + needed > maxContentY {
+            func remainingHeight() -> CGFloat {
+                max(0, recipeMaxContentY - currentY)
+            }
+
+            func placeBlock(_ block: SwiftUIPDFBlock) {
+                guard block.height > 0 else { return }
+                let hasItems = !(pages.last?.isEmpty ?? true)
+                let spacing = hasItems ? recipeSectionSpacing : 0
+                if hasItems && currentY + spacing + block.height > recipeMaxContentY {
                     startNewPage()
+                    pages[pages.count - 1].append((y: currentY, block: block))
+                    currentY += block.height
+                } else {
+                    let y = currentY + spacing
+                    pages[pages.count - 1].append((y: y, block: block))
+                    currentY = y + block.height
                 }
             }
 
-            startNewPage()
+            func placeChunkableCard<Item>(
+                items: [Item],
+                makeBlock: (_ slice: [Item], _ isContinuation: Bool) -> SwiftUIPDFBlock
+            ) {
+                guard !items.isEmpty else { return }
 
-            // Бренд-подпись
-            y += drawText(
-                "COOLINAR · РЕЦЕПТ",
-                font: .systemFont(ofSize: 10, weight: .bold),
-                color: accent,
-                rect: CGRect(x: margin, y: y, width: contentWidth, height: 16),
-                kern: 0.8
-            ) + 8
+                let fullBlock = makeBlock(items, false)
+                let hasItemsOnPage = !(pages.last?.isEmpty ?? true)
+                let spacingIfSamePage = hasItemsOnPage ? recipeSectionSpacing : 0
+                let availNow = max(0, remainingHeight() - spacingIfSamePage)
 
-            // Обложка
-            if let path = recipe.imagePath, let cover = RecipeImageStorage.loadImage(at: path) {
-                let imageHeight: CGFloat = 190
-                ensureSpace(imageHeight + 14)
-                drawAspectFillRoundedImage(
-                    cover,
-                    in: CGRect(x: margin, y: y, width: contentWidth, height: imageHeight),
-                    cornerRadius: 14,
-                    context: ctx.cgContext
-                )
-                y += imageHeight + 16
+                // 1. Помещается целиком на текущую страницу
+                if fullBlock.height <= availNow {
+                    placeBlock(fullBlock)
+                    return
+                }
+
+                // 2. Помещается целиком на чистой странице, и на текущей осталось мало места
+                if hasItemsOnPage && fullBlock.height <= recipeUsablePageHeight && availNow < 180 {
+                    startNewPage()
+                    placeBlock(fullBlock)
+                    return
+                }
+
+                // 3. Нарезаем элементы на чанки под доступную высоту каждой страницы
+                var index = 0
+                var isContinuation = false
+
+                while index < items.count {
+                    let hasOnCurrent = !(pages.last?.isEmpty ?? true)
+                    let gap = hasOnCurrent ? recipeSectionSpacing : 0
+                    var available = max(0, remainingHeight() - gap)
+
+                    // Если даже заголовок + первый элемент не помещаются на остаток страницы — переносим
+                    let minBlock = makeBlock([items[index]], isContinuation)
+                    if hasOnCurrent && minBlock.height > available {
+                        startNewPage()
+                        available = recipeUsablePageHeight
+                    }
+
+                    // Подбираем максимальный префикс, который гарантированно влезает в available
+                    var end = index + 1
+                    var bestBlock = minBlock
+
+                    while end < items.count {
+                        let candidateSlice = Array(items[index...end])
+                        let candidateBlock = makeBlock(candidateSlice, isContinuation)
+                        if candidateBlock.height <= available {
+                            bestBlock = candidateBlock
+                            end += 1
+                        } else {
+                            break
+                        }
+                    }
+
+                    // Дополнительная страховка от переполнения на пару пунктов
+                    while end - index > 1 && bestBlock.height > available {
+                        end -= 1
+                        bestBlock = makeBlock(Array(items[index..<end]), isContinuation)
+                    }
+
+                    placeBlock(bestBlock)
+                    index = end
+                    isContinuation = true
+                }
             }
 
-            // Заголовок
-            let titleHeight = measureText(
-                recipe.title,
-                font: .systemFont(ofSize: 26, weight: .bold),
-                width: contentWidth
+            // 1. Заголовок
+            let titleBlock = makeRecipeBlock(
+                Text(recipe.title.isEmpty ? "Рецепт" : recipe.title)
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             )
-            ensureSpace(titleHeight + 10)
-            y += drawText(
-                recipe.title,
-                font: .systemFont(ofSize: 26, weight: .bold),
-                color: .label,
-                rect: CGRect(x: margin, y: y, width: contentWidth, height: titleHeight + 4)
-            ) + 6
+            placeBlock(titleBlock)
 
-            // Описание
+            // 2. Обложка
+            if let path = recipe.imagePath, let cover = RecipeImageStorage.loadImage(at: path) {
+                let coverBlock = makeRecipeBlock(
+                    Image(uiImage: cover)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: recipeContentWidth, height: 220)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: CoolinarTheme.cornerMedium, style: .continuous))
+                )
+                placeBlock(coverBlock)
+            }
+
+            // 3. Описание
             let desc = recipe.descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
             if !desc.isEmpty {
-                let descH = measureText(desc, font: .systemFont(ofSize: 12.5, weight: .regular), width: contentWidth)
-                ensureSpace(descH + 10)
-                y += drawText(
-                    desc,
-                    font: .systemFont(ofSize: 12.5, weight: .regular),
-                    color: UIColor(white: 0.35, alpha: 1),
-                    rect: CGRect(x: margin, y: y, width: contentWidth, height: descH + 4)
-                ) + 10
+                let descBlock = makeRecipeBlock(
+                    Text(desc)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .coolinarCardStyle()
+                )
+                placeBlock(descBlock)
             }
 
-            // Плашка параметров
-            var pills: [String] = [
-                recipe.category.localizedTitle,
-                "Порций: \(effectiveServings)"
-            ]
-            if let mins = recipe.prepTimeMinutes, mins > 0 {
-                pills.append("\(mins) мин")
-            }
-            if let method = recipe.cookingMethod {
-                pills.append(method.localizedTitle)
-            }
-            pills.append(recipe.difficulty.localizedTitle)
-            ensureSpace(34)
-            y += drawPillRow(pills, y: y, accent: accent, cg: ctx.cgContext) + 14
+            // 4. Bento 2×2
+            let bentoBlock = makeRecipeBlock(
+                RecipePDFBentoGrid(recipe: recipe, servings: effectiveServings)
+            )
+            placeBlock(bentoBlock)
 
-            // КБЖУ на 1 порцию
+            // 5. Сложность
+            let difficultyBlock = makeRecipeBlock(
+                RecipeDifficultyCard(difficulty: recipe.difficulty)
+            )
+            placeBlock(difficultyBlock)
+
+            // 6. КБЖУ на 1 порцию
             if nutrition.hasData {
-                ensureSpace(74)
-                y += drawNutritionBox(nutrition: nutrition.perServing, y: y, cg: ctx.cgContext) + 18
+                let nutritionBlock = makeRecipeBlock(
+                    NutritionSummaryCard(
+                        title: "КБЖУ на 1 порцию",
+                        subtitle: effectiveServings > 1
+                            ? "Всего на \(effectiveServings) порц.: \(NutritionFormatter.kcal(nutrition.total.calories)) ккал"
+                            : "По сырым ингредиентам",
+                        macros: nutrition.perServing,
+                        footerNote: nutrition.hasMissingNutrition
+                            ? "Учтено \(nutrition.coveredIngredientsCount) из \(nutrition.totalExactIngredientsCount) ингредиентов (у остальных не задано КБЖУ или вес 1 шт)"
+                            : nil
+                    )
+                )
+                placeBlock(nutritionBlock)
             }
 
-            // Ингредиенты
-            if !recipe.ingredients.isEmpty {
-                ensureSpace(44)
-                y += drawSectionTitle("Ингредиенты", color: accent, y: y, cg: ctx.cgContext) + 8
-
-                let sorted = recipe.ingredients.sorted { $0.sortOrder < $1.sortOrder }
-                for (index, ing) in sorted.enumerated() {
-                    let product = productsByID[ing.productID]
-                    let parts = ShareFormatter.ingredientDisplayText(
-                        ingredient: ing,
-                        scale: scale,
-                        productsByID: productsByID,
-                        variantsByID: variantsByID
-                    )
-                    let rowH: CGFloat = 28
-                    ensureSpace(rowH + 4)
-
-                    if index % 2 == 0 {
-                        let bg = UIBezierPath(
-                            roundedRect: CGRect(x: margin, y: y, width: contentWidth, height: rowH),
-                            cornerRadius: 6
+            // 7. Ингредиенты
+            let ingredientRows = buildRecipeIngredientRows(
+                recipe: recipe,
+                scale: scale,
+                productsByID: productsByID,
+                variantsByID: variantsByID
+            )
+            if !ingredientRows.isEmpty {
+                placeChunkableCard(items: ingredientRows) { slice, isContinuation in
+                    makeRecipeBlock(
+                        RecipePDFIngredientsCard(
+                            title: isContinuation ? "Ингредиенты · продолжение" : "Ингредиенты",
+                            rows: slice
                         )
-                        UIColor(white: 0.96, alpha: 1).setFill()
-                        bg.fill()
-                    }
-
-                    // Иконка продукта
-                    let iconRect = CGRect(x: margin + 6, y: y + 4, width: 20, height: 20)
-                    if let icon = ProductIconView.uiImage(
-                        iconName: product?.iconName,
-                        category: product?.category ?? .other
-                    ) {
-                        drawAspectFitImage(icon, in: iconRect)
-                    }
-
-                    let qtyWidth: CGFloat = 110
-                    _ = drawText(
-                        parts.name,
-                        font: .systemFont(ofSize: 12, weight: .medium),
-                        color: UIColor(white: 0.12, alpha: 1),
-                        rect: CGRect(x: margin + 32, y: y + 6, width: contentWidth - 38 - qtyWidth, height: 18),
-                        singleLine: true
                     )
-                    _ = drawText(
-                        parts.quantityText,
-                        font: .systemFont(ofSize: 12, weight: .semibold),
-                        color: UIColor(white: 0.25, alpha: 1),
-                        rect: CGRect(x: margin + contentWidth - qtyWidth - 8, y: y + 6, width: qtyWidth, height: 18),
-                        alignment: .right,
-                        singleLine: true
-                    )
-                    y += rowH + 2
-                }
-                y += 14
-            }
-
-            // Шаги приготовления
-            let sortedSteps = recipe.steps.sorted { $0.order < $1.order }
-            if !sortedSteps.isEmpty {
-                ensureSpace(44)
-                y += drawSectionTitle("Приготовление", color: accent, y: y, cg: ctx.cgContext) + 10
-
-                var stepNumber = 0
-                for step in sortedSteps {
-                    if step.kind == .image {
-                        if let img = RecipeImageStorage.loadImage(at: step.imagePath) {
-                            let imgH: CGFloat = 150
-                            ensureSpace(imgH + 12)
-                            drawAspectFillRoundedImage(
-                                img,
-                                in: CGRect(x: margin + 32, y: y, width: contentWidth - 32, height: imgH),
-                                cornerRadius: 10,
-                                context: ctx.cgContext
-                            )
-                            y += imgH + 10
-                        }
-                    } else if step.kind == .timer, let sec = step.timerSeconds, sec > 0 {
-                        let mins = max(1, Int((Double(sec) / 60.0).rounded()))
-                        ensureSpace(30)
-                        drawTimerBadge("⏱  Таймер: \(mins) мин", x: margin + 32, y: y)
-                        y += 28
-                    } else {
-                        let text = step.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !text.isEmpty else { continue }
-                        stepNumber += 1
-                        let textW = contentWidth - 34
-                        let textH = measureText(text, font: .systemFont(ofSize: 12.2, weight: .regular), width: textW)
-                        let blockH = max(24, textH + 2)
-                        ensureSpace(blockH + 12)
-
-                        // Номер шага
-                        let circleRect = CGRect(x: margin, y: y, width: 22, height: 22)
-                        ctx.cgContext.setFillColor(accent.withAlphaComponent(0.16).cgColor)
-                        ctx.cgContext.fillEllipse(in: circleRect)
-                        _ = drawText(
-                            "\(stepNumber)",
-                            font: .systemFont(ofSize: 11, weight: .bold),
-                            color: accent,
-                            rect: CGRect(x: margin, y: y + 4, width: 22, height: 15),
-                            alignment: .center
-                        )
-
-                        _ = drawText(
-                            text,
-                            font: .systemFont(ofSize: 12.2, weight: .regular),
-                            color: UIColor(white: 0.14, alpha: 1),
-                            rect: CGRect(x: margin + 32, y: y + 2, width: textW, height: textH + 4)
-                        )
-                        y += blockH + 10
-                    }
                 }
             }
+
+            // 8. Приготовление
+            let stepEntries = buildRecipeStepEntries(from: recipe.steps)
+            if !stepEntries.isEmpty {
+                placeChunkableCard(items: stepEntries) { slice, isContinuation in
+                    makeRecipeBlock(
+                        RecipePDFStepsCard(
+                            title: isContinuation ? "Приготовление · продолжение" : "Приготовление",
+                            entries: slice
+                        )
+                    )
+                }
+            }
+
+            // Удаляем возможную пустую завершающую страницу
+            pages.removeAll(where: { $0.isEmpty })
+            if pages.isEmpty {
+                pages = [[]]
+            }
+
+            // Нативный CGContext (bottom-left координаты, совпадают с ImageRenderer)
+            var mediaBox = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
+            let mutableData = NSMutableData()
+            guard let consumer = CGDataConsumer(data: mutableData as CFMutableData),
+                  let pdf = CGContext(consumer: consumer, mediaBox: &mediaBox, nil) else {
+                return
+            }
+
+            let bgColor = UIColor.systemGroupedBackground.resolvedColor(with: lightTraits).cgColor
+            let totalPages = pages.count
+
+            for (pageIndex, pageBlocks) in pages.enumerated() {
+                pdf.beginPDFPage(nil)
+                pdf.setFillColor(bgColor)
+                pdf.fill(mediaBox)
+
+                for placed in pageBlocks {
+                    let bottomY = pageHeight - placed.y - placed.block.height
+                    pdf.saveGState()
+                    pdf.translateBy(x: recipeHorizontalMargin, y: bottomY)
+                    placed.block.draw(pdf)
+                    pdf.restoreGState()
+                }
+
+                let footerBlock = makeRecipeBlock(
+                    RecipePDFFooterView(page: pageIndex + 1, totalPages: totalPages)
+                )
+                pdf.saveGState()
+                pdf.translateBy(x: recipeHorizontalMargin, y: recipeBottomMargin - 2)
+                footerBlock.draw(pdf)
+                pdf.restoreGState()
+
+                pdf.endPDFPage()
+            }
+
+            pdf.closePDF()
+            pdfData = mutableData as Data
         }
 
+        guard let data = pdfData else { return nil }
         let filename = sanitizeFilename(recipe.title.isEmpty ? "Рецепт" : recipe.title) + ".pdf"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
         do {
@@ -242,6 +284,97 @@ enum SharePDFRenderer {
         } catch {
             return nil
         }
+    }
+
+    @MainActor
+    private static func makeRecipeBlock<V: View>(_ content: V) -> SwiftUIPDFBlock {
+        SwiftUIPDFBlock(width: recipeContentWidth) {
+            content
+                .environment(\.colorScheme, .light)
+                .frame(width: recipeContentWidth, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private static func buildRecipeIngredientRows(
+        recipe: Recipe,
+        scale: Double,
+        productsByID: [UUID: Product],
+        variantsByID: [UUID: ProductVariant]
+    ) -> [RecipePDFIngredientRowData] {
+        let sorted = recipe.ingredients.sorted { $0.sortOrder < $1.sortOrder }
+        return sorted.map { ing in
+            if let product = productsByID[ing.productID] {
+                let variant = ing.variantID.flatMap { variantsByID[$0] }
+                let displayName = variant.map { "\(product.name) · \($0.name)" } ?? product.name
+                if let exactNeeded = UnitConverter.toBaseUnit(
+                    quantity: ing.quantity * scale,
+                    from: ing.unit,
+                    expectedBaseUnit: product.baseUnit
+                ) {
+                    return RecipePDFIngredientRowData(
+                        id: ing.id,
+                        name: displayName,
+                        isOptional: ing.isOptional,
+                        quantityText: UnitConverter.formatBaseQuantity(exactNeeded, baseUnit: product.baseUnit),
+                        isExactQuantity: true,
+                        iconName: product.iconName,
+                        category: product.category
+                    )
+                }
+                return RecipePDFIngredientRowData(
+                    id: ing.id,
+                    name: displayName,
+                    isOptional: ing.isOptional,
+                    quantityText: ing.unit.localizedShortTitle,
+                    isExactQuantity: false,
+                    iconName: product.iconName,
+                    category: product.category
+                )
+            }
+
+            let fallback = ShareFormatter.ingredientDisplayText(
+                ingredient: ing,
+                scale: scale,
+                productsByID: productsByID,
+                variantsByID: variantsByID
+            )
+            return RecipePDFIngredientRowData(
+                id: ing.id,
+                name: fallback.name,
+                isOptional: false,
+                quantityText: fallback.quantityText,
+                isExactQuantity: ing.unit.isExact,
+                iconName: nil,
+                category: .other
+            )
+        }
+    }
+
+    private static func buildRecipeStepEntries(from steps: [RecipeStep]) -> [RecipePDFStepEntry] {
+        let sorted = steps.sorted { $0.order < $1.order }
+        var result: [RecipePDFStepEntry] = []
+        var counter = 0
+
+        for step in sorted {
+            switch step.kind {
+            case .image:
+                if let image = RecipeImageStorage.loadImage(at: step.imagePath) {
+                    result.append(.image(id: step.id, image: image))
+                }
+            case .timer:
+                if let sec = step.timerSeconds, sec > 0 {
+                    result.append(.timer(id: step.id, seconds: sec))
+                }
+            case .text:
+                let text = step.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else { continue }
+                counter += 1
+                let validTimer = step.timerSeconds.flatMap { $0 > 0 ? $0 : nil }
+                result.append(.text(id: step.id, number: counter, text: text, timerSeconds: validTimer))
+            }
+        }
+        return result
     }
 
     // MARK: - PDF Список покупок (с иконками)
@@ -494,110 +627,6 @@ enum SharePDFRenderer {
         return (rowY - y) + pillH
     }
 
-    private static func drawNutritionBox(nutrition m: NutritionMacros, y: CGFloat, cg: CGContext) -> CGFloat {
-        let boxH: CGFloat = 62
-        let rect = CGRect(x: margin, y: y, width: contentWidth, height: boxH)
-        let path = UIBezierPath(roundedRect: rect, cornerRadius: 12)
-        UIColor(white: 0.96, alpha: 1).setFill()
-        path.fill()
-
-        let coral = UIColor(CoolinarTheme.coral)
-        let ocean = UIColor(CoolinarTheme.ocean)
-        let amber = UIColor(CoolinarTheme.warmAmber)
-        let teal = UIColor(CoolinarTheme.teal)
-
-        _ = drawText(
-            "КБЖУ НА 1 ПОРЦИЮ",
-            font: .systemFont(ofSize: 9.5, weight: .bold),
-            color: UIColor(white: 0.42, alpha: 1),
-            rect: CGRect(x: margin + 14, y: y + 10, width: 160, height: 14),
-            kern: 0.5
-        )
-        _ = drawText(
-            "\(NutritionFormatter.kcal(m.calories)) ккал",
-            font: .systemFont(ofSize: 15, weight: .bold),
-            color: coral,
-            rect: CGRect(x: margin + contentWidth - 134, y: y + 8, width: 120, height: 20),
-            alignment: .right
-        )
-
-        // Пропорциональная полоска
-        let barY = y + 30
-        let barW = contentWidth - 28
-        let totalEnergy = m.protein * 4 + m.fat * 9 + m.carbs * 4
-        if totalEnergy > 0 {
-            let pW = barW * CGFloat((m.protein * 4) / totalEnergy)
-            let fW = barW * CGFloat((m.fat * 9) / totalEnergy)
-            let cW = max(0, barW - pW - fW)
-            var bx = margin + 14
-            for (segW, color) in [(pW, ocean), (fW, amber), (cW, teal)] where segW > 0 {
-                let seg = UIBezierPath(roundedRect: CGRect(x: bx, y: barY, width: max(2, segW - 1.5), height: 5), cornerRadius: 2.5)
-                color.setFill()
-                seg.fill()
-                bx += segW
-            }
-        }
-
-        let colY = y + 41
-        let colW = barW / 3
-        let items: [(String, String, UIColor)] = [
-            ("Белки", "\(NutritionFormatter.grams(m.protein)) г", ocean),
-            ("Жиры", "\(NutritionFormatter.grams(m.fat)) г", amber),
-            ("Углеводы", "\(NutritionFormatter.grams(m.carbs)) г", teal)
-        ]
-        for (i, entry) in items.enumerated() {
-            let cx = margin + 14 + colW * CGFloat(i)
-            cg.setFillColor(entry.2.cgColor)
-            cg.fillEllipse(in: CGRect(x: cx, y: colY + 4, width: 7, height: 7))
-            _ = drawText(
-                "\(entry.0): \(entry.1)",
-                font: .systemFont(ofSize: 10.5, weight: .semibold),
-                color: UIColor(white: 0.22, alpha: 1),
-                rect: CGRect(x: cx + 11, y: colY, width: colW - 14, height: 15),
-                singleLine: true
-            )
-        }
-        return boxH
-    }
-
-    private static func drawTimerBadge(_ text: String, x: CGFloat, y: CGFloat) {
-        let font = UIFont.systemFont(ofSize: 11, weight: .semibold)
-        let textW = ceil((text as NSString).size(withAttributes: [.font: font]).width)
-        let rect = CGRect(x: x, y: y, width: textW + 20, height: 22)
-        let path = UIBezierPath(roundedRect: rect, cornerRadius: 11)
-        let ocean = UIColor(CoolinarTheme.ocean)
-        ocean.withAlphaComponent(0.12).setFill()
-        path.fill()
-        _ = drawText(
-            text,
-            font: font,
-            color: ocean,
-            rect: CGRect(x: x + 10, y: y + 4, width: textW + 2, height: 15),
-            singleLine: true
-        )
-    }
-
-    private static func drawAspectFillRoundedImage(_ image: UIImage, in rect: CGRect, cornerRadius: CGFloat, context cg: CGContext) {
-        cg.saveGState()
-        UIBezierPath(roundedRect: rect, cornerRadius: cornerRadius).addClip()
-        let imgSize = image.size
-        guard imgSize.width > 0, imgSize.height > 0 else {
-            cg.restoreGState()
-            return
-        }
-        let scale = max(rect.width / imgSize.width, rect.height / imgSize.height)
-        let drawW = imgSize.width * scale
-        let drawH = imgSize.height * scale
-        let drawRect = CGRect(
-            x: rect.midX - drawW / 2,
-            y: rect.midY - drawH / 2,
-            width: drawW,
-            height: drawH
-        )
-        image.draw(in: drawRect)
-        cg.restoreGState()
-    }
-
     private static func drawAspectFitImage(_ image: UIImage, in rect: CGRect) {
         let imgSize = image.size
         guard imgSize.width > 0, imgSize.height > 0 else { return }
@@ -611,16 +640,6 @@ enum SharePDFRenderer {
             height: drawH
         )
         image.draw(in: drawRect)
-    }
-
-    private static func measureText(_ text: String, font: UIFont, width: CGFloat) -> CGFloat {
-        let rect = (text as NSString).boundingRect(
-            with: CGSize(width: width, height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: font],
-            context: nil
-        )
-        return ceil(rect.height)
     }
 
     @discardableResult
@@ -653,5 +672,290 @@ enum SharePDFRenderer {
         let cleaned = name.components(separatedBy: invalid).joined(separator: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return cleaned.isEmpty ? "Coolinar" : String(cleaned.prefix(64))
+    }
+}
+
+// MARK: - SwiftUI блоки для PDF рецепта (1-в-1 со стилем RecipeDetailView)
+
+@MainActor
+private struct SwiftUIPDFBlock {
+    let height: CGFloat
+    let draw: (CGContext) -> Void
+
+    init<Content: View>(width: CGFloat, @ViewBuilder content: () -> Content) {
+        let renderer = ImageRenderer(content: content())
+        renderer.proposedSize = ProposedViewSize(width: width, height: nil)
+        renderer.scale = 2.0
+
+        var measuredHeight: CGFloat = 0
+        renderer.render { size, _ in
+            measuredHeight = ceil(size.height)
+        }
+        self.height = measuredHeight
+        self.draw = { context in
+            renderer.render { _, drawInContext in
+                drawInContext(context)
+            }
+        }
+    }
+}
+
+private struct RecipePDFIngredientRowData: Identifiable {
+    let id: UUID
+    let name: String
+    let isOptional: Bool
+    let quantityText: String
+    let isExactQuantity: Bool
+    let iconName: String?
+    let category: ProductCategory
+}
+
+private enum RecipePDFStepEntry: Identifiable {
+    case text(id: UUID, number: Int, text: String, timerSeconds: Int?)
+    case timer(id: UUID, seconds: Int)
+    case image(id: UUID, image: UIImage)
+
+    var id: UUID {
+        switch self {
+        case .text(let id, _, _, _): return id
+        case .timer(let id, _): return id
+        case .image(let id, _): return id
+        }
+    }
+
+    var isText: Bool {
+        if case .text = self { return true }
+        return false
+    }
+}
+
+private struct RecipePDFBentoGrid: View {
+    let recipe: Recipe
+    let servings: Int
+
+    private var servingsWord: String {
+        let mod100 = servings % 100
+        let mod10 = servings % 10
+        if mod100 >= 11 && mod100 <= 14 { return "порций" }
+        switch mod10 {
+        case 1: return "порция"
+        case 2, 3, 4: return "порции"
+        default: return "порций"
+        }
+    }
+
+    var body: some View {
+        let timeParts = RecipePrepTimeFormatter.displayParts(for: recipe.prepTimeMinutes)
+
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                RecipeBentoTile(title: "Категория", subtitle: recipe.category.localizedTitle) {
+                    DishCategoryIllustration(category: recipe.category, isAccent: true)
+                }
+
+                RecipeBentoTile(
+                    title: "Способ готовки",
+                    subtitle: recipe.cookingMethod?.localizedTitle ?? "Не указан",
+                    subtitleColor: recipe.cookingMethod == nil ? .secondary : .primary
+                ) {
+                    if let method = recipe.cookingMethod {
+                        KitchenApplianceIllustration(method: method, isAccent: true)
+                    } else {
+                        Text("—")
+                            .font(.system(size: 30, weight: .bold, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            HStack(spacing: 12) {
+                RecipeBentoTile(
+                    title: "Время",
+                    subtitle: recipe.prepTimeMinutes == nil ? "Не указано" : "Приготовление",
+                    subtitleColor: recipe.prepTimeMinutes == nil ? .secondary : .primary
+                ) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(timeParts.main)
+                            .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(recipe.prepTimeMinutes == nil ? .secondary : CoolinarTheme.ocean)
+                        if recipe.prepTimeMinutes != nil {
+                            Text(timeParts.unit)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(CoolinarTheme.ocean.opacity(0.85))
+                        }
+                    }
+                }
+
+                RecipeBentoTile(title: "Порции", subtitle: "Количество порций") {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text("\(servings)")
+                            .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(CoolinarTheme.olive)
+                        Text(servingsWord)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(CoolinarTheme.olive.opacity(0.85))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct RecipePDFIngredientsCard: View {
+    let title: String
+    let rows: [RecipePDFIngredientRowData]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(.primary)
+
+            ForEach(rows) { row in
+                HStack(spacing: 12) {
+                    ProductIconView(iconName: row.iconName, category: row.category, size: 30)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.name)
+                            .font(.body)
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if row.isOptional {
+                            Text("Опционально")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Text(row.quantityText)
+                        .font(row.isExactQuantity ? .subheadline.weight(.medium) : .subheadline)
+                        .foregroundStyle(row.isExactQuantity ? CoolinarTheme.olive : .secondary)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .coolinarCardStyle()
+    }
+}
+
+private struct RecipePDFStepsCard: View {
+    let title: String
+    let entries: [RecipePDFStepEntry]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(.primary)
+
+            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                if index > 0 && entry.isText {
+                    Divider()
+                }
+                switch entry {
+                case .image(_, let image):
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 200)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                case .timer(_, let seconds):
+                    RecipePDFTimerCard(totalSeconds: seconds)
+                case .text(_, let number, let text, let timerSeconds):
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .top, spacing: 12) {
+                            Text("\(number)")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(CoolinarTheme.olive)
+                                .frame(width: 26, height: 26)
+                                .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
+
+                            Text(text)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        if let sec = timerSeconds, sec > 0 {
+                            RecipePDFTimerCard(totalSeconds: sec)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .coolinarCardStyle()
+    }
+}
+
+private struct RecipePDFTimerCard: View {
+    let totalSeconds: Int
+
+    private var clampedSeconds: Int { max(1, totalSeconds) }
+    private var totalMinutes: Int { max(1, clampedSeconds / 60) }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 3.5)
+
+                Circle()
+                    .stroke(CoolinarTheme.ocean, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+
+                Image(systemName: "timer")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(CoolinarTheme.ocean)
+            }
+            .frame(width: 44, height: 44)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(StepTimerCard.formatRemaining(clampedSeconds))
+                    .font(.system(.title2, design: .rounded).weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.primary)
+
+                Text("Таймер · \(totalMinutes) мин")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(
+            Color(uiColor: .tertiarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+    }
+}
+
+private struct RecipePDFFooterView: View {
+    let page: Int
+    let totalPages: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(CoolinarTheme.olive)
+                .frame(width: 6, height: 6)
+            Text("Coolinar")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            Spacer()
+
+            if totalPages > 1 {
+                Text("стр. \(page) из \(totalPages)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }
