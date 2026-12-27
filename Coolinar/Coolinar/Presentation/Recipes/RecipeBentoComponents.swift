@@ -175,7 +175,7 @@ struct PrepTimePickerSheet: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
                                 .background(
-                                    isSelected ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                                    isSelected ? CoolinarTheme.ocean : Color(uiColor: .tertiarySystemFill),
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 )
                                 .foregroundStyle(isSelected ? .white : .primary)
@@ -211,7 +211,7 @@ struct PrepTimePickerSheet: View {
                         dismiss()
                     }
                     .fontWeight(.semibold)
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(CoolinarTheme.ocean)
                 }
             }
         }

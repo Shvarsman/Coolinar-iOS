@@ -27,7 +27,7 @@ struct StepTimerCard: View {
     }
 
     private var accentColor: Color {
-        isFinished ? CoolinarTheme.warmAmber : CoolinarTheme.olive
+        isFinished ? CoolinarTheme.coral : CoolinarTheme.ocean
     }
 
     private var totalMinutes: Int {
@@ -76,13 +76,13 @@ struct StepTimerCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Self.formatRemaining(remainingSeconds))
                     .font(.system(.title2, design: .rounded).weight(.semibold).monospacedDigit())
-                    .foregroundStyle(isFinished ? CoolinarTheme.warmAmber : .primary)
+                    .foregroundStyle(isFinished ? CoolinarTheme.coral : .primary)
                     .contentTransition(.numericText(countsDown: true))
                     .animation(.snappy, value: remainingSeconds)
 
                 Text(statusText)
                     .font(.caption.weight(isRunning || isFinished ? .medium : .regular))
-                    .foregroundStyle(isFinished ? CoolinarTheme.warmAmber : (isRunning ? CoolinarTheme.olive : .secondary))
+                    .foregroundStyle(isFinished ? CoolinarTheme.coral : (isRunning ? CoolinarTheme.ocean : .secondary))
             }
 
             Spacer(minLength: 8)
@@ -217,7 +217,7 @@ struct TimerMinutesPickerSheet: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
                                 .background(
-                                    minutes == preset ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                                    minutes == preset ? CoolinarTheme.ocean : Color(uiColor: .tertiarySystemFill),
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 )
                                 .foregroundStyle(minutes == preset ? .white : .primary)
@@ -245,7 +245,7 @@ struct TimerMinutesPickerSheet: View {
                         dismiss()
                     }
                     .fontWeight(.semibold)
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(CoolinarTheme.ocean)
                 }
             }
         }

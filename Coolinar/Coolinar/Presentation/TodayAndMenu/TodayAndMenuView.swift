@@ -138,6 +138,7 @@ struct TodayAndMenuView: View {
                     isShowingSmartPlanner = true
                 } label: {
                     Image(systemName: "sparkles")
+                        .foregroundStyle(CoolinarTheme.plum)
                 }
 
                 Menu {
@@ -558,6 +559,10 @@ struct TodayAndMenuView: View {
             slotSheetRequest = .add(mealType)
         } label: {
             HStack(spacing: 10) {
+                Circle()
+                    .fill(mealType.accentColor)
+                    .frame(width: 8, height: 8)
+
                 Text(mealType.localizedTitle)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -570,7 +575,7 @@ struct TodayAndMenuView: View {
 
                 Image(systemName: "plus.circle.fill")
                     .font(.body)
-                    .foregroundStyle(CoolinarTheme.olive.opacity(0.85))
+                    .foregroundStyle(mealType.accentColor.opacity(0.85))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
@@ -582,10 +587,14 @@ struct TodayAndMenuView: View {
 
     private func filledMealGroup(mealType: MealType, slots: [MealSlotDisplayItem]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(mealType.accentColor)
+                    .frame(width: 7, height: 7)
+
                 Text(mealType.localizedTitle.uppercased())
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(mealType.accentColor)
                     .tracking(0.4)
 
                 Spacer()
@@ -595,7 +604,7 @@ struct TodayAndMenuView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(mealType.accentColor)
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.plain)
@@ -626,7 +635,7 @@ struct TodayAndMenuView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         } else {
                             ZStack {
-                                CoolinarTheme.olive.opacity(0.10)
+                                recipe.category.accentColor.opacity(0.12)
                                 DishCategoryIllustration(category: recipe.category, isAccent: true)
                                     .scaleEffect(0.55)
                             }
@@ -831,7 +840,7 @@ struct TodayAndMenuView: View {
 
                             Text(expiryBadgeText(daysLeft: item.daysLeft))
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(item.isExpired ? .red : CoolinarTheme.warmAmber)
+                                .foregroundStyle(item.isExpired ? CoolinarTheme.crimson : CoolinarTheme.warmAmber)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)

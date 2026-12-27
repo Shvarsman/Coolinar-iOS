@@ -160,6 +160,7 @@ struct ShoppingListView: View {
                     isShowingReceiptScanner = true
                 } label: {
                     Image(systemName: "doc.text.viewfinder")
+                        .foregroundStyle(CoolinarTheme.ocean)
                 }
                 .accessibilityLabel("Сканировать чек")
                 .accessibilityIdentifier("shopping.scanReceiptButton")

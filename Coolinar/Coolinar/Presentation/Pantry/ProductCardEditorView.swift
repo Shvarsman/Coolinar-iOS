@@ -458,14 +458,14 @@ struct ProductCardEditorView: View {
                                                     .font(.caption2.weight(.semibold))
                                                     .padding(.horizontal, 8)
                                                     .padding(.vertical, 3)
-                                                    .background(CoolinarTheme.olive.opacity(0.16), in: Capsule())
-                                                    .foregroundStyle(CoolinarTheme.olive)
+                                                    .background(CoolinarTheme.teal.opacity(0.16), in: Capsule())
+                                                    .foregroundStyle(CoolinarTheme.teal)
                                                     .accessibilityIdentifier("productCard.cheapestStoreBadge")
                                             }
 
                                             Text(StorePriceEngine.formatStandardPrice(entry.pricePerBaseUnit, baseUnit: product.baseUnit))
                                                 .font(.subheadline.weight(entry.isCheapest ? .bold : .medium))
-                                                .foregroundStyle(entry.isCheapest ? CoolinarTheme.olive : .primary)
+                                                .foregroundStyle(entry.isCheapest ? CoolinarTheme.teal : .primary)
                                                 .monospacedDigit()
                                         }
                                         .padding(.horizontal, 10)
@@ -543,7 +543,7 @@ struct ProductCardEditorView: View {
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
-                                .background(CoolinarTheme.warmAmber, in: Capsule())
+                                .background(CoolinarTheme.crimson, in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("productCard.spoiledBannerButton")

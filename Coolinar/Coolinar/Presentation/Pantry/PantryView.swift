@@ -206,11 +206,11 @@ struct PantryView: View {
                                             if let badge = item.expirationBadgeText {
                                                 Text(badge)
                                                     .font(.caption2.weight(.semibold))
-                                                    .foregroundStyle(item.isExpired ? .red : CoolinarTheme.warmAmber)
+                                                    .foregroundStyle(item.isExpired ? CoolinarTheme.crimson : CoolinarTheme.warmAmber)
                                                     .padding(.horizontal, 6)
                                                     .padding(.vertical, 1)
                                                     .background(
-                                                        (item.isExpired ? Color.red : CoolinarTheme.warmAmber).opacity(0.14),
+                                                        (item.isExpired ? CoolinarTheme.crimson : CoolinarTheme.warmAmber).opacity(0.14),
                                                         in: Capsule()
                                                     )
                                             }
@@ -239,7 +239,7 @@ struct PantryView: View {
                                     } label: {
                                         Label("Удалить", systemImage: "trash")
                                     }
-                                    .tint(.red)
+                                    .tint(CoolinarTheme.crimson)
 
                                     Button {
                                         Task { await viewModel.markItemSpoiled(item, allowUndo: true) }

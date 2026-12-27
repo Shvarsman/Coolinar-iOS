@@ -141,7 +141,7 @@ struct RecipeDetailView: View {
                     }
                 } label: {
                     Image(systemName: currentRecipe.isFavorite ? "heart.fill" : "heart")
-                        .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.olive : .primary)
+                        .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.coral : .primary)
                 }
             }
 
@@ -230,11 +230,11 @@ struct RecipeDetailView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(timeParts.main)
                         .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(currentRecipe.prepTimeMinutes == nil ? .secondary : .primary)
+                        .foregroundStyle(currentRecipe.prepTimeMinutes == nil ? .secondary : CoolinarTheme.ocean)
                     if currentRecipe.prepTimeMinutes != nil {
                         Text(timeParts.unit)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(CoolinarTheme.ocean.opacity(0.85))
                     }
                 }
             }

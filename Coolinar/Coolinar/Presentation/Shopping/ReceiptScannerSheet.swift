@@ -127,7 +127,7 @@ struct ReceiptScannerSheet: View {
                 VStack(spacing: 10) {
                     Image(systemName: "doc.text.viewfinder")
                         .font(.system(size: 44))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.ocean)
 
                     Text("Офлайн-распознавание чеков")
                         .font(.headline)
@@ -149,7 +149,7 @@ struct ReceiptScannerSheet: View {
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.olive)
+                    .tint(CoolinarTheme.ocean)
                     .disabled(!isCameraAvailable || isRecognizing)
                     .accessibilityIdentifier("receiptScanner.cameraButton")
 
@@ -165,8 +165,8 @@ struct ReceiptScannerSheet: View {
                             .font(.body.weight(.medium))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .background(CoolinarTheme.olive.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .background(CoolinarTheme.ocean.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .foregroundStyle(CoolinarTheme.ocean)
                     }
                     .disabled(isRecognizing)
                     .accessibilityIdentifier("receiptScanner.galleryButton")
@@ -185,7 +185,7 @@ struct ReceiptScannerSheet: View {
                             }
                         }
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.ocean)
                     }
 
                     TextEditor(text: $rawText)
@@ -213,7 +213,7 @@ struct ReceiptScannerSheet: View {
                         .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.olive)
+                    .tint(CoolinarTheme.ocean)
                     .disabled(rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isRecognizing)
                     .accessibilityIdentifier("receiptScanner.parseTextButton")
                 }
@@ -252,10 +252,10 @@ struct ReceiptScannerSheet: View {
                     if let detectedName = draft?.detectedStoreName {
                         HStack {
                             Image(systemName: "checkmark.seal.fill")
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .foregroundStyle(CoolinarTheme.teal)
                             Text("Определён по чеку: \(detectedName)")
                                 .font(.caption)
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .foregroundStyle(CoolinarTheme.teal)
                         }
                         .accessibilityIdentifier("receiptScanner.detectedStoreLabel")
                     }
@@ -356,8 +356,8 @@ struct ReceiptScannerSheet: View {
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(CoolinarTheme.olive.opacity(0.14), in: Capsule())
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .background(CoolinarTheme.teal.opacity(0.14), in: Capsule())
+                        .foregroundStyle(CoolinarTheme.teal)
                 }
             }
 
@@ -685,7 +685,7 @@ private struct ReceiptItemMatcherSheet: View {
                 .font(.caption.weight(isSelected ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(isSelected ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill), in: Capsule())
+                .background(isSelected ? CoolinarTheme.ocean : Color(uiColor: .tertiarySystemFill), in: Capsule())
                 .foregroundStyle(isSelected ? .white : .primary)
         }
         .buttonStyle(.plain)

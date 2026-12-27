@@ -531,13 +531,13 @@ struct RecipeEditorView: View {
                             } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: "timer")
-                                        .foregroundStyle(CoolinarTheme.olive)
+                                        .foregroundStyle(CoolinarTheme.ocean)
                                     Text("Таймер")
                                         .foregroundStyle(.primary)
                                     Spacer()
                                     Text(String(format: "%02d:00", minutes))
                                         .font(.title3.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(CoolinarTheme.olive)
+                                        .foregroundStyle(CoolinarTheme.ocean)
                                 }
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 10)
@@ -628,10 +628,10 @@ struct RecipeEditorView: View {
                 } label: {
                     Label("Таймер", systemImage: "timer")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.ocean)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
-                        .background(CoolinarTheme.olive.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(CoolinarTheme.ocean.opacity(0.11), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
 

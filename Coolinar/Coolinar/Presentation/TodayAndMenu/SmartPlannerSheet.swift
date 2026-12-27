@@ -70,7 +70,7 @@ struct SmartPlannerSheet: View {
                         Button("Заново") {
                             generateDraft()
                         }
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.plum)
                     }
                 }
             }
@@ -100,7 +100,7 @@ struct SmartPlannerSheet: View {
                             }
                         }
                     ))
-                    .tint(CoolinarTheme.olive)
+                    .tint(CoolinarTheme.plum)
                 }
             }
 
@@ -124,7 +124,7 @@ struct SmartPlannerSheet: View {
                         .padding(.vertical, 4)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.olive)
+                .tint(CoolinarTheme.plum)
             }
         }
     }
@@ -143,7 +143,7 @@ struct SmartPlannerSheet: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 } else {
                                     ZStack {
-                                        CoolinarTheme.olive.opacity(0.10)
+                                        recipe.category.accentColor.opacity(0.12)
                                         DishCategoryIllustration(category: recipe.category, isAccent: true)
                                             .scaleEffect(0.5)
                                     }
@@ -169,9 +169,9 @@ struct SmartPlannerSheet: View {
                                 } label: {
                                     Image(systemName: "arrow.triangle.2.circlepath")
                                         .font(.subheadline)
-                                        .foregroundStyle(CoolinarTheme.olive)
+                                        .foregroundStyle(CoolinarTheme.plum)
                                         .frame(width: 32, height: 32)
-                                        .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
+                                        .background(CoolinarTheme.plum.opacity(0.12), in: Circle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Заменить блюдо")
@@ -194,7 +194,7 @@ struct SmartPlannerSheet: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(CoolinarTheme.olive, in: Capsule())
+                    .background(CoolinarTheme.plum, in: Capsule())
                     .shadow(color: Color.black.opacity(0.14), radius: 8, y: 4)
             }
             .buttonStyle(.plain)

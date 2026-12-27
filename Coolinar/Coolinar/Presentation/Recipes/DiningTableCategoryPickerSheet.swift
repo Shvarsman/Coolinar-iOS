@@ -26,7 +26,7 @@ struct DiningTableCategoryPickerSheet: View {
 
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(selected.accentColor)
                     Text(selected.localizedTitle)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
@@ -198,12 +198,12 @@ private struct DiningTableFlatScene: View {
 
                 Text(label)
                     .font(.system(size: 11, weight: isSelected ? .bold : .medium))
-                    .foregroundStyle(isSelected ? CoolinarTheme.olive : .secondary)
+                    .foregroundStyle(isSelected ? category.accentColor : .secondary)
                     .lineLimit(1)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(
-                        isSelected ? CoolinarTheme.olive.opacity(0.14) : Color.clear,
+                        isSelected ? category.accentColor.opacity(0.14) : Color.clear,
                         in: Capsule()
                     )
             }
@@ -240,7 +240,7 @@ struct DishCategoryIllustration: View {
                     bottomTrailingRadius: 6,
                     topTrailingRadius: 18
                 )
-                .fill(isAccent ? CoolinarTheme.olive : darkBody)
+                .fill(isAccent ? category.accentColor : darkBody)
                 .frame(width: 70, height: 50)
 
                 UnevenRoundedRectangle(
@@ -268,9 +268,9 @@ struct DishCategoryIllustration: View {
 
         case .desserts:
             VStack(spacing: 0) {
-                Circle().fill(CoolinarTheme.warmAmber).frame(width: 7, height: 7)
+                Circle().fill(CoolinarTheme.coral).frame(width: 7, height: 7)
                 UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 8)
-                    .fill(isAccent ? CoolinarTheme.olive : midBody)
+                    .fill(isAccent ? category.accentColor : midBody)
                     .frame(width: 36, height: 20)
                     .overlay(Rectangle().fill(Color.white.opacity(0.3)).frame(height: 3))
                 RoundedRectangle(cornerRadius: 2).fill(darkBody).frame(width: 44, height: 4)
@@ -287,7 +287,7 @@ struct DishCategoryIllustration: View {
                     .offset(x: -4, y: -6)
 
                 UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 8, bottomTrailingRadius: 8, topTrailingRadius: 3)
-                    .fill(isAccent ? CoolinarTheme.olive : midBody)
+                    .fill(isAccent ? category.accentColor : midBody)
                     .frame(width: 26, height: 34)
                     .overlay(alignment: .top) {
                         Circle().fill(Color.white.opacity(0.3)).frame(width: 7, height: 7).padding(.top, 5)
@@ -297,14 +297,14 @@ struct DishCategoryIllustration: View {
         case .drinksAlcohol:
             VStack(spacing: 0) {
                 UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 12, bottomTrailingRadius: 12, topTrailingRadius: 2)
-                    .fill(isAccent ? CoolinarTheme.olive.opacity(0.25) : midBody.opacity(0.25))
+                    .fill(isAccent ? category.accentColor.opacity(0.25) : midBody.opacity(0.25))
                     .overlay(
                         UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 12, bottomTrailingRadius: 12, topTrailingRadius: 2)
                             .stroke(darkBody, lineWidth: 2)
                     )
                     .overlay(alignment: .bottom) {
                         UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 0)
-                            .fill(isAccent ? CoolinarTheme.warmAmber : darkBody)
+                            .fill(isAccent ? CoolinarTheme.coral : darkBody)
                             .frame(height: 12)
                             .padding(2)
                     }
@@ -321,7 +321,7 @@ struct DishCategoryIllustration: View {
                     Capsule().fill(midBody.opacity(0.5)).frame(width: 3, height: 7)
                 }
                 UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 18, bottomTrailingRadius: 18, topTrailingRadius: 3)
-                    .fill(isAccent ? CoolinarTheme.olive : darkBody)
+                    .fill(isAccent ? category.accentColor : darkBody)
                     .frame(width: 48, height: 22)
                     .overlay(alignment: .top) {
                         Capsule().fill(CoolinarTheme.warmAmber).frame(width: 36, height: 4).padding(.top, 2)
@@ -333,7 +333,7 @@ struct DishCategoryIllustration: View {
             VStack(spacing: 2) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isAccent ? CoolinarTheme.warmAmber : midBody)
+                        .fill(isAccent ? category.accentColor : midBody)
                         .frame(width: 42, height: 22)
                     HStack(spacing: 6) {
                         Capsule().fill(darkBody.opacity(0.5)).frame(width: 3, height: 12).rotationEffect(.degrees(25))
@@ -361,13 +361,13 @@ struct DishCategoryIllustration: View {
             VStack(spacing: 2) {
                 HStack(spacing: -2) {
                     Capsule()
-                        .fill(isAccent ? CoolinarTheme.olive : midBody)
+                        .fill(isAccent ? category.accentColor : midBody)
                         .frame(width: 36, height: 18)
                         .overlay(alignment: .leading) {
                             Circle().fill(Color.white).frame(width: 4, height: 4).padding(.leading, 6)
                         }
                     TriangleTail()
-                        .fill(isAccent ? CoolinarTheme.olive : midBody)
+                        .fill(isAccent ? category.accentColor : midBody)
                         .frame(width: 12, height: 14)
                 }
                 Capsule().fill(darkBody).frame(width: 52, height: 5)
@@ -376,12 +376,12 @@ struct DishCategoryIllustration: View {
         case .saladsAndAppetizers:
             VStack(spacing: -4) {
                 HStack(spacing: 3) {
-                    Circle().fill(CoolinarTheme.olive).frame(width: 13, height: 13)
-                    Circle().fill(CoolinarTheme.warmAmber).frame(width: 11, height: 11)
+                    Circle().fill(CoolinarTheme.teal).frame(width: 13, height: 13)
+                    Circle().fill(CoolinarTheme.coral).frame(width: 11, height: 11)
                     Circle().fill(CoolinarTheme.olive).frame(width: 12, height: 12)
                 }
                 UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 16, bottomTrailingRadius: 16, topTrailingRadius: 3)
-                    .fill(isAccent ? CoolinarTheme.olive : darkBody)
+                    .fill(isAccent ? category.accentColor : darkBody)
                     .frame(width: 46, height: 20)
             }
 
@@ -399,7 +399,7 @@ struct DishCategoryIllustration: View {
         case .sidesSauces:
             HStack(alignment: .bottom, spacing: 4) {
                 UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 2)
-                    .fill(isAccent ? CoolinarTheme.olive : midBody)
+                    .fill(isAccent ? category.accentColor : midBody)
                     .frame(width: 28, height: 16)
                 UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 8, bottomTrailingRadius: 8, topTrailingRadius: 2)
                     .fill(CoolinarTheme.warmAmber)
@@ -410,7 +410,7 @@ struct DishCategoryIllustration: View {
             VStack(spacing: 1) {
                 Circle().fill(darkBody).frame(width: 7, height: 7)
                 UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 22)
-                    .fill(isAccent ? CoolinarTheme.olive : midBody)
+                    .fill(isAccent ? category.accentColor : midBody)
                     .frame(width: 44, height: 22)
                 Capsule().fill(darkBody).frame(width: 52, height: 5)
             }
