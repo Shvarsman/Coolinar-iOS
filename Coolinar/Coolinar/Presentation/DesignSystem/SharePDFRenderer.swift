@@ -307,27 +307,22 @@ enum SharePDFRenderer {
             if let product = productsByID[ing.productID] {
                 let variant = ing.variantID.flatMap { variantsByID[$0] }
                 let displayName = variant.map { "\(product.name) · \($0.name)" } ?? product.name
-                if let exactNeeded = UnitConverter.toBaseUnit(
-                    quantity: ing.quantity * scale,
+                let scaledQty = ing.quantity * scale
+                let hasExact = UnitConverter.toBaseUnit(
+                    quantity: scaledQty,
                     from: ing.unit,
                     expectedBaseUnit: product.baseUnit
-                ) {
-                    return RecipePDFIngredientRowData(
-                        id: ing.id,
-                        name: displayName,
-                        isOptional: ing.isOptional,
-                        quantityText: UnitConverter.formatBaseQuantity(exactNeeded, baseUnit: product.baseUnit),
-                        isExactQuantity: true,
-                        iconName: product.iconName,
-                        category: product.category
-                    )
-                }
+                ) != nil
                 return RecipePDFIngredientRowData(
                     id: ing.id,
                     name: displayName,
                     isOptional: ing.isOptional,
-                    quantityText: ing.unit.localizedShortTitle,
-                    isExactQuantity: false,
+                    quantityText: UnitConverter.formatIngredientQuantity(
+                        quantity: scaledQty,
+                        unit: ing.unit,
+                        baseUnit: product.baseUnit
+                    ),
+                    isExactQuantity: hasExact,
                     iconName: product.iconName,
                     category: product.category
                 )

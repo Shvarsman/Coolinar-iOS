@@ -83,9 +83,6 @@ public struct DayNutritionSummary: Sendable, Equatable, Hashable {
 
 /// Движок расчёта КБЖУ рецептов (по сырым ингредиентам ÷ порции) и сводки за день.
 public enum NutritionEngine {
-    /// Приблизительный вес 1 столовой и 1 чайной ложки (в г/мл) для расчёта КБЖУ.
-    private static let gramsPerTablespoon: Double = 15.0
-    private static let gramsPerTeaspoon: Double = 5.0
 
     public static func resolveEffectiveProduct(
         _ base: Product,
@@ -278,12 +275,12 @@ public enum NutritionEngine {
             }
         }
 
-        // Fallback для ложек
+        // Fallback для ложек у штучных продуктов
         switch unit {
         case .tablespoon:
-            return quantity * gramsPerTablespoon
+            return quantity * UnitConverter.baseUnitsPerTablespoon
         case .teaspoon:
-            return quantity * gramsPerTeaspoon
+            return quantity * UnitConverter.baseUnitsPerTeaspoon
         default:
             return nil
         }

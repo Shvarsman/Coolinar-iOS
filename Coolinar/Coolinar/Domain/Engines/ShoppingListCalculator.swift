@@ -132,7 +132,7 @@ public enum ShoppingListCalculator {
                         } else {
                             neededAnyByProduct[product.id, default: 0] += exactBaseQty
                         }
-                    } else if !ingredient.unit.isExact {
+                    } else if !ingredient.unit.isExact || ingredient.unit.isSpoon {
                         if reminderByProduct[product.id] == nil {
                             reminderByProduct[product.id] = ingredient.unit
                         }

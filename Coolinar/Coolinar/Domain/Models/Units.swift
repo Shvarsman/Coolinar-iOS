@@ -32,11 +32,15 @@ public enum MeasurementUnit: String, Codable, Sendable, CaseIterable, Hashable {
 
     public var isExact: Bool {
         switch self {
-        case .gram, .kilogram, .milliliter, .liter, .piece:
+        case .gram, .kilogram, .milliliter, .liter, .piece, .tablespoon, .teaspoon:
             return true
-        case .tablespoon, .teaspoon, .pinch, .toTaste:
+        case .pinch, .toTaste:
             return false
         }
+    }
+
+    public var isSpoon: Bool {
+        self == .tablespoon || self == .teaspoon
     }
 
     public var correspondingBaseUnit: BaseUnit? {

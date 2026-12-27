@@ -1561,4 +1561,127 @@ struct CoolinarDomainTests {
         let withPrices = ShareFormatter.formatShoppingText(payload: payload, includePrices: true, currencySymbol: "BYN")
         #expect(withPrices.contains("2.35 BYN"))
     }
+
+    @Test("Converts tbsp/tsp to grams/ml across UnitConverter, NutritionEngine, CostAndDeductionEngine, ShoppingListCalculator, and ShareFormatter")
+    func spoonUnitsEndToEnd() {
+        #expect(MeasurementUnit.tablespoon.isExact)
+        #expect(MeasurementUnit.teaspoon.isExact)
+        #expect(MeasurementUnit.tablespoon.isSpoon)
+        #expect(MeasurementUnit.teaspoon.isSpoon)
+        #expect(!MeasurementUnit.pinch.isExact)
+        #expect(!MeasurementUnit.toTaste.isExact)
+
+        #expect(UnitConverter.toBaseUnit(quantity: 2, from: .tablespoon, expectedBaseUnit: .gram) == 30)
+        #expect(UnitConverter.toBaseUnit(quantity: 1.5, from: .tablespoon, expectedBaseUnit: .milliliter) == 22.5)
+        #expect(UnitConverter.toBaseUnit(quantity: 3, from: .teaspoon, expectedBaseUnit: .gram) == 15)
+        #expect(UnitConverter.toBaseUnit(quantity: 2, from: .teaspoon, expectedBaseUnit: .milliliter) == 10)
+        #expect(UnitConverter.toBaseUnit(quantity: 1, from: .tablespoon, expectedBaseUnit: .piece) == nil)
+        #expect(UnitConverter.toBaseUnit(quantity: 1, from: .teaspoon, expectedBaseUnit: .piece) == nil)
+
+        #expect(UnitConverter.fromBaseUnit(quantity: 30, baseUnit: .gram, to: .tablespoon) == 2)
+        #expect(UnitConverter.fromBaseUnit(quantity: 15, baseUnit: .milliliter, to: .teaspoon) == 3)
+        #expect(UnitConverter.fromBaseUnit(quantity: 15, baseUnit: .piece, to: .tablespoon) == nil)
+
+        #expect(UnitConverter.formatNumber(22.5) == "22.5")
+        #expect(UnitConverter.formatNumber(105.5) == "105.5")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 1.5, unit: .tablespoon, baseUnit: .gram) == "1.5 ст. л. (22.5 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 2, unit: .teaspoon, baseUnit: .milliliter) == "2 ч. л. (10 мл)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 1, unit: .pinch, baseUnit: .gram) == "щеп.")
+
+        let oil = Product(
+            householdID: householdID,
+            name: "Масло подсолнечное",
+            category: .grocery,
+            baseUnit: .milliliter,
+            caloriesPer100: 900,
+            proteinPer100: 0,
+            fatPer100: 100,
+            carbsPer100: 0
+        )
+        let sugar = Product(
+            householdID: householdID,
+            name: "Сахар",
+            category: .grocery,
+            baseUnit: .gram,
+            caloriesPer100: 400,
+            proteinPer100: 0,
+            fatPer100: 0,
+            carbsPer100: 100
+        )
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Заправка",
+            category: .sidesSauces,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: oil.id, quantity: 2, unit: .tablespoon, sortOrder: 0), // 30 мл
+                RecipeIngredient(productID: sugar.id, quantity: 3, unit: .teaspoon, sortOrder: 1)  // 15 г
+            ]
+        )
+        let productsByID = [oil.id: oil, sugar.id: sugar]
+
+        // 1. КБЖУ: масло 30 мл = 270 ккал, сахар 15 г = 60 ккал -> всего 330, на 1 порцию 165
+        let nutrition = NutritionEngine.estimateRecipeNutrition(recipe: recipe, servings: 2, productsByID: productsByID)
+        #expect(nutrition.hasData)
+        #expect(!nutrition.hasMissingNutrition)
+        #expect(abs(nutrition.total.calories - 330) < 0.01)
+        #expect(abs(nutrition.perServing.calories - 165) < 0.01)
+
+        let scaledNutrition = NutritionEngine.estimateRecipeNutrition(recipe: recipe, servings: 4, productsByID: productsByID)
+        #expect(abs(scaledNutrition.total.calories - 660) < 0.01)
+        #expect(abs(scaledNutrition.perServing.calories - 165) < 0.01)
+
+        // 2. Себестоимость и списание из запасов
+        let fridge = [
+            FridgeItem(householdID: householdID, productID: oil.id, quantityInBaseUnit: 100, lastPricePerBaseUnit: 0.01), // 10 BYN/л
+            FridgeItem(householdID: householdID, productID: sugar.id, quantityInBaseUnit: 50, lastPricePerBaseUnit: 0.02) // 20 BYN/кг
+        ]
+        let cost = CostAndDeductionEngine.estimateRecipeCost(
+            recipe: recipe,
+            servings: 2,
+            productsByID: productsByID,
+            fridgeItems: fridge
+        )
+        #expect(cost.availability == .readyToCook)
+        #expect(abs((cost.totalCost ?? 0) - 0.6) < 0.001)
+
+        let cooked = CostAndDeductionEngine.cookBatch(
+            recipe: recipe,
+            cookedServings: 2,
+            productsByID: productsByID,
+            fridgeItems: fridge
+        )
+        let oilLeft = cooked.updatedFridgeItems.first { $0.productID == oil.id }?.quantityInBaseUnit
+        let sugarLeft = cooked.updatedFridgeItems.first { $0.productID == sugar.id }?.quantityInBaseUnit
+        #expect(oilLeft == 70)
+        #expect(sugarLeft == 35)
+
+        // 3. Список покупок: точный дефицит в г/мл, не в tasteReminders
+        let slot = MealSlot(householdID: householdID, date: Date(), mealType: .lunch, recipeID: recipe.id, servings: 4) // нужно 60 мл и 30 г
+        let partialFridge = [
+            FridgeItem(householdID: householdID, productID: oil.id, quantityInBaseUnit: 20)
+        ]
+        let shopping = ShoppingListCalculator.calculate(
+            mealSlots: [slot],
+            recipesByID: [recipe.id: recipe],
+            productsByID: productsByID,
+            fridgeItems: partialFridge,
+            preparedDishes: [],
+            manualItems: []
+        )
+        #expect(shopping.tasteReminders.isEmpty)
+        #expect(shopping.requirements.count == 2)
+        #expect(shopping.requirements.first { $0.product.id == oil.id }?.deficitInBaseUnit == 40)
+        #expect(shopping.requirements.first { $0.product.id == sugar.id }?.deficitInBaseUnit == 30)
+
+        // 4. Шаринг текста рецепта с масштабированием по порциям
+        let text = ShareFormatter.formatRecipeText(
+            recipe: recipe,
+            servings: 4,
+            productsByID: productsByID,
+            nutrition: scaledNutrition
+        )
+        #expect(text.contains("Масло подсолнечное — 4 ст. л."))
+        #expect(text.contains("Сахар — 6 ч. л."))
+    }
 }

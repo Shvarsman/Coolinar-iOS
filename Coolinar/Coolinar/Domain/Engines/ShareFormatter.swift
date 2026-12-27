@@ -81,14 +81,7 @@ public struct ShoppingSharePayload: Sendable, Equatable {
 /// (работает офлайн; формат текста рецепта совместим с `RecipeTextParser`).
 public enum ShareFormatter {
     public static func formatNumber(_ value: Double) -> String {
-        if value.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(Int(value))
-        }
-        let rounded = (value * 100).rounded() / 100
-        if rounded.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(Int(rounded))
-        }
-        return String(format: "%.2g", rounded)
+        UnitConverter.formatNumber(value)
     }
 
     public static func ingredientDisplayText(

@@ -35,7 +35,8 @@ struct RecipeDetailView: View {
             recipe: currentRecipe,
             servings: selectedServings,
             productsByID: viewModel.productsByID,
-            fridgeItems: viewModel.fridgeItems
+            fridgeItems: viewModel.fridgeItems,
+            variantsByID: viewModel.variantsByID
         )
     }
 
@@ -43,7 +44,8 @@ struct RecipeDetailView: View {
         NutritionEngine.estimateRecipeNutrition(
             recipe: currentRecipe,
             servings: selectedServings,
-            productsByID: viewModel.productsByID
+            productsByID: viewModel.productsByID,
+            variantsByID: viewModel.variantsByID
         )
     }
 
@@ -400,15 +402,15 @@ struct RecipeDetailView: View {
                                 }
                             }
                             Spacer()
-                            if let exactNeeded {
-                                Text(UnitConverter.formatBaseQuantity(exactNeeded, baseUnit: product.baseUnit))
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(enough ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
-                            } else {
-                                Text(ing.unit.localizedShortTitle)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
+                            Text(
+                                UnitConverter.formatIngredientQuantity(
+                                    quantity: ing.quantity * scale,
+                                    unit: ing.unit,
+                                    baseUnit: product.baseUnit
+                                )
+                            )
+                            .font(exactNeeded != nil ? .subheadline.weight(.medium) : .subheadline)
+                            .foregroundStyle(exactNeeded != nil ? (enough ? CoolinarTheme.olive : CoolinarTheme.warmAmber) : .secondary)
                         }
                     }
                 }

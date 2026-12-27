@@ -1116,4 +1116,73 @@ final class CoolinarSmokeUITests: XCTestCase {
         let shoppingSheetOpened = app.collectionViews.firstMatch.waitForExistence(timeout: 8) || app.buttons["Close"].waitForExistence(timeout: 3)
         XCTAssertTrue(shoppingSheetOpened, "Ожидалось открытие системного меню шаринга с текстом списка покупок")
     }
+
+    func test18_EditIngredientAndSpoonUnitsInRecipeEditor() {
+        let app = launchApp(showOnboarding: false)
+
+        tapTab("Рецепты", in: app)
+        tapRecipeAddOption("Создать вручную", in: app)
+
+        let titleField = app.textFields["recipeEditor.titleField"]
+        XCTAssertTrue(titleField.waitForExistence(timeout: 5))
+        titleField.tap()
+        titleField.typeText("Ложки и правка")
+
+        let navTitle = app.navigationBars["Новый рецепт"].staticTexts["Новый рецепт"]
+        if navTitle.exists {
+            navTitle.tap()
+        }
+
+        let addIngredientButton = app.buttons["recipeEditor.addIngredientButton"]
+        scrollToElement(addIngredientButton, in: app)
+        XCTAssertTrue(addIngredientButton.waitForExistence(timeout: 5))
+        addIngredientButton.tap()
+
+        let apricotRow = app.buttons["ingredientPicker.product.Абрикос"]
+        XCTAssertTrue(apricotRow.waitForExistence(timeout: 5))
+        apricotRow.tap()
+
+        // Выбираем «ст. л.» и задаём количество (переход из 100 г -> 6.5 ст. л., жмём «+» -> 7 ст. л. / 105 г)
+        let tbspUnit = app.buttons["ingredientPicker.unit.tbsp"]
+        XCTAssertTrue(tbspUnit.waitForExistence(timeout: 5))
+        tbspUnit.tap()
+
+        let quantityField = app.textFields["ingredientPicker.quantityField"]
+        XCTAssertTrue(quantityField.waitForExistence(timeout: 5))
+
+        let incrementButton = app.buttons["ingredientPicker.incrementButton"]
+        XCTAssertTrue(incrementButton.exists)
+        incrementButton.tap()
+
+        let confirmAdd = app.buttons["ingredientPicker.addButton"]
+        scrollToElement(confirmAdd, in: app)
+        XCTAssertTrue(confirmAdd.waitForExistence(timeout: 5))
+        confirmAdd.tap()
+
+        // Проверяем строку с «ст. л.» и эквивалентом в граммах
+        let addedRow = app.buttons["recipeEditor.ingredientRow.Абрикос"]
+        XCTAssertTrue(addedRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["7 ст. л. (105 г)"].waitForExistence(timeout: 5))
+
+        // Нажимаем на уже добавленный ингредиент, меняем количество и сохраняем
+        addedRow.tap()
+        XCTAssertTrue(app.buttons["ingredientPicker.saveButton"].waitForExistence(timeout: 5))
+        app.buttons["ingredientPicker.incrementButton"].tap() // 7.5 ст. л. (112.5 г)
+
+        let saveIngredientButton = app.buttons["ingredientPicker.saveButton"]
+        scrollToElement(saveIngredientButton, in: app)
+        saveIngredientButton.tap()
+
+        XCTAssertTrue(app.staticTexts["7.5 ст. л. (112.5 г)"].waitForExistence(timeout: 5))
+
+        // Сохраняем рецепт и проверяем на экране просмотра
+        let saveRecipeButton = app.buttons["recipeEditor.saveButton"]
+        XCTAssertTrue(saveRecipeButton.waitForExistence(timeout: 5))
+        saveRecipeButton.tap()
+
+        let card = app.staticTexts["Ложки и правка"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        XCTAssertTrue(app.staticTexts["7.5 ст. л. (112.5 г)"].waitForExistence(timeout: 5))
+    }
 }

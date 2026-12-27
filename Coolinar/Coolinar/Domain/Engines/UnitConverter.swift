@@ -2,25 +2,33 @@ import Foundation
 
 /// Чистый конвертер единиц измерения и форматер количеств.
 public enum UnitConverter {
+    /// Приблизительный эквивалент 1 столовой и 1 чайной ложки в граммах/миллилитрах.
+    public static let baseUnitsPerTablespoon: Double = 15.0
+    public static let baseUnitsPerTeaspoon: Double = 5.0
 
     /// Конвертирует количество из `unit` в базовую единицу продукта (`g`, `ml`, `pcs`).
-    /// Для оценочных единиц (`tbsp`, `tsp`, `pinch`, `toTaste`) или несовместимых размерностей возвращает `nil`.
+    /// Ложки (`tbsp`, `tsp`) конвертируются в `g`/`ml` (1 ст. л. = 15, 1 ч. л. = 5); для `pcs` возвращают `nil`.
+    /// Для оценочных единиц (`pinch`, `toTaste`) или несовместимых размерностей возвращает `nil`.
     public static func toBaseUnit(
         quantity: Double,
         from unit: MeasurementUnit,
         expectedBaseUnit: BaseUnit
     ) -> Double? {
-        guard unit.isExact, let unitBase = unit.correspondingBaseUnit, unitBase == expectedBaseUnit else {
-            return nil
-        }
-
         switch unit {
+        case .tablespoon:
+            guard expectedBaseUnit == .gram || expectedBaseUnit == .milliliter else { return nil }
+            return quantity * baseUnitsPerTablespoon
+        case .teaspoon:
+            guard expectedBaseUnit == .gram || expectedBaseUnit == .milliliter else { return nil }
+            return quantity * baseUnitsPerTeaspoon
+        case .pinch, .toTaste:
+            return nil
         case .gram, .milliliter, .piece:
+            guard unit.correspondingBaseUnit == expectedBaseUnit else { return nil }
             return quantity
         case .kilogram, .liter:
+            guard unit.correspondingBaseUnit == expectedBaseUnit else { return nil }
             return quantity * 1000.0
-        case .tablespoon, .teaspoon, .pinch, .toTaste:
-            return nil
         }
     }
 
@@ -30,17 +38,21 @@ public enum UnitConverter {
         baseUnit: BaseUnit,
         to targetUnit: MeasurementUnit
     ) -> Double? {
-        guard targetUnit.isExact, let unitBase = targetUnit.correspondingBaseUnit, unitBase == baseUnit else {
-            return nil
-        }
-
         switch targetUnit {
+        case .tablespoon:
+            guard baseUnit == .gram || baseUnit == .milliliter else { return nil }
+            return quantity / baseUnitsPerTablespoon
+        case .teaspoon:
+            guard baseUnit == .gram || baseUnit == .milliliter else { return nil }
+            return quantity / baseUnitsPerTeaspoon
+        case .pinch, .toTaste:
+            return nil
         case .gram, .milliliter, .piece:
+            guard targetUnit.correspondingBaseUnit == baseUnit else { return nil }
             return quantity
         case .kilogram, .liter:
+            guard targetUnit.correspondingBaseUnit == baseUnit else { return nil }
             return quantity / 1000.0
-        case .tablespoon, .teaspoon, .pinch, .toTaste:
-            return nil
         }
     }
 
@@ -62,11 +74,40 @@ public enum UnitConverter {
         }
     }
 
-    private static func formatNumber(_ value: Double) -> String {
+    /// Форматирует количество ингредиента рецепта (для ложек добавляет эквивалент в базовой единице, например `2 ст. л. (30 г)`).
+    public static func formatIngredientQuantity(
+        quantity: Double,
+        unit: MeasurementUnit,
+        baseUnit: BaseUnit
+    ) -> String {
+        guard unit.isExact else {
+            return unit.localizedShortTitle
+        }
+        if unit.isSpoon {
+            let spoonText = "\(formatNumber(quantity)) \(unit.localizedShortTitle)"
+            if let baseQty = toBaseUnit(quantity: quantity, from: unit, expectedBaseUnit: baseUnit) {
+                return "\(spoonText) (\(formatBaseQuantity(baseQty, baseUnit: baseUnit)))"
+            }
+            return spoonText
+        }
+        if let baseQty = toBaseUnit(quantity: quantity, from: unit, expectedBaseUnit: baseUnit) {
+            return formatBaseQuantity(baseQty, baseUnit: baseUnit)
+        }
+        return "\(formatNumber(quantity)) \(unit.localizedShortTitle)"
+    }
+
+    public static func formatNumber(_ value: Double) -> String {
         let rounded = (value * 100).rounded() / 100
         if rounded.truncatingRemainder(dividingBy: 1) == 0 {
             return String(Int(rounded))
         }
-        return String(format: "%.2g", rounded)
+        var formatted = String(format: "%.2f", rounded)
+        while formatted.hasSuffix("0") {
+            formatted.removeLast()
+        }
+        if formatted.hasSuffix(".") {
+            formatted.removeLast()
+        }
+        return formatted
     }
 }
