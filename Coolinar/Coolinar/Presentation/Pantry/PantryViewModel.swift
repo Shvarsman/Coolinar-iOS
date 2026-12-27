@@ -211,7 +211,9 @@ final class PantryViewModel {
         guard let qtyInBase = UnitConverter.toBaseUnit(
             quantity: quantity,
             from: unit,
-            expectedBaseUnit: product.baseUnit
+            expectedBaseUnit: product.baseUnit,
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ), qtyInBase > 0 else {
             return
         }
@@ -261,7 +263,9 @@ final class PantryViewModel {
         guard let qtyInBase = UnitConverter.toBaseUnit(
             quantity: newQuantity,
             from: unit,
-            expectedBaseUnit: item.product.baseUnit
+            expectedBaseUnit: item.product.baseUnit,
+            gramsPerPiece: item.product.gramsPerPiece,
+            gramsPerPackage: item.product.gramsPerPackage
         ) else { return }
 
         var updated = item.fridgeItem

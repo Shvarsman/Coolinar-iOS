@@ -767,7 +767,7 @@ private extension MeasurementUnit {
         case .gram, .kilogram: return .gram
         case .milliliter, .liter: return .milliliter
         case .piece: return .piece
-        case .tablespoon, .teaspoon, .pinch, .toTaste: return .gram
+        case .can, .pack, .bunch, .tablespoon, .teaspoon, .pinch, .toTaste: return .gram
         }
     }
 }

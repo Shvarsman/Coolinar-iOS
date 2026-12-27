@@ -8,13 +8,15 @@ public enum UnitConverter {
 
     /// Конвертирует количество из `unit` в базовую единицу продукта (`g`, `ml`, `pcs`).
     /// Ложки (`tbsp`, `tsp`) конвертируются в `g`/`ml` (1 ст. л. = 15, 1 ч. л. = 5); для `pcs` возвращают `nil`.
-    /// При передаче `gramsPerPiece > 0` также поддерживает конвертацию `pcs ↔ g/kg`.
+    /// При передаче `gramsPerPiece > 0` поддерживает конвертацию `pcs ↔ g/kg`.
+    /// При передаче `gramsPerPackage > 0` поддерживает конвертацию тары (`can`, `pack`, `bunch`) в `g`.
     /// Для оценочных единиц (`pinch`, `toTaste`) или несовместимых размерностей возвращает `nil`.
     public static func toBaseUnit(
         quantity: Double,
         from unit: MeasurementUnit,
         expectedBaseUnit: BaseUnit,
-        gramsPerPiece: Double? = nil
+        gramsPerPiece: Double? = nil,
+        gramsPerPackage: Double? = nil
     ) -> Double? {
         switch unit {
         case .tablespoon:
@@ -23,6 +25,9 @@ public enum UnitConverter {
         case .teaspoon:
             guard expectedBaseUnit == .gram || expectedBaseUnit == .milliliter else { return nil }
             return quantity * baseUnitsPerTeaspoon
+        case .can, .pack, .bunch:
+            guard expectedBaseUnit == .gram, let gppkg = gramsPerPackage, gppkg > 0 else { return nil }
+            return quantity * gppkg
         case .pinch, .toTaste:
             return nil
         case .piece:
@@ -53,12 +58,14 @@ public enum UnitConverter {
     }
 
     /// Конвертирует количество из базовой единицы в целевую единицу отображения.
-    /// При передаче `gramsPerPiece > 0` также поддерживает конвертацию `g ↔ pcs/kg`.
+    /// При передаче `gramsPerPiece > 0` поддерживает `g ↔ pcs/kg`.
+    /// При передаче `gramsPerPackage > 0` поддерживает `g ↔ can/pack/bunch`.
     public static func fromBaseUnit(
         quantity: Double,
         baseUnit: BaseUnit,
         to targetUnit: MeasurementUnit,
-        gramsPerPiece: Double? = nil
+        gramsPerPiece: Double? = nil,
+        gramsPerPackage: Double? = nil
     ) -> Double? {
         switch targetUnit {
         case .tablespoon:
@@ -67,6 +74,9 @@ public enum UnitConverter {
         case .teaspoon:
             guard baseUnit == .gram || baseUnit == .milliliter else { return nil }
             return quantity / baseUnitsPerTeaspoon
+        case .can, .pack, .bunch:
+            guard baseUnit == .gram, let gppkg = gramsPerPackage, gppkg > 0 else { return nil }
+            return quantity / gppkg
         case .pinch, .toTaste:
             return nil
         case .piece:
@@ -114,27 +124,53 @@ public enum UnitConverter {
         }
     }
 
-    /// Форматирует количество ингредиента рецепта (для ложек и `шт` у весовых продуктов добавляет эквивалент,
-    /// например `2 ст. л. (30 г)` или `5 шт (750 г)`).
+    /// Форматирует количество ингредиента рецепта (для ложек, тары и `шт` у весовых продуктов добавляет эквивалент,
+    /// например `2 ст. л. (30 г)`, `1 бан. (160 г)` или `5 шт (750 г)`).
     public static func formatIngredientQuantity(
         quantity: Double,
         unit: MeasurementUnit,
         baseUnit: BaseUnit,
-        gramsPerPiece: Double? = nil
+        gramsPerPiece: Double? = nil,
+        gramsPerPackage: Double? = nil
     ) -> String {
         guard unit.isExact else {
             return unit.localizedShortTitle
         }
+        if unit.isPackage {
+            let pkgText = "\(formatNumber(quantity)) \(unit.localizedShortTitle)"
+            if let baseQty = toBaseUnit(
+                quantity: quantity,
+                from: unit,
+                expectedBaseUnit: baseUnit,
+                gramsPerPiece: gramsPerPiece,
+                gramsPerPackage: gramsPerPackage
+            ) {
+                return "\(pkgText) (\(formatBaseQuantity(baseQty, baseUnit: baseUnit)))"
+            }
+            return pkgText
+        }
         if unit.isSpoon {
             let spoonText = "\(formatNumber(quantity)) \(unit.localizedShortTitle)"
-            if let baseQty = toBaseUnit(quantity: quantity, from: unit, expectedBaseUnit: baseUnit, gramsPerPiece: gramsPerPiece) {
+            if let baseQty = toBaseUnit(
+                quantity: quantity,
+                from: unit,
+                expectedBaseUnit: baseUnit,
+                gramsPerPiece: gramsPerPiece,
+                gramsPerPackage: gramsPerPackage
+            ) {
                 return "\(spoonText) (\(formatBaseQuantity(baseQty, baseUnit: baseUnit)))"
             }
             return spoonText
         }
         if unit == .piece && baseUnit == .gram {
             let pieceText = "\(formatNumber(quantity)) \(unit.localizedShortTitle)"
-            if let baseQty = toBaseUnit(quantity: quantity, from: .piece, expectedBaseUnit: .gram, gramsPerPiece: gramsPerPiece) {
+            if let baseQty = toBaseUnit(
+                quantity: quantity,
+                from: .piece,
+                expectedBaseUnit: .gram,
+                gramsPerPiece: gramsPerPiece,
+                gramsPerPackage: gramsPerPackage
+            ) {
                 return "\(pieceText) (\(formatBaseQuantity(baseQty, baseUnit: .gram)))"
             }
             return pieceText
@@ -143,7 +179,13 @@ public enum UnitConverter {
             let grams = unit == .kilogram ? quantity * 1000.0 : quantity
             return formatBaseQuantity(grams, baseUnit: .gram)
         }
-        if let baseQty = toBaseUnit(quantity: quantity, from: unit, expectedBaseUnit: baseUnit, gramsPerPiece: gramsPerPiece) {
+        if let baseQty = toBaseUnit(
+            quantity: quantity,
+            from: unit,
+            expectedBaseUnit: baseUnit,
+            gramsPerPiece: gramsPerPiece,
+            gramsPerPackage: gramsPerPackage
+        ) {
             return formatBaseQuantity(baseQty, baseUnit: baseUnit)
         }
         return "\(formatNumber(quantity)) \(unit.localizedShortTitle)"

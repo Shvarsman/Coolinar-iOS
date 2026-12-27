@@ -263,7 +263,8 @@ public enum NutritionEngine {
             quantity: quantity,
             from: unit,
             expectedBaseUnit: product.baseUnit,
-            gramsPerPiece: product.gramsPerPiece
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ) {
             switch product.baseUnit {
             case .gram, .milliliter:

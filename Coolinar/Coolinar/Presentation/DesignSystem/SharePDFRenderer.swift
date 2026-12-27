@@ -312,7 +312,8 @@ enum SharePDFRenderer {
                     quantity: scaledQty,
                     from: ing.unit,
                     expectedBaseUnit: product.baseUnit,
-                    gramsPerPiece: product.gramsPerPiece
+                    gramsPerPiece: product.gramsPerPiece,
+                    gramsPerPackage: product.gramsPerPackage
                 ) != nil
                 return RecipePDFIngredientRowData(
                     id: ing.id,
@@ -322,7 +323,8 @@ enum SharePDFRenderer {
                         quantity: scaledQty,
                         unit: ing.unit,
                         baseUnit: product.baseUnit,
-                        gramsPerPiece: product.gramsPerPiece
+                        gramsPerPiece: product.gramsPerPiece,
+                        gramsPerPackage: product.gramsPerPackage
                     ),
                     isExactQuantity: hasExact,
                     iconName: product.iconName,

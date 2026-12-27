@@ -261,7 +261,8 @@ struct ImportRecipeTextSheet: View {
                     quantity: ing.quantity,
                     unit: ing.unit,
                     baseUnit: matchedProduct.baseUnit,
-                    gramsPerPiece: matchedProduct.gramsPerPiece
+                    gramsPerPiece: matchedProduct.gramsPerPiece,
+                    gramsPerPackage: matchedProduct.gramsPerPackage
                 )
             }
             return ing.unit.isExact

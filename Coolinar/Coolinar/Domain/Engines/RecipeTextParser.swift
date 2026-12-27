@@ -359,7 +359,7 @@ public enum RecipeTextParser {
         if lower.contains("по вкусу") || lower.contains("to taste") || lower.contains("щепот") || lower.contains("pinch") {
             return true
         }
-        let unitTokenPattern = #"(?<![а-яa-z])(кг|г|гр|мл|л|шт|зубч(?:ик(?:а|ов)?|к[аи])?|ст\.?\s*л\.?|ч\.?\s*л\.?|стак(?:ан|ана|анов)?|kg|g|gr|grams?|ml|l|pcs?|pc|tbsp|tsp|cups?)(?![а-яa-z])"#
+        let unitTokenPattern = #"(?<![а-яa-z])(кг|г|гр|мл|л|шт|бан(?:к[аиуе]|ок|очк[аиу]|очек|\.)?|уп(?:аковк[аиу]|аковок|\.)?|пач(?:к[аиу]|ек)|пуч(?:ок|ка|ков|к[аи]|\.)?|веточ(?:к[аиу]|ек)|ломтик(?:а|ов)?|кусоч(?:ек|ка|ков)|зубч(?:ик(?:а|ов)?|к[аи])?|ст\.?\s*л\.?|ч\.?\s*л\.?|стак(?:ан|ана|анов)?|kg|g|gr|grams?|ml|l|pcs?|pc|cans?|jars?|packs?|packages?|bunch(?:es)?|tbsp|tsp|cups?)(?![а-яa-z])"#
         if lower.range(of: #"[\-–—:]\s*\d"#, options: .regularExpression) != nil {
             return true
         }
@@ -520,7 +520,7 @@ public enum RecipeTextParser {
     }
 
     private static let quantityPattern = #"(\d+(?:[.,]\d+)?/\d+|\d+\s*/\s*\d+|\d+(?:[.,]\d+)?)(?:\s*[\-–—]\s*\d+(?:[.,]\d+)?)?"#
-    private static let unitRegexPattern = #"(ст\.?\s*л\.?|ч\.?\s*л\.?|tablespoons?|teaspoons?|tbsp\.?|tsp\.?|стак(?:ан|ана|анов)?|cups?|килограмм(?:а|ов)?|грамм(?:а|ов)?|миллилитр(?:а|ов)?|литр(?:а|ов)?|зубч(?:ик(?:а|ов)?|к[аи])?|штук(?:а|и)?|щепотк[аиу]?|кг\.?|гр\.?|г\.?|мл\.?|л\.?|шт\.?|kg\.?|grams?|gr\.?|g\.?|ml\.?|liters?|litres?|l\.?|pieces?|pcs?\.?|pinch)"#
+    private static let unitRegexPattern = #"(ст\.?\s*л\.?|ч\.?\s*л\.?|tablespoons?|teaspoons?|tbsp\.?|tsp\.?|стак(?:ан|ана|анов)?|cups?|килограмм(?:а|ов)?|грамм(?:а|ов)?|миллилитр(?:а|ов)?|литр(?:а|ов)?|бан(?:к[аиуе]|ок|очк[аиу]|очек)?|уп(?:аковк[аиу]|аковок|\.)?|пач(?:к[аиу]|ек)|пуч(?:ок|ка|ков|к[аи]|\.)?|веточ(?:к[аиу]|ек)|ломтик(?:а|ов)?|кусоч(?:ек|ка|ков)|зубч(?:ик(?:а|ов)?|к[аи])?|штук(?:а|и)?|щепотк[аиу]?|кг\.?|гр\.?|г\.?|мл\.?|л\.?|шт\.?|kg\.?|grams?|gr\.?|g\.?|ml\.?|liters?|litres?|l\.?|cans?|jars?|packs?|packages?|bunch(?:es)?|pieces?|pcs?\.?|pinch)"#
 
     private static func parseQuantityAndUnit(_ text: String, expectLeading: Bool) -> (Double, ParsedUnitToken?)? {
         let pattern = expectLeading
@@ -609,8 +609,14 @@ public enum RecipeTextParser {
             return .measurement(.milliliter)
         case "л", "литр", "литра", "литров", "l", "liter", "liters", "litre", "litres":
             return .measurement(.liter)
-        case "шт", "штука", "штуки", "штук", "зубчик", "зубчика", "зубчиков", "зубч", "зуб", "зубка", "зубки", "pc", "pcs", "piece", "pieces":
+        case "шт", "штука", "штуки", "штук", "зубчик", "зубчика", "зубчиков", "зубч", "зуб", "зубка", "зубки", "веточка", "веточки", "веточку", "веточек", "ломтик", "ломтика", "ломтиков", "кусочек", "кусочка", "кусочков", "pc", "pcs", "piece", "pieces":
             return .measurement(.piece)
+        case "бан", "банка", "банки", "банку", "банке", "банок", "баночка", "баночки", "баночку", "баночек", "can", "cans", "jar", "jars":
+            return .measurement(.can)
+        case "уп", "упаковка", "упаковки", "упаковку", "упаковок", "пачка", "пачки", "пачку", "пачек", "pack", "packs", "package", "packages":
+            return .measurement(.pack)
+        case "пуч", "пучок", "пучка", "пучков", "пучки", "bunch", "bunches":
+            return .measurement(.bunch)
         case "стл", "tbsp", "tablespoon", "tablespoons":
             return .measurement(.tablespoon)
         case "чл", "tsp", "teaspoon", "teaspoons":

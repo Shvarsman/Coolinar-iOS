@@ -1795,4 +1795,155 @@ struct CoolinarDomainTests {
         #expect(shopping.requirements.first { $0.product.id == potato.id }?.deficitInBaseUnit == 450)
         #expect(shopping.requirements.first { $0.product.id == garlic.id }?.deficitInBaseUnit == 10)
     }
+
+    @Test("Separates package units (can/pack/bunch) from inner pieces for sprats, pickles, sausages, and herbs")
+    func packageUnitsVsInnerPiecesEndToEnd() {
+        let sprats = Product(
+            householdID: householdID,
+            name: "Шпроты",
+            nameEn: "Sprats",
+            category: .fish,
+            baseUnit: .gram,
+            defaultDisplayUnit: .can,
+            caloriesPer100: 363,
+            proteinPer100: 17.4,
+            fatPer100: 32.4,
+            carbsPer100: 0.4,
+            gramsPerPiece: 12,
+            gramsPerPackage: 160,
+            packageUnit: .can
+        )
+        let pickles = Product(
+            householdID: householdID,
+            name: "Огурцы маринованные",
+            nameEn: "Pickled cucumbers",
+            category: .canned,
+            baseUnit: .gram,
+            defaultDisplayUnit: .can,
+            caloriesPer100: 16,
+            proteinPer100: 0.8,
+            fatPer100: 0.1,
+            carbsPer100: 2.5,
+            gramsPerPiece: 45,
+            gramsPerPackage: 500,
+            packageUnit: .can
+        )
+        let sausages = Product(
+            householdID: householdID,
+            name: "Сосиски",
+            nameEn: "Sausages",
+            category: .meat,
+            baseUnit: .gram,
+            defaultDisplayUnit: .pack,
+            caloriesPer100: 257,
+            proteinPer100: 11,
+            fatPer100: 23,
+            carbsPer100: 1.5,
+            gramsPerPiece: 50,
+            gramsPerPackage: 450,
+            packageUnit: .pack
+        )
+        let dill = Product(
+            householdID: householdID,
+            name: "Укроп",
+            nameEn: "Dill",
+            category: .greens,
+            baseUnit: .gram,
+            defaultDisplayUnit: .bunch,
+            caloriesPer100: 40,
+            proteinPer100: 2.5,
+            fatPer100: 0.5,
+            carbsPer100: 6.3,
+            gramsPerPiece: 5,
+            gramsPerPackage: 30,
+            packageUnit: .bunch
+        )
+        let catalog = [sprats, pickles, sausages, dill]
+        let productsByID = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0) })
+
+        // 1. Форматирование и конвертация
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 9, unit: .piece, baseUnit: .gram, gramsPerPiece: 12, gramsPerPackage: 160) == "9 шт (108 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 1, unit: .can, baseUnit: .gram, gramsPerPiece: 12, gramsPerPackage: 160) == "1 бан. (160 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 3, unit: .piece, baseUnit: .gram, gramsPerPiece: 45, gramsPerPackage: 500) == "3 шт (135 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 1, unit: .bunch, baseUnit: .gram, gramsPerPiece: 5, gramsPerPackage: 30) == "1 пуч. (30 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 3, unit: .piece, baseUnit: .gram, gramsPerPiece: 5, gramsPerPackage: 30) == "3 шт (15 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 2, unit: .piece, baseUnit: .gram, gramsPerPiece: 50, gramsPerPackage: 450) == "2 шт (100 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 1, unit: .pack, baseUnit: .gram, gramsPerPiece: 50, gramsPerPackage: 450) == "1 уп. (450 г)")
+
+        // 2. Парсер различает «шт» / «веточки» и «банка» / «пучок» / «уп.»
+        let draft = RecipeTextParser.parse(
+            """
+            Бутерброды со шпротами
+            Ингредиенты:
+            - Шпроты — 9 шт
+            - Огурцы маринованные — 3 шт
+            - Укроп — 3 веточки
+            - Сосиски — 1 уп.
+            Приготовление:
+            1. Подать на стол.
+            """,
+            products: catalog
+        )
+        #expect(draft.ingredients.count == 4)
+        #expect(draft.ingredients.first { $0.matchedProductID == sprats.id }?.unit == .piece)
+        #expect(draft.ingredients.first { $0.matchedProductID == sprats.id }?.quantity == 9)
+        #expect(draft.ingredients.first { $0.matchedProductID == pickles.id }?.unit == .piece)
+        #expect(draft.ingredients.first { $0.matchedProductID == dill.id }?.unit == .piece)
+        #expect(draft.ingredients.first { $0.matchedProductID == dill.id }?.quantity == 3)
+        #expect(draft.ingredients.first { $0.matchedProductID == sausages.id }?.unit == .pack)
+
+        let draftPkg = RecipeTextParser.parse(
+            """
+            Салат
+            Ингредиенты:
+            - Шпроты — 1 банка
+            - Укроп — 1 пучок
+            """,
+            products: catalog
+        )
+        #expect(draftPkg.ingredients.first { $0.matchedProductID == sprats.id }?.unit == .can)
+        #expect(draftPkg.ingredients.first { $0.matchedProductID == dill.id }?.unit == .bunch)
+
+        // 3. КБЖУ и списание: 9 шпрот = 108 г (НЕ 9 банок = 1440 г!); из 1 банки (160 г) остаётся 52 г
+        let sandwiches = Recipe(
+            householdID: householdID,
+            title: "Бутерброды со шпротами",
+            category: .saladsAndAppetizers,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: sprats.id, quantity: 9, unit: .piece, sortOrder: 0), // 108 г
+                RecipeIngredient(productID: dill.id, quantity: 1, unit: .bunch, sortOrder: 1)   // 30 г
+            ]
+        )
+        let nutrition = NutritionEngine.estimateRecipeNutrition(recipe: sandwiches, servings: 2, productsByID: productsByID)
+        let expectedKcal = 108 * 3.63 + 30 * 0.40
+        #expect(abs(nutrition.total.calories - expectedKcal) < 0.2)
+
+        let fridge = [
+            FridgeItem(householdID: householdID, productID: sprats.id, quantityInBaseUnit: 160), // 1 банка
+            FridgeItem(householdID: householdID, productID: dill.id, quantityInBaseUnit: 30)     // 1 пучок
+        ]
+        let cooked = CostAndDeductionEngine.cookBatch(
+            recipe: sandwiches,
+            cookedServings: 2,
+            productsByID: productsByID,
+            fridgeItems: fridge
+        )
+        #expect(cooked.updatedFridgeItems.first { $0.productID == sprats.id }?.quantityInBaseUnit == 52)
+        #expect(cooked.updatedFridgeItems.first { $0.productID == dill.id }?.quantityInBaseUnit == 0)
+
+        // 4. Список покупок учитывает точный дефицит в граммах (для 9 шпрот + 30 г укропа)
+        let slot = MealSlot(householdID: householdID, date: Date(), mealType: .lunch, recipeID: sandwiches.id, servings: 2)
+        let shopping = ShoppingListCalculator.calculate(
+            mealSlots: [slot],
+            recipesByID: [sandwiches.id: sandwiches],
+            productsByID: productsByID,
+            fridgeItems: [FridgeItem(householdID: householdID, productID: sprats.id, quantityInBaseUnit: 50)],
+            preparedDishes: [],
+            manualItems: []
+        )
+        #expect(shopping.tasteReminders.isEmpty)
+        #expect(shopping.requirements.first { $0.product.id == sprats.id }?.deficitInBaseUnit == 58)
+        #expect(shopping.requirements.first { $0.product.id == dill.id }?.deficitInBaseUnit == 30)
+    }
 }

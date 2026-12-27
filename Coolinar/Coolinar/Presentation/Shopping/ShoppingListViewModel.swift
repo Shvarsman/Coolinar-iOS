@@ -241,7 +241,9 @@ final class ShoppingListViewModel {
         let baseQty = UnitConverter.toBaseUnit(
             quantity: quantity,
             from: unit,
-            expectedBaseUnit: product.baseUnit
+            expectedBaseUnit: product.baseUnit,
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ) ?? quantity
 
         let item = ShoppingListItem(

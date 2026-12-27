@@ -375,7 +375,8 @@ struct RecipeDetailView: View {
                             quantity: ing.quantity * scale,
                             from: ing.unit,
                             expectedBaseUnit: product.baseUnit,
-                            gramsPerPiece: product.gramsPerPiece
+                            gramsPerPiece: product.gramsPerPiece,
+                            gramsPerPackage: product.gramsPerPackage
                         )
                         let available: Double = {
                             if let variantID = ing.variantID {
@@ -408,7 +409,8 @@ struct RecipeDetailView: View {
                                     quantity: ing.quantity * scale,
                                     unit: ing.unit,
                                     baseUnit: product.baseUnit,
-                                    gramsPerPiece: product.gramsPerPiece
+                                    gramsPerPiece: product.gramsPerPiece,
+                                    gramsPerPackage: product.gramsPerPackage
                                 )
                             )
                             .font(exactNeeded != nil ? .subheadline.weight(.medium) : .subheadline)

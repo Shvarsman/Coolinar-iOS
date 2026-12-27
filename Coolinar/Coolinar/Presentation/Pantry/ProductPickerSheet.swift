@@ -57,7 +57,12 @@ struct ProductPickerSheet: View {
                         storePrices: storePrices,
                         preferredStoreID: preferredStoreID,
                         initialVariantID: nil,
-                        initialQuantityInBaseUnit: product.baseUnit == .piece ? 1 : 500,
+                        initialQuantityInBaseUnit: {
+                            if let gppkg = product.gramsPerPackage, gppkg > 0, product.packageUnit != nil {
+                                return gppkg
+                            }
+                            return product.baseUnit == .piece ? 1 : 500
+                        }(),
                         initialPricePerBaseUnit: selectedInitialPricePerBaseUnit,
                         initialExpiresAt: nil,
                         primaryButtonTitle: "Добавить в холодильник",

@@ -309,7 +309,7 @@ enum CatalogSeeder {
             let nameEn = cols[6].trimmingCharacters(in: .whitespacesAndNewlines)
 
             let nutrition = parseNutritionColumns(cols)
-            let (baseUnit, displayUnit) = mapCSVUnit(unitRaw)
+            let (baseUnit, displayUnit, packageUnit) = mapCSVUnit(unitRaw)
             let iconKey = rawIcon.isEmpty
                 ? nameEn.lowercased().replacingOccurrences(of: " ", with: "_")
                 : rawIcon
@@ -329,7 +329,9 @@ enum CatalogSeeder {
                 proteinPer100: nutrition.protein,
                 fatPer100: nutrition.fat,
                 carbsPer100: nutrition.carbs,
-                gramsPerPiece: nutrition.gramsPerPiece
+                gramsPerPiece: nutrition.gramsPerPiece,
+                gramsPerPackage: nutrition.gramsPerPackage,
+                packageUnit: packageUnit
             )
             context.insert(ProductEntity(from: product))
         }
@@ -337,7 +339,7 @@ enum CatalogSeeder {
     }
 
     private static let systemCatalogSyncVersionKey = "coolinar.systemCatalogSyncVersion"
-    private static let currentSystemCatalogSyncVersion = 3
+    private static let currentSystemCatalogSyncVersion = 4
 
     /// Идемпотентно синхронизирует системный каталог с обновлённым `seed_products.csv`
     /// на существующих установках: добавляет новые продукты, обновляет переименованные/перенесённые
@@ -358,6 +360,7 @@ enum CatalogSeeder {
 
         let lines = content.components(separatedBy: .newlines).dropFirst()
         var activeCSVProductIDs = Set<UUID>()
+        var migratedPieceToGram: [UUID: (factor: Double, packageUnitRaw: String?)] = [:]
         var didChange = false
         let now = Date()
 
@@ -375,7 +378,7 @@ enum CatalogSeeder {
             let alwaysAvailable = cols[5].trimmingCharacters(in: .whitespacesAndNewlines) == "1"
             let nameEn = cols[6].trimmingCharacters(in: .whitespacesAndNewlines)
             let nutrition = parseNutritionColumns(cols)
-            let (baseUnit, displayUnit) = mapCSVUnit(unitRaw)
+            let (baseUnit, displayUnit, packageUnit) = mapCSVUnit(unitRaw)
             let category = ProductCategory.fromCSV(categoryRaw)
             let iconKey = rawIcon.isEmpty
                 ? nameEn.lowercased().replacingOccurrences(of: " ", with: "_")
@@ -385,8 +388,17 @@ enum CatalogSeeder {
             activeCSVProductIDs.insert(id)
 
             if let existing = entityByID[id] {
+                if existing.baseUnitRaw == BaseUnit.piece.rawValue,
+                   baseUnit == .gram,
+                   let factor = nutrition.gramsPerPackage,
+                   factor > 0 {
+                    migratedPieceToGram[id] = (factor, packageUnit?.rawValue)
+                }
+
                 if existing.name != nameRu
                     || existing.categoryRaw != category.rawValue
+                    || existing.baseUnitRaw != baseUnit.rawValue
+                    || existing.defaultDisplayUnitRaw != displayUnit.rawValue
                     || existing.iconName != iconKey
                     || existing.isDefaultToTaste != toTaste
                     || existing.isAlwaysAvailable != alwaysAvailable
@@ -395,6 +407,8 @@ enum CatalogSeeder {
                     || existing.fatPer100 != nutrition.fat
                     || existing.carbsPer100 != nutrition.carbs
                     || existing.gramsPerPiece != nutrition.gramsPerPiece
+                    || existing.gramsPerPackage != nutrition.gramsPerPackage
+                    || existing.packageUnitRaw != packageUnit?.rawValue
                     || existing.deletedAt != nil
                 {
                     existing.name = nameRu
@@ -410,6 +424,8 @@ enum CatalogSeeder {
                     existing.fatPer100 = nutrition.fat
                     existing.carbsPer100 = nutrition.carbs
                     existing.gramsPerPiece = nutrition.gramsPerPiece
+                    existing.gramsPerPackage = nutrition.gramsPerPackage
+                    existing.packageUnitRaw = packageUnit?.rawValue
                     existing.deletedAt = nil
                     existing.updatedAt = now
                     didChange = true
@@ -431,10 +447,52 @@ enum CatalogSeeder {
                     fatPer100: nutrition.fat,
                     carbsPer100: nutrition.carbs,
                     gramsPerPiece: nutrition.gramsPerPiece,
+                    gramsPerPackage: nutrition.gramsPerPackage,
+                    packageUnit: packageUnit,
                     updatedAt: now
                 )
                 context.insert(ProductEntity(from: product))
                 didChange = true
+            }
+        }
+
+        // Бережный пересчёт существующих остатков, покупок и цен при переходе `pcs → g` для тарных продуктов.
+        // Рецепты не трогаем: «9 шт шпрот» автоматически начинает считаться как 9 × gramsPerPiece (108 г).
+        if !migratedPieceToGram.isEmpty {
+            if let fridge = try? context.fetch(FetchDescriptor<FridgeItemEntity>()) {
+                for item in fridge {
+                    guard let info = migratedPieceToGram[item.productID] else { continue }
+                    item.quantityInBaseUnit *= info.factor
+                    if let price = item.lastPricePerBaseUnit {
+                        item.lastPricePerBaseUnit = price / info.factor
+                    }
+                    item.updatedAt = now
+                    didChange = true
+                }
+            }
+            if let shopping = try? context.fetch(FetchDescriptor<ShoppingListItemEntity>()) {
+                for item in shopping {
+                    guard let pid = item.productID, let info = migratedPieceToGram[pid] else { continue }
+                    if let qty = item.quantityInBaseUnit {
+                        item.quantityInBaseUnit = qty * info.factor
+                    }
+                    if item.displayUnitRaw == MeasurementUnit.piece.rawValue, let pkgRaw = info.packageUnitRaw {
+                        item.displayUnitRaw = pkgRaw
+                    }
+                    item.updatedAt = now
+                    didChange = true
+                }
+            }
+            if let storePrices = try? context.fetch(FetchDescriptor<StoreProductPriceEntity>()) {
+                for sp in storePrices {
+                    guard let info = migratedPieceToGram[sp.productID] else { continue }
+                    sp.pricePerBaseUnit /= info.factor
+                    if let packQty = sp.samplePackQtyBase {
+                        sp.samplePackQtyBase = packQty * info.factor
+                    }
+                    sp.updatedAt = now
+                    didChange = true
+                }
             }
         }
 
@@ -543,17 +601,19 @@ enum CatalogSeeder {
         protein: Double?,
         fat: Double?,
         carbs: Double?,
-        gramsPerPiece: Double?
+        gramsPerPiece: Double?,
+        gramsPerPackage: Double?
     ) {
         guard cols.count >= 12 else {
-            return (nil, nil, nil, nil, nil)
+            return (nil, nil, nil, nil, nil, nil)
         }
         return (
             parseOptionalDouble(cols[7]),
             parseOptionalDouble(cols[8]),
             parseOptionalDouble(cols[9]),
             parseOptionalDouble(cols[10]),
-            parseOptionalDouble(cols[11])
+            parseOptionalDouble(cols[11]),
+            cols.count >= 13 ? parseOptionalDouble(cols[12]) : nil
         )
     }
 
@@ -563,14 +623,20 @@ enum CatalogSeeder {
         return Double(trimmed)
     }
 
-    private static func mapCSVUnit(_ raw: String) -> (BaseUnit, MeasurementUnit) {
+    private static func mapCSVUnit(_ raw: String) -> (BaseUnit, MeasurementUnit, MeasurementUnit?) {
         switch raw.lowercased() {
         case "г":
-            return (.gram, .gram)
+            return (.gram, .gram, nil)
         case "мл":
-            return (.milliliter, .milliliter)
-        default: // шт, пучок, уп, банка
-            return (.piece, .piece)
+            return (.milliliter, .milliliter, nil)
+        case "банка":
+            return (.gram, .can, .can)
+        case "уп":
+            return (.gram, .pack, .pack)
+        case "пучок":
+            return (.gram, .bunch, .bunch)
+        default: // шт
+            return (.piece, .piece, nil)
         }
     }
 

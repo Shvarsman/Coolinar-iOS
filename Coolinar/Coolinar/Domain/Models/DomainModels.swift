@@ -91,6 +91,8 @@ public struct Product: Identifiable, Codable, Sendable, Hashable {
     public var fatPer100: Double?
     public var carbsPer100: Double?
     public var gramsPerPiece: Double?
+    public var gramsPerPackage: Double?
+    public var packageUnit: MeasurementUnit?
     public var updatedAt: Date
     public var deletedAt: Date?
 
@@ -114,6 +116,8 @@ public struct Product: Identifiable, Codable, Sendable, Hashable {
         fatPer100: Double? = nil,
         carbsPer100: Double? = nil,
         gramsPerPiece: Double? = nil,
+        gramsPerPackage: Double? = nil,
+        packageUnit: MeasurementUnit? = nil,
         updatedAt: Date = Date(),
         deletedAt: Date? = nil
     ) {
@@ -132,6 +136,8 @@ public struct Product: Identifiable, Codable, Sendable, Hashable {
         self.fatPer100 = fatPer100
         self.carbsPer100 = carbsPer100
         self.gramsPerPiece = gramsPerPiece
+        self.gramsPerPackage = gramsPerPackage
+        self.packageUnit = packageUnit
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
     }

@@ -468,6 +468,7 @@ private struct ShoppingProductPickerSheet: View {
         switch selectedUnit {
         case .gram, .milliliter: return 50
         case .kilogram, .liter: return 0.25
+        case .can, .pack, .bunch: return 0.5
         case .piece: return 1
         default: return 1
         }
@@ -545,7 +546,13 @@ private struct ShoppingProductPickerSheet: View {
                 ForEach(filteredProducts) { product in
                     Button {
                         selectedUnit = product.defaultDisplayUnit
-                        quantityValue = product.baseUnit == .piece ? 1 : (selectedUnit == .kilogram || selectedUnit == .liter ? 0.5 : 500)
+                        if selectedUnit.isPackage || product.baseUnit == .piece {
+                            quantityValue = 1
+                        } else if selectedUnit == .kilogram || selectedUnit == .liter {
+                            quantityValue = 0.5
+                        } else {
+                            quantityValue = 500
+                        }
                         selectedProduct = product
                     } label: {
                         HStack(spacing: 12) {
@@ -594,11 +601,19 @@ private struct ShoppingProductPickerSheet: View {
     }
 
     private func productQuantityCard(for product: Product) -> some View {
-        let availableUnits: [MeasurementUnit] = switch product.baseUnit {
-        case .gram: [.gram, .kilogram]
-        case .milliliter: [.milliliter, .liter]
-        case .piece: [.piece]
-        }
+        let availableUnits: [MeasurementUnit] = {
+            switch product.baseUnit {
+            case .gram:
+                if let pkg = product.packageUnit, (product.gramsPerPackage ?? 0) > 0 {
+                    return [pkg, .gram, .kilogram]
+                }
+                return [.gram, .kilogram]
+            case .milliliter:
+                return [.milliliter, .liter]
+            case .piece:
+                return [.piece]
+            }
+        }()
 
         return ScrollView {
             VStack(spacing: 16) {
@@ -666,10 +681,21 @@ private struct ShoppingProductPickerSheet: View {
                         }
                         .pickerStyle(.segmented)
                         .onChange(of: selectedUnit) { oldUnit, newUnit in
-                            if (oldUnit == .gram && newUnit == .kilogram) || (oldUnit == .milliliter && newUnit == .liter) {
-                                quantityValue = quantityValue / 1000
-                            } else if (oldUnit == .kilogram && newUnit == .gram) || (oldUnit == .liter && newUnit == .milliliter) {
-                                quantityValue = quantityValue * 1000
+                            if let inBase = UnitConverter.toBaseUnit(
+                                quantity: quantityValue,
+                                from: oldUnit,
+                                expectedBaseUnit: product.baseUnit,
+                                gramsPerPiece: product.gramsPerPiece,
+                                gramsPerPackage: product.gramsPerPackage
+                            ),
+                               let converted = UnitConverter.fromBaseUnit(
+                                quantity: inBase,
+                                baseUnit: product.baseUnit,
+                                to: newUnit,
+                                gramsPerPiece: product.gramsPerPiece,
+                                gramsPerPackage: product.gramsPerPackage
+                               ) {
+                                quantityValue = (converted * 100).rounded() / 100
                             }
                         }
                     }

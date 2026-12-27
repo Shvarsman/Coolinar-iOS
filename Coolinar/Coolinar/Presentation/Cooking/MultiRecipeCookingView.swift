@@ -228,7 +228,8 @@ private struct RecipeCookingPane: View {
                                 quantity: ing.quantity * scale,
                                 from: ing.unit,
                                 expectedBaseUnit: product.baseUnit,
-                                gramsPerPiece: product.gramsPerPiece
+                                gramsPerPiece: product.gramsPerPiece,
+                                gramsPerPackage: product.gramsPerPackage
                             )
 
                             HStack(spacing: 10) {
@@ -241,7 +242,8 @@ private struct RecipeCookingPane: View {
                                         quantity: ing.quantity * scale,
                                         unit: ing.unit,
                                         baseUnit: product.baseUnit,
-                                        gramsPerPiece: product.gramsPerPiece
+                                        gramsPerPiece: product.gramsPerPiece,
+                                        gramsPerPackage: product.gramsPerPackage
                                     )
                                 )
                                 .font(exactNeeded != nil ? .subheadline.weight(.medium) : .caption)

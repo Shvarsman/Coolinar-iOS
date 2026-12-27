@@ -510,7 +510,8 @@ struct RecipeEditorView: View {
                                             quantity: ing.quantity,
                                             unit: ing.unit,
                                             baseUnit: product.baseUnit,
-                                            gramsPerPiece: product.gramsPerPiece
+                                            gramsPerPiece: product.gramsPerPiece,
+                                            gramsPerPackage: product.gramsPerPackage
                                         )
                                     )
                                         .font(.subheadline)
@@ -924,7 +925,7 @@ private struct IngredientPickerSheet: View {
         switch selectedUnit {
         case .gram, .milliliter: return 50
         case .kilogram, .liter: return 0.25
-        case .tablespoon, .teaspoon: return 0.5
+        case .tablespoon, .teaspoon, .can, .pack, .bunch: return 0.5
         case .piece: return 1
         default: return 1
         }
@@ -1001,7 +1002,13 @@ private struct IngredientPickerSheet: View {
                 ForEach(filtered) { product in
                     Button {
                         selectedUnit = product.isDefaultToTaste ? .toTaste : product.defaultDisplayUnit
-                        quantityValue = product.baseUnit == .piece ? 1 : (selectedUnit == .kilogram || selectedUnit == .liter ? 0.5 : 100)
+                        if selectedUnit.isPackage || product.baseUnit == .piece {
+                            quantityValue = 1
+                        } else if selectedUnit == .kilogram || selectedUnit == .liter {
+                            quantityValue = 0.5
+                        } else {
+                            quantityValue = 100
+                        }
                         selectedVariantID = nil
                         isOptional = false
                         selectedProduct = product
@@ -1127,12 +1134,13 @@ private struct IngredientPickerSheet: View {
                             .accessibilityIdentifier("ingredientPicker.incrementButton")
                         }
 
-                        if (selectedUnit.isSpoon || (selectedUnit == .piece && product.baseUnit == .gram)),
+                        if (selectedUnit.isSpoon || selectedUnit.isPackage || (selectedUnit == .piece && product.baseUnit == .gram)),
                            let baseQty = UnitConverter.toBaseUnit(
                                quantity: quantityValue,
                                from: selectedUnit,
                                expectedBaseUnit: product.baseUnit,
-                               gramsPerPiece: product.gramsPerPiece
+                               gramsPerPiece: product.gramsPerPiece,
+                               gramsPerPackage: product.gramsPerPackage
                            ) {
                             Text("≈ \(UnitConverter.formatBaseQuantity(baseQty, baseUnit: product.baseUnit))")
                                 .font(.subheadline.weight(.medium))
@@ -1242,15 +1250,19 @@ private struct IngredientPickerSheet: View {
             quantity: quantityValue,
             from: previousUnit,
             expectedBaseUnit: product.baseUnit,
-            gramsPerPiece: product.gramsPerPiece
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ),
            let converted = UnitConverter.fromBaseUnit(
                quantity: baseQty,
                baseUnit: product.baseUnit,
                to: unit,
-               gramsPerPiece: product.gramsPerPiece
+               gramsPerPiece: product.gramsPerPiece,
+               gramsPerPackage: product.gramsPerPackage
            ) {
-            if (unit.isSpoon && !previousUnit.isSpoon) || (unit == .piece && previousUnit != .piece && product.baseUnit == .gram) {
+            if (unit.isSpoon && !previousUnit.isSpoon)
+                || (unit.isPackage && !previousUnit.isPackage)
+                || (unit == .piece && previousUnit != .piece && product.baseUnit == .gram) {
                 let halfStep = (converted * 2).rounded() / 2
                 quantityValue = max(0.5, halfStep)
             } else {
@@ -1261,6 +1273,8 @@ private struct IngredientPickerSheet: View {
 
         // Переход из неточных единиц (щеп. / по вкусу) или несовместимой размерности
         switch unit {
+        case .can, .pack, .bunch:
+            quantityValue = 1
         case .tablespoon, .teaspoon:
             if previousUnit.isSpoon {
                 let factor = previousUnit == .tablespoon
@@ -1307,10 +1321,16 @@ private struct IngredientPickerSheet: View {
     }
 
     private func unitsForProduct(_ product: Product) -> [MeasurementUnit] {
-        var exact: [MeasurementUnit]
+        var exact: [MeasurementUnit] = []
         switch product.baseUnit {
         case .gram:
-            exact = (product.gramsPerPiece ?? 0) > 0 ? [.gram, .kilogram, .piece] : [.gram, .kilogram]
+            if let pkg = product.packageUnit, (product.gramsPerPackage ?? 0) > 0 {
+                exact.append(pkg)
+            }
+            if (product.gramsPerPiece ?? 0) > 0 {
+                exact.append(.piece)
+            }
+            exact.append(contentsOf: [.gram, .kilogram])
         case .milliliter:
             exact = [.milliliter, .liter]
         case .piece:
