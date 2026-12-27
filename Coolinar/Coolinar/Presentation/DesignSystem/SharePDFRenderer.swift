@@ -856,11 +856,13 @@ private struct RecipePDFStepsCard: View {
                 }
                 switch entry {
                 case .image(_, let image):
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(maxWidth: .infinity)
+                    Color.clear
                         .frame(height: 200)
+                        .overlay {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                        }
                         .clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 case .timer(_, let seconds):

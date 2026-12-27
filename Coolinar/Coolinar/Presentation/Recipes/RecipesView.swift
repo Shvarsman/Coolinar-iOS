@@ -427,10 +427,12 @@ private struct RecipeGridCard: View {
             }
             .padding(10)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             CoolinarTheme.cardSurface,
             in: RoundedRectangle(cornerRadius: 18, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
