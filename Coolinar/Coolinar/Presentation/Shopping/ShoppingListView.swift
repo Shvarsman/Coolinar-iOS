@@ -5,6 +5,7 @@ struct ShoppingListView: View {
     @State private var viewModel: ShoppingListViewModel
     @State private var activeRequirement: ShoppingRequirement?
     @State private var isShowingAddManual = false
+    @State private var isShowingReceiptScanner = false
 
     init(dependencies: AppDependencies) {
         _viewModel = State(initialValue: ShoppingListViewModel(dependencies: dependencies))
@@ -30,18 +31,29 @@ struct ShoppingListView: View {
                                 Text("Нужно купить")
                                 Spacer()
                                 if viewModel.calculation.estimatedTotalCost > 0 {
-                                    Text("План: ~\(Int(viewModel.calculation.estimatedTotalCost.rounded())) \(CoolinarCurrency.currentSymbol)")
+                                    Text("План: ~\(StorePriceEngine.formatAmount(viewModel.calculation.estimatedTotalCost))")
                                         .font(.caption.weight(.medium))
                                         .foregroundStyle(CoolinarTheme.olive)
+                                        .accessibilityIdentifier("shopping.estimatedTotalLabel")
                                 }
                             }
                         }
                     }
 
                     if !uncheckedManualItems.isEmpty {
-                        Section("Добавлено вручную") {
+                        Section {
                             ForEach(uncheckedManualItems) { item in
                                 manualRow(item)
+                            }
+                        } header: {
+                            HStack {
+                                Text("Добавлено вручную")
+                                Spacer()
+                                if viewModel.manualEstimatedTotalCost > 0 {
+                                    Text("План: ~\(StorePriceEngine.formatAmount(viewModel.manualEstimatedTotalCost))")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(CoolinarTheme.olive)
+                                }
                             }
                         }
                     }
@@ -105,7 +117,55 @@ struct ShoppingListView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Покупки")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .topBarLeading) {
+                Menu {
+                    Button {
+                        Task { await viewModel.selectPreferredStore(nil) }
+                    } label: {
+                        if viewModel.settings.preferredStoreID == nil {
+                            Label("Средняя по всем", systemImage: "checkmark")
+                        } else {
+                            Text("Средняя по всем")
+                        }
+                    }
+
+                    if !viewModel.stores.isEmpty {
+                        Divider()
+                        ForEach(viewModel.stores) { store in
+                            Button {
+                                Task { await viewModel.selectPreferredStore(store.id) }
+                            } label: {
+                                if viewModel.settings.preferredStoreID == store.id {
+                                    Label(store.name, systemImage: "checkmark")
+                                } else {
+                                    Text(store.name)
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "storefront")
+                        Text(viewModel.preferredStore?.name ?? "Все магазины")
+                            .lineLimit(1)
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(CoolinarTheme.olive)
+                }
+                .accessibilityIdentifier("shopping.storeMenu")
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isShowingReceiptScanner = true
+                } label: {
+                    Image(systemName: "doc.text.viewfinder")
+                }
+                .accessibilityLabel("Сканировать чек")
+                .accessibilityIdentifier("shopping.scanReceiptButton")
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     isShowingAddManual = true
                 } label: {
@@ -122,14 +182,16 @@ struct ShoppingListView: View {
         .sheet(item: $activeRequirement) { req in
             PurchasePriceSheet(
                 requirement: req,
-                existingPending: viewModel.checkedRequirements[req.product.id]
+                existingPending: viewModel.checkedRequirements[req.id]
             ) { qtyInBase, totalPrice in
                 viewModel.markRequirementPurchased(
                     product: req.product,
+                    variantID: req.variant?.id,
                     quantityInBaseUnit: qtyInBase,
                     totalPrice: totalPrice
                 )
             }
+            .id(req.id)
         }
         .sheet(isPresented: $isShowingAddManual) {
             ShoppingProductPickerSheet(
@@ -142,6 +204,11 @@ struct ShoppingListView: View {
                 }
             )
         }
+        .sheet(isPresented: $isShowingReceiptScanner) {
+            ReceiptScannerSheet(dependencies: dependencies) {
+                await viewModel.load()
+            }
+        }
     }
 
     private var isCompletelyEmpty: Bool {
@@ -151,11 +218,11 @@ struct ShoppingListView: View {
     }
 
     private var uncheckedRequirements: [ShoppingRequirement] {
-        viewModel.calculation.requirements.filter { viewModel.checkedRequirements[$0.product.id] == nil }
+        viewModel.calculation.requirements.filter { viewModel.checkedRequirements[$0.id] == nil }
     }
 
     private var checkedRequirementsList: [ShoppingRequirement] {
-        viewModel.calculation.requirements.filter { viewModel.checkedRequirements[$0.product.id] != nil }
+        viewModel.calculation.requirements.filter { viewModel.checkedRequirements[$0.id] != nil }
     }
 
     private var uncheckedManualItems: [ShoppingListItem] {
@@ -167,13 +234,13 @@ struct ShoppingListView: View {
     }
 
     private func requirementRow(_ req: ShoppingRequirement) -> some View {
-        let pending = viewModel.checkedRequirements[req.product.id]
+        let pending = viewModel.checkedRequirements[req.id]
         let isChecked = pending != nil
 
         return HStack(spacing: 12) {
             Button {
                 if isChecked {
-                    viewModel.uncheckRequirement(productID: req.product.id)
+                    viewModel.uncheckRequirement(id: req.id)
                 } else {
                     activeRequirement = req
                 }
@@ -183,20 +250,25 @@ struct ShoppingListView: View {
                     .foregroundStyle(isChecked ? CoolinarTheme.olive : .secondary)
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("shopping.check.\(req.product.name)")
+            .accessibilityIdentifier("shopping.check.\(req.displayName)")
 
             ProductIconView(iconName: req.product.iconName, category: req.product.category, size: 32)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(req.product.name)
+                Text(req.displayName)
                     .font(.body)
                     .strikethrough(isChecked)
                     .foregroundStyle(isChecked ? .secondary : .primary)
 
                 if let pending, pending.totalPrice > 0 {
-                    Text("Куплено за \(Int(pending.totalPrice.rounded())) \(CoolinarCurrency.currentSymbol)")
+                    Text("Куплено за \(StorePriceEngine.formatAmount(pending.totalPrice))")
                         .font(.caption)
                         .foregroundStyle(CoolinarTheme.olive)
+                } else if let est = req.estimatedTotalPrice, est > 0 {
+                    Text(priceHintText(for: est))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("shopping.itemPrice.\(req.displayName)")
                 }
             }
 
@@ -240,9 +312,17 @@ struct ShoppingListView: View {
                 ProductIconView(iconName: product.iconName, category: product.category, size: 32)
             }
 
-            Text(product?.name ?? item.customName ?? "Позиция")
-                .strikethrough(item.isPurchased)
-                .foregroundStyle(item.isPurchased ? .secondary : .primary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(product?.name ?? item.customName ?? "Позиция")
+                    .strikethrough(item.isPurchased)
+                    .foregroundStyle(item.isPurchased ? .secondary : .primary)
+
+                if !item.isPurchased, let est = viewModel.estimatedPrice(for: item), est > 0 {
+                    Text(priceHintText(for: est))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
 
             Spacer()
 
@@ -262,7 +342,16 @@ struct ShoppingListView: View {
             } label: {
                 Label("Удалить", systemImage: "trash")
             }
+            .tint(.red)
         }
+    }
+
+    private func priceHintText(for amount: Double) -> String {
+        let formatted = "~\(StorePriceEngine.formatAmount(amount))"
+        if let storeName = viewModel.preferredStore?.name {
+            return "\(formatted) · \(storeName)"
+        }
+        return formatted
     }
 }
 
@@ -319,6 +408,7 @@ private struct ShoppingProductPickerSheet: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .coolinarKeyboardDismissable()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(selectedProduct != nil || isCreatingCustomText ? "Назад" : "Закрыть") {

@@ -4,6 +4,17 @@ import Observation
 struct RecipeDisplayItem: Identifiable, Equatable {
     let recipe: Recipe
     let estimate: RecipeCostEstimate
+    let nutrition: RecipeNutritionEstimate
+
+    init(
+        recipe: Recipe,
+        estimate: RecipeCostEstimate,
+        nutrition: RecipeNutritionEstimate = .empty
+    ) {
+        self.recipe = recipe
+        self.estimate = estimate
+        self.nutrition = nutrition
+    }
 
     var id: UUID { recipe.id }
 
@@ -24,6 +35,11 @@ struct RecipeDisplayItem: Identifiable, Equatable {
         guard let cost = estimate.costPerServing, cost > 0 else { return nil }
         return "~\(Int(cost.rounded())) \(CoolinarCurrency.currentSymbol)/порц."
     }
+
+    var formattedCaloriesPerServing: String? {
+        guard nutrition.hasData else { return nil }
+        return "~\(NutritionFormatter.kcal(nutrition.perServing.calories)) ккал"
+    }
 }
 
 @Observable
@@ -31,8 +47,11 @@ final class RecipesViewModel {
     let householdID: UUID
     private let recipeRepository: RecipeRepository
     private let productRepository: ProductRepository
+    private let productVariantRepository: ProductVariantRepository
     private let fridgeRepository: FridgeRepository
     private let preparedDishRepository: PreparedDishRepository
+    private let storePriceRepository: StorePriceRepository
+    private let plannerSettingsRepository: PlannerSettingsRepository
 
     var searchText: String = ""
     var selectedCategory: RecipeCategory?
@@ -42,15 +61,23 @@ final class RecipesViewModel {
     private(set) var items: [RecipeDisplayItem] = []
     private(set) var productsByID: [UUID: Product] = [:]
     private(set) var allProducts: [Product] = []
+    private(set) var allVariants: [ProductVariant] = []
+    private(set) var variantsByID: [UUID: ProductVariant] = [:]
+    private(set) var variantsByProductID: [UUID: [ProductVariant]] = [:]
     private(set) var fridgeItems: [FridgeItem] = []
+    private(set) var storePrices: [StoreProductPrice] = []
+    private(set) var preferredStoreID: UUID?
     var errorMessage: String?
 
     init(dependencies: AppDependencies) {
         self.householdID = dependencies.currentHouseholdID
         self.recipeRepository = dependencies.recipeRepository
         self.productRepository = dependencies.productRepository
+        self.productVariantRepository = dependencies.productVariantRepository
         self.fridgeRepository = dependencies.fridgeRepository
         self.preparedDishRepository = dependencies.preparedDishRepository
+        self.storePriceRepository = dependencies.storePriceRepository
+        self.plannerSettingsRepository = dependencies.plannerSettingsRepository
     }
 
     var fridgeProductIDs: Set<UUID> {
@@ -72,21 +99,40 @@ final class RecipesViewModel {
         do {
             async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
             async let productsTask = productRepository.fetchAll(householdID: householdID)
+            async let variantsTask = productVariantRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
+            async let storePricesTask = storePriceRepository.fetchAll(householdID: householdID)
+            async let settingsTask = plannerSettingsRepository.fetch(householdID: householdID)
 
-            let (recipes, products, fridge) = try await (recipesTask, productsTask, fridgeTask)
+            let (recipes, products, variants, fridge, loadedPrices, settings) = try await (
+                recipesTask, productsTask, variantsTask, fridgeTask, storePricesTask, settingsTask
+            )
             self.allProducts = products
             self.productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
+            self.allVariants = variants
+            self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
+            self.variantsByProductID = Dictionary(grouping: variants, by: \.productID)
             self.fridgeItems = fridge
+            self.storePrices = loadedPrices
+            self.preferredStoreID = settings.preferredStoreID
 
             self.items = recipes.map { recipe in
                 let estimate = CostAndDeductionEngine.estimateRecipeCost(
                     recipe: recipe,
                     servings: recipe.baseServings,
                     productsByID: productsByID,
-                    fridgeItems: fridge
+                    fridgeItems: fridge,
+                    variantsByID: variantsByID,
+                    storePrices: loadedPrices,
+                    preferredStoreID: settings.preferredStoreID
                 )
-                return RecipeDisplayItem(recipe: recipe, estimate: estimate)
+                let nutrition = NutritionEngine.estimateRecipeNutrition(
+                    recipe: recipe,
+                    servings: recipe.baseServings,
+                    productsByID: productsByID,
+                    variantsByID: variantsByID
+                )
+                return RecipeDisplayItem(recipe: recipe, estimate: estimate, nutrition: nutrition)
             }
         } catch {
             errorMessage = "Не удалось загрузить рецепты: \(error.localizedDescription)"

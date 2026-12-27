@@ -3,6 +3,7 @@ import Observation
 
 struct PendingPurchase: Equatable {
     let product: Product
+    let variantID: UUID?
     var quantityInBaseUnit: Double
     var totalPrice: Double
 }
@@ -13,15 +14,24 @@ final class ShoppingListViewModel {
     private let mealPlanRepository: MealPlanRepository
     private let recipeRepository: RecipeRepository
     private let productRepository: ProductRepository
+    private let productVariantRepository: ProductVariantRepository
     private let fridgeRepository: FridgeRepository
     private let preparedDishRepository: PreparedDishRepository
     private let shoppingRepository: ShoppingRepository
     private let purchaseHistoryRepository: PurchaseHistoryRepository
+    private let storeRepository: StoreRepository
+    private let storePriceRepository: StorePriceRepository
+    private let plannerSettingsRepository: PlannerSettingsRepository
 
     private(set) var calculation = ShoppingCalculationResult(requirements: [], tasteReminders: [], manualItems: [])
     private(set) var allProducts: [Product] = []
     private(set) var productsByID: [UUID: Product] = [:]
-    private(set) var fridgeByProductID: [UUID: FridgeItem] = [:]
+    private(set) var variantsByID: [UUID: ProductVariant] = [:]
+    private(set) var fridgeByKey: [FridgeVariantKey: FridgeItem] = [:]
+    private var fridgeItems: [FridgeItem] = []
+    private(set) var stores: [Store] = []
+    private(set) var storePrices: [StoreProductPrice] = []
+    private(set) var settings: PlannerSettings
     var checkedRequirements: [UUID: PendingPurchase] = [:]
     var errorMessage: String?
 
@@ -30,10 +40,20 @@ final class ShoppingListViewModel {
         self.mealPlanRepository = dependencies.mealPlanRepository
         self.recipeRepository = dependencies.recipeRepository
         self.productRepository = dependencies.productRepository
+        self.productVariantRepository = dependencies.productVariantRepository
         self.fridgeRepository = dependencies.fridgeRepository
         self.preparedDishRepository = dependencies.preparedDishRepository
         self.shoppingRepository = dependencies.shoppingRepository
         self.purchaseHistoryRepository = dependencies.purchaseHistoryRepository
+        self.storeRepository = dependencies.storeRepository
+        self.storePriceRepository = dependencies.storePriceRepository
+        self.plannerSettingsRepository = dependencies.plannerSettingsRepository
+        self.settings = PlannerSettings(householdID: dependencies.currentHouseholdID)
+    }
+
+    var preferredStore: Store? {
+        guard let id = settings.preferredStoreID else { return nil }
+        return stores.first { $0.id == id }
     }
 
     var checkedManualItems: [ShoppingListItem] {
@@ -52,6 +72,32 @@ final class ShoppingListViewModel {
         calculation.requirements.count + calculation.manualItems.filter { !$0.isPurchased }.count
     }
 
+    var manualEstimatedTotalCost: Double {
+        calculation.manualItems
+            .filter { !$0.isPurchased }
+            .compactMap { estimatedPrice(for: $0) }
+            .reduce(0, +)
+    }
+
+    func estimatedPrice(for manualItem: ShoppingListItem) -> Double? {
+        guard let productID = manualItem.productID, let product = productsByID[productID] else {
+            return nil
+        }
+        let qty = manualItem.quantityInBaseUnit ?? (product.baseUnit == .piece ? 1 : 500)
+        guard qty > 0 else { return nil }
+        guard let unitPrice = StorePriceEngine.resolveUnitPrice(
+            productID: productID,
+            variantID: manualItem.variantID,
+            fridgeItems: fridgeItems,
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: settings.preferredStoreID
+        ) else {
+            return nil
+        }
+        return unitPrice * qty
+    }
+
     func load() async {
         do {
             let start = Calendar.current.startOfDay(for: Date())
@@ -60,20 +106,29 @@ final class ShoppingListViewModel {
             async let slotsTask = mealPlanRepository.fetchSlots(householdID: householdID, from: start, to: end)
             async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
             async let productsTask = productRepository.fetchAll(householdID: householdID)
+            async let variantsTask = productVariantRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
             async let preparedTask = preparedDishRepository.fetchActive(householdID: householdID)
             async let manualTask = shoppingRepository.fetchManualItems(householdID: householdID)
+            async let storesTask = storeRepository.fetchAll()
+            async let storePricesTask = storePriceRepository.fetchAll(householdID: householdID)
+            async let settingsTask = plannerSettingsRepository.fetch(householdID: householdID)
 
-            let (slots, recipes, products, fridge, prepared, manual) = try await (
-                slotsTask, recipesTask, productsTask, fridgeTask, preparedTask, manualTask
+            let (slots, recipes, products, variants, fridge, _, manual, loadedStores, loadedPrices, loadedSettings) = try await (
+                slotsTask, recipesTask, productsTask, variantsTask, fridgeTask, preparedTask, manualTask, storesTask, storePricesTask, settingsTask
             )
 
             self.allProducts = products
+            self.stores = loadedStores
+            self.storePrices = loadedPrices
+            self.settings = loadedSettings
             let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
             self.productsByID = productsByID
+            self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
             let recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
-            self.fridgeByProductID = Dictionary(
-                fridge.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
+            self.fridgeItems = fridge
+            self.fridgeByKey = Dictionary(
+                fridge.filter { $0.deletedAt == nil }.map { (FridgeVariantKey(productID: $0.productID, variantID: $0.variantID), $0) },
                 uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }
             )
 
@@ -83,44 +138,65 @@ final class ShoppingListViewModel {
                 productsByID: productsByID,
                 fridgeItems: fridge,
                 preparedDishes: [],
-                manualItems: manual
+                manualItems: manual,
+                variantsByID: self.variantsByID,
+                storePrices: loadedPrices,
+                preferredStoreID: loadedSettings.preferredStoreID
             )
+
+            let activeRequirementIDs = Set(self.calculation.requirements.map(\.id))
+            self.checkedRequirements = self.checkedRequirements.filter { activeRequirementIDs.contains($0.key) }
         } catch {
             errorMessage = "Не удалось рассчитать список покупок: \(error.localizedDescription)"
         }
     }
 
-    func markRequirementPurchased(product: Product, quantityInBaseUnit: Double, totalPrice: Double) {
-        checkedRequirements[product.id] = PendingPurchase(
+    func selectPreferredStore(_ storeID: UUID?) async {
+        settings.preferredStoreID = storeID
+        settings.updatedAt = Date()
+        do {
+            try await plannerSettingsRepository.save(settings)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func markRequirementPurchased(product: Product, variantID: UUID? = nil, quantityInBaseUnit: Double, totalPrice: Double) {
+        let keyID = variantID ?? product.id
+        checkedRequirements[keyID] = PendingPurchase(
             product: product,
+            variantID: variantID,
             quantityInBaseUnit: quantityInBaseUnit,
             totalPrice: totalPrice
         )
     }
 
-    func uncheckRequirement(productID: UUID) {
-        checkedRequirements.removeValue(forKey: productID)
+    func uncheckRequirement(id: UUID) {
+        checkedRequirements.removeValue(forKey: id)
     }
 
     func commitCheckedPurchases() async {
         let purchasedManual = checkedManualItems
         guard checkedCount > 0 else { return }
 
-        var fridgeUpdatesByProductID: [UUID: FridgeItem] = [:]
+        var fridgeUpdatesByKey: [FridgeVariantKey: FridgeItem] = [:]
         var records: [PurchaseRecord] = []
         let now = Date()
 
         for pending in checkedRequirements.values {
-            let existing = fridgeUpdatesByProductID[pending.product.id] ?? fridgeByProductID[pending.product.id]
+            let key = FridgeVariantKey(productID: pending.product.id, variantID: pending.variantID)
+            let existing = fridgeUpdatesByKey[key] ?? fridgeByKey[key]
             let result = CostAndDeductionEngine.completePurchase(
                 householdID: householdID,
                 product: pending.product,
                 purchasedQuantityInBaseUnit: pending.quantityInBaseUnit,
                 totalPrice: pending.totalPrice,
                 existingFridgeItem: existing,
+                variantID: pending.variantID,
                 purchasedAt: now
             )
-            fridgeUpdatesByProductID[pending.product.id] = result.updatedFridgeItem
+            fridgeUpdatesByKey[key] = result.updatedFridgeItem
             records.append(result.purchaseRecord)
         }
 
@@ -128,23 +204,25 @@ final class ShoppingListViewModel {
             if let productID = item.productID, let product = productsByID[productID] {
                 let qty = item.quantityInBaseUnit ?? (product.baseUnit == .piece ? 1 : 500)
                 let price = item.purchasedPriceTotal ?? 0
-                let existing = fridgeUpdatesByProductID[product.id] ?? fridgeByProductID[product.id]
+                let key = FridgeVariantKey(productID: product.id, variantID: item.variantID)
+                let existing = fridgeUpdatesByKey[key] ?? fridgeByKey[key]
                 let result = CostAndDeductionEngine.completePurchase(
                     householdID: householdID,
                     product: product,
                     purchasedQuantityInBaseUnit: qty,
                     totalPrice: price,
                     existingFridgeItem: existing,
+                    variantID: item.variantID,
                     purchasedAt: now
                 )
-                fridgeUpdatesByProductID[product.id] = result.updatedFridgeItem
+                fridgeUpdatesByKey[key] = result.updatedFridgeItem
                 records.append(result.purchaseRecord)
             }
         }
 
         do {
-            if !fridgeUpdatesByProductID.isEmpty {
-                try await fridgeRepository.upsertBatch(Array(fridgeUpdatesByProductID.values))
+            if !fridgeUpdatesByKey.isEmpty {
+                try await fridgeRepository.upsertBatch(Array(fridgeUpdatesByKey.values))
             }
             for record in records {
                 try await purchaseHistoryRepository.recordPurchase(record)

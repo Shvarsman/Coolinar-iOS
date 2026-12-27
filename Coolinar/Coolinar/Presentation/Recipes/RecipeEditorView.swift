@@ -8,6 +8,7 @@ struct RecipeEditorView: View {
     let householdID: UUID
     let existingRecipe: Recipe?
     let products: [Product]
+    let variantsByProductID: [UUID: [ProductVariant]]
     let fridgeProductIDs: Set<UUID>
     let onSave: (Recipe) async -> Void
 
@@ -32,29 +33,88 @@ struct RecipeEditorView: View {
     @State private var editingTimerMinutes = 5
     @State private var coverPickerItem: PhotosPickerItem?
     @State private var stepPhotoPickerItems: [PhotosPickerItem] = []
+    @FocusState private var focusedField: EditorField?
+
+    private enum EditorField: Hashable {
+        case title, description, newStep, step(UUID)
+    }
 
     init(
         householdID: UUID,
         existingRecipe: Recipe?,
         products: [Product],
+        variantsByProductID: [UUID: [ProductVariant]] = [:],
         fridgeProductIDs: Set<UUID> = [],
+        initialDraft: ParsedRecipeDraft? = nil,
         onSave: @escaping (Recipe) async -> Void
     ) {
         self.householdID = householdID
         self.existingRecipe = existingRecipe
         self.products = products
+        self.variantsByProductID = variantsByProductID
         self.fridgeProductIDs = fridgeProductIDs
         self.onSave = onSave
 
-        _title = State(initialValue: existingRecipe?.title ?? "")
-        _descriptionText = State(initialValue: existingRecipe?.descriptionText ?? "")
+        var initialTitle = existingRecipe?.title ?? ""
+        var initialDescription = existingRecipe?.descriptionText ?? ""
+        var initialPrepTime = existingRecipe?.prepTimeMinutes
+        var initialServings = existingRecipe?.baseServings ?? 2
+        var initialIngredients = existingRecipe?.ingredients ?? []
+        var initialSteps = existingRecipe?.steps ?? []
+
+        if existingRecipe == nil, let draft = initialDraft {
+            if !draft.title.isEmpty {
+                initialTitle = draft.title
+            }
+            if !draft.descriptionText.isEmpty {
+                initialDescription = draft.descriptionText
+            }
+            if let servings = draft.servings {
+                initialServings = max(1, min(20, servings))
+            }
+            if let mins = draft.prepTimeMinutes {
+                initialPrepTime = mins
+            }
+
+            var nextOrder = 0
+            for parsed in draft.ingredients {
+                guard let productID = parsed.matchedProductID else { continue }
+                initialIngredients.append(
+                    RecipeIngredient(
+                        productID: productID,
+                        quantity: parsed.unit.isExact ? max(0.01, parsed.quantity) : 1,
+                        unit: parsed.unit,
+                        isOptional: false,
+                        sortOrder: nextOrder
+                    )
+                )
+                nextOrder += 1
+            }
+
+            var stepOrder = 1
+            for stepText in draft.steps {
+                let trimmed = stepText.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { continue }
+                initialSteps.append(
+                    RecipeStep(
+                        order: stepOrder,
+                        kind: .text,
+                        text: trimmed
+                    )
+                )
+                stepOrder += 1
+            }
+        }
+
+        _title = State(initialValue: initialTitle)
+        _descriptionText = State(initialValue: initialDescription)
         _category = State(initialValue: existingRecipe?.category ?? .mainMeat)
         _difficulty = State(initialValue: existingRecipe?.difficulty ?? .easy)
         _cookingMethod = State(initialValue: existingRecipe?.cookingMethod)
-        _prepTimeMinutes = State(initialValue: existingRecipe?.prepTimeMinutes)
-        _baseServings = State(initialValue: existingRecipe?.baseServings ?? 2)
-        _ingredients = State(initialValue: existingRecipe?.ingredients ?? [])
-        _steps = State(initialValue: existingRecipe?.steps ?? [])
+        _prepTimeMinutes = State(initialValue: initialPrepTime)
+        _baseServings = State(initialValue: initialServings)
+        _ingredients = State(initialValue: initialIngredients)
+        _steps = State(initialValue: initialSteps)
         _coverImagePath = State(initialValue: existingRecipe?.imagePath)
     }
 
@@ -62,18 +122,33 @@ struct RecipeEditorView: View {
         Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
     }
 
+    private var variantsByID: [UUID: ProductVariant] {
+        Dictionary(uniqueKeysWithValues: variantsByProductID.values.flatMap { $0 }.map { ($0.id, $0) })
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                coverAndTitleCard
-                bentoParametersGrid
-                RecipeDifficultyCard(difficulty: difficulty) { newLevel in
-                    difficulty = newLevel
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                VStack(spacing: 16) {
+                    coverAndTitleCard
+                    bentoParametersGrid
+                    RecipeDifficultyCard(difficulty: difficulty) { newLevel in
+                        difficulty = newLevel
+                    }
+                    ingredientsCard
+                    stepsCard
                 }
-                ingredientsCard
-                stepsCard
+                .padding()
             }
-            .padding()
+            .onChange(of: focusedField) { _, field in
+                guard let field else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(180))
+                    withAnimation(.easeOut(duration: 0.25)) {
+                        scrollProxy.scrollTo(field, anchor: .center)
+                    }
+                }
+            }
         }
         .background(CoolinarTheme.warmBackground)
         .navigationTitle(existingRecipe == nil ? "Новый рецепт" : "Редактировать")
@@ -86,27 +161,7 @@ struct RecipeEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Сохранить") {
-                        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmedTitle.isEmpty else { return }
-                        let recipe = Recipe(
-                            id: existingRecipe?.id ?? UUID(),
-                            householdID: householdID,
-                            title: trimmedTitle,
-                            descriptionText: descriptionText.trimmingCharacters(in: .whitespacesAndNewlines),
-                            category: category,
-                            difficulty: difficulty,
-                            cookingMethod: cookingMethod,
-                            prepTimeMinutes: prepTimeMinutes,
-                            baseServings: baseServings,
-                            isFavorite: existingRecipe?.isFavorite ?? false,
-                            ingredients: ingredients,
-                            steps: steps,
-                            imagePath: coverImagePath
-                        )
-                        Task {
-                            await onSave(recipe)
-                            dismiss()
-                        }
+                        saveRecipe()
                     }
                     .fontWeight(.semibold)
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -116,12 +171,14 @@ struct RecipeEditorView: View {
             .sheet(isPresented: $isShowingIngredientPicker) {
                 IngredientPickerSheet(
                     products: products,
+                    variantsByProductID: variantsByProductID,
                     fridgeProductIDs: fridgeProductIDs
-                ) { product, qty, unit, isOptional in
+                ) { product, variantID, qty, unit, isOptional in
                     let order = (ingredients.map(\.sortOrder).max() ?? -1) + 1
                     ingredients.append(
                         RecipeIngredient(
                             productID: product.id,
+                            variantID: variantID,
                             quantity: qty,
                             unit: unit,
                             isOptional: isOptional,
@@ -255,6 +312,8 @@ struct RecipeEditorView: View {
             VStack(alignment: .leading, spacing: 8) {
                 TextField("Название рецепта", text: $title)
                     .font(.title3.weight(.semibold))
+                    .focused($focusedField, equals: .title)
+                    .id(EditorField.title)
                     .accessibilityIdentifier("recipeEditor.titleField")
 
                 Divider()
@@ -262,6 +321,8 @@ struct RecipeEditorView: View {
                 TextField("Краткое описание (необязательно)", text: $descriptionText, axis: .vertical)
                     .font(.subheadline)
                     .lineLimit(1...4)
+                    .focused($focusedField, equals: .description)
+                    .id(EditorField.description)
             }
         }
         .coolinarCardStyle()
@@ -360,7 +421,21 @@ struct RecipeEditorView: View {
     }
 
     private var ingredientsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let previewRecipe = Recipe(
+            householdID: householdID,
+            title: title,
+            category: category,
+            baseServings: baseServings,
+            ingredients: ingredients
+        )
+        let previewNutrition = NutritionEngine.estimateRecipeNutrition(
+            recipe: previewRecipe,
+            servings: baseServings,
+            productsByID: productsByID,
+            variantsByID: variantsByID
+        )
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Ингредиенты")
                     .font(.headline)
@@ -372,6 +447,15 @@ struct RecipeEditorView: View {
                 }
             }
 
+            if previewNutrition.hasData {
+                Text("≈ \(NutritionFormatter.compactSummary(previewNutrition.perServing)) / порц.")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(CoolinarTheme.olive)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(CoolinarTheme.olive.opacity(0.10), in: Capsule())
+            }
+
             if ingredients.isEmpty {
                 Text("Добавьте продукты, которые нужны для рецепта")
                     .font(.subheadline)
@@ -379,9 +463,10 @@ struct RecipeEditorView: View {
             } else {
                 ForEach(ingredients) { ing in
                     if let product = productsByID[ing.productID] {
+                        let variant = ing.variantID.flatMap { variantsByID[$0] }
                         HStack(spacing: 10) {
                             ProductIconView(iconName: product.iconName, category: product.category, size: 30)
-                            Text(product.name)
+                            Text(variant.map { "\(product.name) · \($0.name)" } ?? product.name)
                                 .font(.body)
                             Spacer()
                             Text(ing.unit.isExact ? "\(formatNum(ing.quantity)) \(ing.unit.localizedShortTitle)" : ing.unit.localizedShortTitle)
@@ -472,12 +557,25 @@ struct RecipeEditorView: View {
                                 .foregroundStyle(CoolinarTheme.olive)
                                 .frame(width: 24, height: 24)
                                 .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
+                                .padding(.top, 4)
 
-                            Text(step.text)
+                            TextField("Описание шага...", text: bindingForStep(step.id), axis: .vertical)
                                 .font(.body)
+                                .focused($focusedField, equals: .step(step.id))
+                                .id(EditorField.step(step.id))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(
+                                    focusedField == .step(step.id)
+                                        ? Color(uiColor: .tertiarySystemGroupedBackground)
+                                        : Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.55),
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                )
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("recipeEditor.stepField.\(entry.displayNumber)")
 
                             stepReorderAndDeleteButtons(index: idx, stepID: step.id, imagePath: nil)
+                                .padding(.top, 4)
                         }
                     }
                 }
@@ -491,6 +589,8 @@ struct RecipeEditorView: View {
                 TextField("Описание шага...", text: $newStepText, axis: .vertical)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
+                    .focused($focusedField, equals: .newStep)
+                    .id(EditorField.newStep)
                     .background(
                         Color(uiColor: .tertiarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -640,6 +740,60 @@ struct RecipeEditorView: View {
         .padding(8)
     }
 
+    private func saveRecipe() {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty else { return }
+
+        var cleanedSteps: [RecipeStep] = []
+        for step in steps {
+            if step.kind == .text {
+                let trimmed = step.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { continue }
+                var updated = step
+                updated.text = trimmed
+                updated.order = cleanedSteps.count + 1
+                cleanedSteps.append(updated)
+            } else {
+                var updated = step
+                updated.order = cleanedSteps.count + 1
+                cleanedSteps.append(updated)
+            }
+        }
+
+        let recipe = Recipe(
+            id: existingRecipe?.id ?? UUID(),
+            householdID: householdID,
+            title: trimmedTitle,
+            descriptionText: descriptionText.trimmingCharacters(in: .whitespacesAndNewlines),
+            category: category,
+            difficulty: difficulty,
+            cookingMethod: cookingMethod,
+            prepTimeMinutes: prepTimeMinutes,
+            baseServings: baseServings,
+            isFavorite: existingRecipe?.isFavorite ?? false,
+            ingredients: ingredients,
+            steps: cleanedSteps,
+            imagePath: coverImagePath
+        )
+
+        Task {
+            await onSave(recipe)
+            dismiss()
+        }
+    }
+
+    private func bindingForStep(_ stepID: UUID) -> Binding<String> {
+        Binding(
+            get: {
+                steps.first(where: { $0.id == stepID })?.text ?? ""
+            },
+            set: { newValue in
+                guard let index = steps.firstIndex(where: { $0.id == stepID }) else { return }
+                steps[index].text = newValue
+            }
+        )
+    }
+
     private func indexedEditorSteps() -> [(step: RecipeStep, displayNumber: Int)] {
         var counter = 0
         return steps.map { step in
@@ -666,13 +820,15 @@ private struct IngredientPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let products: [Product]
+    let variantsByProductID: [UUID: [ProductVariant]]
     let fridgeProductIDs: Set<UUID>
-    let onAdd: (Product, Double, MeasurementUnit, Bool) -> Void
+    let onAdd: (Product, UUID?, Double, MeasurementUnit, Bool) -> Void
 
     @State private var searchText = ""
     @State private var selectedCategory: ProductCategory?
     @State private var onlyInFridge = false
     @State private var selectedProduct: Product?
+    @State private var selectedVariantID: UUID?
     @State private var quantityValue: Double = 100
     @State private var selectedUnit: MeasurementUnit = .gram
     @State private var isOptional = false
@@ -682,7 +838,9 @@ private struct IngredientPickerSheet: View {
             let matchesFridge = !onlyInFridge || fridgeProductIDs.contains(product.id)
             let matchesCat = selectedCategory == nil || product.category == selectedCategory
             let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = q.isEmpty || product.name.localizedCaseInsensitiveContains(q)
+            let matchesSearch = q.isEmpty ||
+                product.name.localizedCaseInsensitiveContains(q) ||
+                (product.nameEn?.localizedCaseInsensitiveContains(q) == true)
             return matchesFridge && matchesCat && matchesSearch
         }
     }
@@ -768,6 +926,7 @@ private struct IngredientPickerSheet: View {
                     Button {
                         selectedUnit = product.isDefaultToTaste ? .toTaste : product.defaultDisplayUnit
                         quantityValue = product.baseUnit == .piece ? 1 : (selectedUnit == .kilogram || selectedUnit == .liter ? 0.5 : 100)
+                        selectedVariantID = nil
                         isOptional = false
                         selectedProduct = product
                     } label: {
@@ -924,13 +1083,40 @@ private struct IngredientPickerSheet: View {
                 }
                 .coolinarCardStyle()
 
+                let productVariants = variantsByProductID[product.id] ?? []
+                if !productVariants.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Разновидность")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                variantChip(title: "Любое", isSelected: selectedVariantID == nil) {
+                                    selectedVariantID = nil
+                                }
+                                .accessibilityIdentifier("ingredientPicker.variant.any")
+
+                                ForEach(productVariants) { variant in
+                                    variantChip(title: variant.name, isSelected: selectedVariantID == variant.id) {
+                                        selectedVariantID = variant.id
+                                    }
+                                    .accessibilityIdentifier("ingredientPicker.variant.\(variant.name)")
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .coolinarCardStyle()
+                }
+
                 Toggle("Опциональный ингредиент", isOn: $isOptional)
                     .tint(CoolinarTheme.olive)
                     .coolinarCardStyle()
 
                 Button {
                     let qty = selectedUnit.isExact ? max(0.01, quantityValue) : 1
-                    onAdd(product, qty, selectedUnit, isOptional)
+                    onAdd(product, selectedVariantID, qty, selectedUnit, isOptional)
                     dismiss()
                 } label: {
                     Text("Добавить в рецепт")
@@ -955,5 +1141,20 @@ private struct IngredientPickerSheet: View {
         case .piece: [.piece]
         }
         return exact + [.tablespoon, .teaspoon, .pinch, .toTaste]
+    }
+
+    private func variantChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    isSelected ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                    in: Capsule()
+                )
+                .foregroundStyle(isSelected ? .white : .primary)
+        }
+        .buttonStyle(.plain)
     }
 }

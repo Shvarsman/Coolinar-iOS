@@ -136,6 +136,14 @@ final class SyncEngine {
             let context = modelContainer.mainContext
             var didMutateLocal = false
 
+            if try await syncStores(
+                client: restClient,
+                token: token,
+                context: context
+            ) {
+                didMutateLocal = true
+            }
+
             if try await syncPlannerSettings(
                 client: restClient,
                 token: token,
@@ -146,6 +154,24 @@ final class SyncEngine {
             }
 
             if try await syncProducts(
+                client: restClient,
+                token: token,
+                householdID: householdID,
+                context: context
+            ) {
+                didMutateLocal = true
+            }
+
+            if try await syncProductVariants(
+                client: restClient,
+                token: token,
+                householdID: householdID,
+                context: context
+            ) {
+                didMutateLocal = true
+            }
+
+            if try await syncStoreProductPrices(
                 client: restClient,
                 token: token,
                 householdID: householdID,
@@ -218,6 +244,16 @@ final class SyncEngine {
                 didMutateLocal = true
             }
 
+            if try await syncWasteRecords(
+                client: restClient,
+                token: token,
+                householdID: householdID,
+                userID: userID,
+                context: context
+            ) {
+                didMutateLocal = true
+            }
+
             if context.hasChanges {
                 try context.save()
             }
@@ -254,6 +290,41 @@ final class SyncEngine {
                 await self?.syncNow()
             }
         }
+    }
+
+    // MARK: - 0. Stores
+
+    private func syncStores(
+        client: SupabaseRestClient,
+        token: String,
+        context: ModelContext
+    ) async throws -> Bool {
+        let remoteRows: [RemoteStoreDTO] = try await client.fetch(
+            table: "stores",
+            queryItems: [URLQueryItem(name: "is_active", value: "eq.true")],
+            accessToken: token
+        )
+        guard !remoteRows.isEmpty else { return false }
+
+        let localEntities = try context.fetch(FetchDescriptor<StoreEntity>())
+        var localByID = Dictionary(uniqueKeysWithValues: localEntities.map { ($0.id, $0) })
+        var didMutateLocal = false
+
+        for dto in remoteRows {
+            let remote = dto.toDomain()
+            if let local = localByID[remote.id] {
+                if isRemoteNewer(remote.updatedAt, than: local.updatedAt) {
+                    local.apply(from: remote)
+                    didMutateLocal = true
+                }
+            } else {
+                let entity = StoreEntity(from: remote)
+                context.insert(entity)
+                localByID[remote.id] = entity
+                didMutateLocal = true
+            }
+        }
+        return didMutateLocal
     }
 
     // MARK: - 1. Planner Settings
@@ -366,6 +437,162 @@ final class SyncEngine {
         if !toPush.isEmpty {
             let returned: [ServerTimestampRow] = try await client.upsert(
                 table: "products",
+                body: toPush,
+                onConflict: "id",
+                accessToken: token
+            )
+            applyServerTimestamps(returned, to: localByID) { $0.updatedAt = $1 }
+        }
+
+        return didMutateLocal
+    }
+
+    // MARK: - 2b. Product Variants
+
+    private func syncProductVariants(
+        client: SupabaseRestClient,
+        token: String,
+        householdID: UUID,
+        context: ModelContext
+    ) async throws -> Bool {
+        let hidString = householdID.uuidString.lowercased()
+        let remoteRows: [RemoteProductVariantDTO] = try await client.fetch(
+            table: "product_variants",
+            queryItems: [URLQueryItem(name: "household_id", value: "eq.\(hidString)")],
+            accessToken: token
+        )
+
+        let localEntities = try context.fetch(
+            FetchDescriptor<ProductVariantEntity>(predicate: #Predicate { $0.householdID == householdID })
+        )
+        var localByID = Dictionary(uniqueKeysWithValues: localEntities.map { ($0.id, $0) })
+        var remoteByID: [UUID: ProductVariant] = [:]
+        var didMutateLocal = false
+
+        for dto in remoteRows {
+            let remote = dto.toDomain()
+            remoteByID[remote.id] = remote
+
+            if let local = localByID[remote.id] {
+                if isRemoteNewer(remote.updatedAt, than: local.updatedAt) {
+                    local.apply(from: remote)
+                    didMutateLocal = true
+                }
+            } else if remote.deletedAt == nil {
+                let entity = ProductVariantEntity(from: remote)
+                context.insert(entity)
+                localByID[remote.id] = entity
+                didMutateLocal = true
+            }
+        }
+
+        var toPush: [RemoteProductVariantDTO] = []
+        for local in localEntities {
+            if let remote = remoteByID[local.id] {
+                if isLocalNewer(local.updatedAt, than: remote.updatedAt) {
+                    toPush.append(RemoteProductVariantDTO(from: local.toDomain()))
+                }
+            } else {
+                toPush.append(RemoteProductVariantDTO(from: local.toDomain()))
+            }
+        }
+
+        if !toPush.isEmpty {
+            let returned: [ServerTimestampRow] = try await client.upsert(
+                table: "product_variants",
+                body: toPush,
+                onConflict: "id",
+                accessToken: token
+            )
+            applyServerTimestamps(returned, to: localByID) { $0.updatedAt = $1 }
+        }
+
+        return didMutateLocal
+    }
+
+    // MARK: - 2c. Store Product Prices (global pull + household bidirectional sync)
+
+    private func syncStoreProductPrices(
+        client: SupabaseRestClient,
+        token: String,
+        householdID: UUID,
+        context: ModelContext
+    ) async throws -> Bool {
+        var didMutateLocal = false
+
+        // Pull глобальных цен справочника РБ (household_id IS NULL)
+        let globalRows: [RemoteStoreProductPriceDTO] = try await client.fetch(
+            table: "store_product_prices",
+            queryItems: [
+                URLQueryItem(name: "household_id", value: "is.null"),
+                URLQueryItem(name: "deleted_at", value: "is.null")
+            ],
+            accessToken: token
+        )
+        if !globalRows.isEmpty {
+            let localGlobal = try context.fetch(
+                FetchDescriptor<StoreProductPriceEntity>(predicate: #Predicate { $0.householdID == nil })
+            )
+            var localGlobalByID = Dictionary(uniqueKeysWithValues: localGlobal.map { ($0.id, $0) })
+            for dto in globalRows {
+                let remote = dto.toDomain()
+                if let local = localGlobalByID[remote.id] {
+                    if isRemoteNewer(remote.updatedAt, than: local.updatedAt) {
+                        local.apply(from: remote)
+                        didMutateLocal = true
+                    }
+                } else {
+                    let entity = StoreProductPriceEntity(from: remote)
+                    context.insert(entity)
+                    localGlobalByID[remote.id] = entity
+                    didMutateLocal = true
+                }
+            }
+        }
+
+        // Двусторонняя синхронизация личных цен семьи (например, из чеков CLNR-20)
+        let hidString = householdID.uuidString.lowercased()
+        let remoteRows: [RemoteStoreProductPriceDTO] = try await client.fetch(
+            table: "store_product_prices",
+            queryItems: [URLQueryItem(name: "household_id", value: "eq.\(hidString)")],
+            accessToken: token
+        )
+        let localEntities = try context.fetch(
+            FetchDescriptor<StoreProductPriceEntity>(predicate: #Predicate { $0.householdID == householdID })
+        )
+        var localByID = Dictionary(uniqueKeysWithValues: localEntities.map { ($0.id, $0) })
+        var remoteByID: [UUID: StoreProductPrice] = [:]
+
+        for dto in remoteRows {
+            let remote = dto.toDomain()
+            remoteByID[remote.id] = remote
+            if let local = localByID[remote.id] {
+                if isRemoteNewer(remote.updatedAt, than: local.updatedAt) {
+                    local.apply(from: remote)
+                    didMutateLocal = true
+                }
+            } else if remote.deletedAt == nil {
+                let entity = StoreProductPriceEntity(from: remote)
+                context.insert(entity)
+                localByID[remote.id] = entity
+                didMutateLocal = true
+            }
+        }
+
+        var toPush: [RemoteStoreProductPriceDTO] = []
+        for local in localEntities {
+            if let remote = remoteByID[local.id] {
+                if isLocalNewer(local.updatedAt, than: remote.updatedAt) {
+                    toPush.append(RemoteStoreProductPriceDTO(from: local.toDomain()))
+                }
+            } else {
+                toPush.append(RemoteStoreProductPriceDTO(from: local.toDomain()))
+            }
+        }
+
+        if !toPush.isEmpty {
+            let returned: [ServerTimestampRow] = try await client.upsert(
+                table: "store_product_prices",
                 body: toPush,
                 onConflict: "id",
                 accessToken: token
@@ -831,6 +1058,76 @@ final class SyncEngine {
                 ignoreDuplicates: true,
                 accessToken: token
             )
+        }
+
+        return didMutateLocal
+    }
+
+    // MARK: - 8b. Waste Records
+
+    private func syncWasteRecords(
+        client: SupabaseRestClient,
+        token: String,
+        householdID: UUID,
+        userID: UUID,
+        context: ModelContext
+    ) async throws -> Bool {
+        let hidString = householdID.uuidString.lowercased()
+        let remoteRows: [RemoteWasteRecordDTO] = try await client.fetch(
+            table: "waste_records",
+            queryItems: [URLQueryItem(name: "household_id", value: "eq.\(hidString)")],
+            accessToken: token
+        )
+
+        let localEntities = try context.fetch(
+            FetchDescriptor<WasteRecordEntity>(predicate: #Predicate { $0.householdID == householdID })
+        )
+        var localByID = Dictionary(uniqueKeysWithValues: localEntities.map { ($0.id, $0) })
+        var remoteByID: [UUID: WasteRecord] = [:]
+        var didMutateLocal = false
+
+        for dto in remoteRows {
+            let remote = dto.toDomain()
+            remoteByID[remote.id] = remote
+
+            if let local = localByID[remote.id] {
+                if isRemoteNewer(remote.updatedAt, than: local.updatedAt) {
+                    local.apply(from: remote)
+                    didMutateLocal = true
+                }
+            } else if remote.deletedAt == nil {
+                let entity = WasteRecordEntity(from: remote)
+                context.insert(entity)
+                localByID[remote.id] = entity
+                didMutateLocal = true
+            }
+        }
+
+        var toPush: [RemoteWasteRecordDTO] = []
+        for local in localEntities {
+            let shouldPush: Bool
+            if let remote = remoteByID[local.id] {
+                shouldPush = isLocalNewer(local.updatedAt, than: remote.updatedAt)
+            } else {
+                shouldPush = true
+            }
+            guard shouldPush else { continue }
+            var domain = local.toDomain()
+            if domain.recordedBy == nil {
+                domain.recordedBy = userID
+                local.recordedBy = userID
+            }
+            toPush.append(RemoteWasteRecordDTO(from: domain))
+        }
+
+        if !toPush.isEmpty {
+            let returned: [ServerTimestampRow] = try await client.upsert(
+                table: "waste_records",
+                body: toPush,
+                onConflict: "id",
+                accessToken: token
+            )
+            applyServerTimestamps(returned, to: localByID) { $0.updatedAt = $1 }
         }
 
         return didMutateLocal

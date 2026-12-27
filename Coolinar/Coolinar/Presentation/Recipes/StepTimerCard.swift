@@ -186,6 +186,7 @@ struct TimerMinutesPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var minutes: Int
+    @State private var contentHeight: CGFloat = 396
     let onConfirm: (Int) -> Void
 
     private let presets = [1, 3, 5, 10, 15, 20, 30, 45, 60]
@@ -206,7 +207,7 @@ struct TimerMinutesPickerSheet: View {
                 .pickerStyle(.wheel)
                 .frame(height: 160)
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                     ForEach(presets, id: \.self) { preset in
                         Button {
                             minutes = preset
@@ -225,10 +226,12 @@ struct TimerMinutesPickerSheet: View {
                     }
                 }
                 .padding(.horizontal)
-
-                Spacer()
             }
             .padding(.top, 12)
+            .padding(.bottom, 16)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
+                contentHeight = max(360, newHeight + 68)
+            }
             .navigationTitle("Таймер шага")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -246,6 +249,7 @@ struct TimerMinutesPickerSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.height(contentHeight)])
+        .presentationDragIndicator(.visible)
     }
 }

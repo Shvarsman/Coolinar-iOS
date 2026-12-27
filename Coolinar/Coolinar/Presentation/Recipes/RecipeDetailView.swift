@@ -9,6 +9,8 @@ struct RecipeDetailView: View {
 
     @State private var selectedServings: Int
     @State private var isShowingEditor = false
+    @State private var titleHeight: CGFloat = 44
+    @State private var isTitleCollapsed = false
 
     init(
         recipe: Recipe,
@@ -35,6 +37,14 @@ struct RecipeDetailView: View {
         )
     }
 
+    private var nutrition: RecipeNutritionEstimate {
+        NutritionEngine.estimateRecipeNutrition(
+            recipe: currentRecipe,
+            servings: selectedServings,
+            productsByID: viewModel.productsByID
+        )
+    }
+
     private var scale: Double {
         Double(selectedServings) / Double(max(1, currentRecipe.baseServings))
     }
@@ -49,6 +59,16 @@ struct RecipeDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                Text(currentRecipe.title)
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
+                        if newHeight > 0 { titleHeight = newHeight }
+                    }
+
                 if let path = currentRecipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
                     RecipeImageView(path: path, contentMode: .fill)
                         .id("\(path)-\(dependencies.syncEngine.remoteRevision)")
@@ -65,16 +85,36 @@ struct RecipeDetailView: View {
 
                 RecipeDifficultyCard(difficulty: currentRecipe.difficulty)
 
+                if nutrition.hasData {
+                    NutritionSummaryCard(
+                        title: "КБЖУ на 1 порцию",
+                        subtitle: selectedServings > 1
+                            ? "Всего на \(selectedServings) порц.: \(NutritionFormatter.kcal(nutrition.total.calories)) ккал"
+                            : "По сырым ингредиентам",
+                        macros: nutrition.perServing,
+                        footerNote: nutrition.hasMissingNutrition
+                            ? "Учтено \(nutrition.coveredIngredientsCount) из \(nutrition.totalExactIngredientsCount) ингредиентов (у остальных не задано КБЖУ или вес 1 шт)"
+                            : nil
+                    )
+                }
+
                 ingredientsCard
 
                 if !currentRecipe.steps.isEmpty {
                     stepsCard
                 }
             }
-            .padding()
+            .padding(.horizontal)
+            .padding(.top, 4)
+            .padding(.bottom, 16)
+        }
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            (geo.contentOffset.y + geo.contentInsets.top) > max(24, titleHeight - 4)
+        } action: { _, collapsed in
+            isTitleCollapsed = collapsed
         }
         .background(CoolinarTheme.warmBackground)
-        .navigationTitle(currentRecipe.title)
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if viewModel.items.isEmpty {
@@ -85,7 +125,15 @@ struct RecipeDetailView: View {
             Task { await viewModel.load() }
         }
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
+            ToolbarItem(placement: .principal) {
+                Text(currentRecipe.title)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .opacity(isTitleCollapsed ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.18), value: isTitleCollapsed)
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     Task {
                         await viewModel.toggleFavorite(currentRecipe)
@@ -95,7 +143,9 @@ struct RecipeDetailView: View {
                     Image(systemName: currentRecipe.isFavorite ? "heart.fill" : "heart")
                         .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.olive : .primary)
                 }
+            }
 
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Изменить") {
                     isShowingEditor = true
                 }
@@ -106,6 +156,7 @@ struct RecipeDetailView: View {
                 householdID: viewModel.householdID,
                 existingRecipe: currentRecipe,
                 products: viewModel.allProducts,
+                variantsByProductID: viewModel.variantsByProductID,
                 fridgeProductIDs: viewModel.fridgeProductIDs
             ) { updated in
                 await viewModel.saveRecipe(updated)
@@ -237,13 +288,23 @@ struct RecipeDetailView: View {
                             from: ing.unit,
                             expectedBaseUnit: product.baseUnit
                         )
-                        let available = fridgeByProduct[product.id] ?? 0
+                        let available: Double = {
+                            if let variantID = ing.variantID {
+                                return viewModel.fridgeItems
+                                    .filter { $0.deletedAt == nil && $0.productID == product.id && $0.variantID == variantID }
+                                    .reduce(0) { $0 + max(0, $1.quantityInBaseUnit) }
+                            }
+                            return viewModel.fridgeItems
+                                .filter { $0.deletedAt == nil && $0.productID == product.id }
+                                .reduce(0) { $0 + max(0, $1.quantityInBaseUnit) }
+                        }()
                         let enough = exactNeeded.map { available + 0.0001 >= $0 } ?? true
+                        let variant = ing.variantID.flatMap { viewModel.variantsByID[$0] }
 
                         HStack(spacing: 12) {
                             ProductIconView(iconName: product.iconName, category: product.category, size: 30)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(product.name)
+                                Text(variant.map { "\(product.name) · \($0.name)" } ?? product.name)
                                     .font(.body)
                                 if let exactNeeded, !enough, !ing.isOptional {
                                     let deficit = max(0, exactNeeded - available)

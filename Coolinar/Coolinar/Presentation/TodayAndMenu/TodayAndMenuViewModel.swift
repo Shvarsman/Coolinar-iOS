@@ -24,13 +24,55 @@ enum MealSlotAvailabilityState: Equatable, Hashable {
     }
 }
 
+enum MealSlotContent: Equatable, Hashable {
+    case recipe(Recipe)
+    case product(Product, quantityInBaseUnit: Double)
+}
+
 struct MealSlotDisplayItem: Identifiable, Equatable, Hashable {
     let slot: MealSlot
-    let recipe: Recipe
+    let content: MealSlotContent
     let availability: MealSlotAvailabilityState
     let estimatedCost: Double?
+    let caloriesPerServing: Int?
 
     var id: UUID { slot.id }
+
+    var recipe: Recipe? {
+        if case .recipe(let recipe) = content { return recipe }
+        return nil
+    }
+
+    var product: Product? {
+        if case .product(let product, _) = content { return product }
+        return nil
+    }
+
+    var productQuantityInBaseUnit: Double? {
+        if case .product(_, let quantity) = content { return quantity }
+        return nil
+    }
+
+    var isProductSlot: Bool {
+        if case .product = content { return true }
+        return false
+    }
+
+    var title: String {
+        switch content {
+        case .recipe(let recipe): return recipe.title
+        case .product(let product, _): return product.name
+        }
+    }
+
+    var subtitleQuantityText: String {
+        switch content {
+        case .recipe:
+            return "\(slot.servings) порц."
+        case .product(let product, let qty):
+            return UnitConverter.formatBaseQuantity(qty, baseUnit: product.baseUnit)
+        }
+    }
 }
 
 struct ExpiringFridgeDisplayItem: Identifiable, Equatable {
@@ -48,7 +90,9 @@ final class TodayAndMenuViewModel {
     private let mealPlanRepository: MealPlanRepository
     private let recipeRepository: RecipeRepository
     private let productRepository: ProductRepository
+    private let productVariantRepository: ProductVariantRepository
     private let fridgeRepository: FridgeRepository
+    private let storePriceRepository: StorePriceRepository
     private let plannerSettingsRepository: PlannerSettingsRepository
 
     var selectedDate: Date = Calendar.current.startOfDay(for: Date())
@@ -56,18 +100,31 @@ final class TodayAndMenuViewModel {
 
     private(set) var allSlots: [MealSlot] = []
     private(set) var allRecipes: [Recipe] = []
+    private(set) var allProducts: [Product] = []
     private(set) var recipesByID: [UUID: Recipe] = [:]
     private(set) var productsByID: [UUID: Product] = [:]
+    private(set) var variantsByID: [UUID: ProductVariant] = [:]
     private(set) var fridgeItems: [FridgeItem] = []
+    private(set) var storePrices: [StoreProductPrice] = []
+    private(set) var chronologicalAvailabilityBySlotID: [UUID: RecipeAvailability] = [:]
     private(set) var settings: PlannerSettings
     var errorMessage: String?
+
+    var fridgeItemsByProductID: [UUID: FridgeItem] {
+        Dictionary(
+            fridgeItems.filter { $0.deletedAt == nil }.map { ($0.productID, $0) },
+            uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }
+        )
+    }
 
     init(dependencies: AppDependencies) {
         self.householdID = dependencies.currentHouseholdID
         self.mealPlanRepository = dependencies.mealPlanRepository
         self.recipeRepository = dependencies.recipeRepository
         self.productRepository = dependencies.productRepository
+        self.productVariantRepository = dependencies.productVariantRepository
         self.fridgeRepository = dependencies.fridgeRepository
+        self.storePriceRepository = dependencies.storePriceRepository
         self.plannerSettingsRepository = dependencies.plannerSettingsRepository
         self.settings = PlannerSettings(householdID: dependencies.currentHouseholdID)
     }
@@ -133,6 +190,18 @@ final class TodayAndMenuViewModel {
         slots(on: selectedDate)
     }
 
+    var dayNutritionSummary: DayNutritionSummary {
+        let daySlots = allSlots.filter {
+            $0.deletedAt == nil && Calendar.current.isDate($0.date, inSameDayAs: selectedDate)
+        }
+        return NutritionEngine.summarizeDayNutrition(
+            slots: daySlots,
+            recipesByID: recipesByID,
+            productsByID: productsByID,
+            variantsByID: variantsByID
+        )
+    }
+
     var pendingSlotsForCooking: [MealSlotDisplayItem] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
@@ -151,6 +220,7 @@ final class TodayAndMenuViewModel {
                 return (mealOrder[lhs.mealType] ?? 9) < (mealOrder[rhs.mealType] ?? 9)
             }
             .compactMap { slotDisplayItem(for: $0) }
+            .filter { !$0.isProductSlot }
     }
 
     var expiringSoonItems: [ExpiringFridgeDisplayItem] {
@@ -211,30 +281,80 @@ final class TodayAndMenuViewModel {
     }
 
     private func slotDisplayItem(for slot: MealSlot) -> MealSlotDisplayItem? {
-        guard let recipe = recipesByID[slot.recipeID] else { return nil }
-        let estimate = CostAndDeductionEngine.estimateRecipeCost(
-            recipe: recipe,
-            servings: slot.servings,
-            productsByID: productsByID,
-            fridgeItems: fridgeItems
-        )
-        let state: MealSlotAvailabilityState
-        if slot.status.isCooked {
-            state = .cooked
-        } else {
-            switch estimate.availability {
-            case .readyToCook:
-                state = .readyToCook
-            case .missingIngredients(let count):
-                state = .missingIngredients(count: count)
+        if let recipeID = slot.recipeID {
+            guard let recipe = recipesByID[recipeID] else { return nil }
+            let estimate = CostAndDeductionEngine.estimateRecipeCost(
+                recipe: recipe,
+                servings: slot.servings,
+                productsByID: productsByID,
+                fridgeItems: fridgeItems,
+                variantsByID: variantsByID,
+                storePrices: storePrices,
+                preferredStoreID: settings.preferredStoreID
+            )
+            let state: MealSlotAvailabilityState
+            if slot.status.isCooked {
+                state = .cooked
+            } else {
+                let resolvedAvailability = chronologicalAvailabilityBySlotID[slot.id] ?? estimate.availability
+                switch resolvedAvailability {
+                case .readyToCook:
+                    state = .readyToCook
+                case .missingIngredients(let count):
+                    state = .missingIngredients(count: count)
+                }
             }
+            let nutrition = NutritionEngine.estimateRecipeNutrition(
+                recipe: recipe,
+                servings: slot.servings,
+                productsByID: productsByID,
+                variantsByID: variantsByID
+            )
+            let kcalPerServing = nutrition.hasData ? Int(nutrition.perServing.calories.rounded()) : nil
+
+            return MealSlotDisplayItem(
+                slot: slot,
+                content: .recipe(recipe),
+                availability: state,
+                estimatedCost: estimate.totalCost,
+                caloriesPerServing: kcalPerServing
+            )
+        } else if let productID = slot.productID,
+                  let qty = slot.productQuantityInBaseUnit,
+                  qty > 0,
+                  let product = productsByID[productID] {
+            let estimate = CostAndDeductionEngine.estimateProductSlotCost(
+                product: product,
+                quantityInBaseUnit: qty,
+                fridgeItems: fridgeItems,
+                variantsByID: variantsByID,
+                storePrices: storePrices,
+                preferredStoreID: settings.preferredStoreID
+            )
+            let state: MealSlotAvailabilityState
+            if slot.status.isCooked {
+                state = .cooked
+            } else {
+                let resolvedAvailability = chronologicalAvailabilityBySlotID[slot.id] ?? estimate.availability
+                switch resolvedAvailability {
+                case .readyToCook:
+                    state = .readyToCook
+                case .missingIngredients(let count):
+                    state = .missingIngredients(count: count)
+                }
+            }
+            let macros = NutritionEngine.estimateProductNutrition(product: product, quantityInBaseUnit: qty)
+            let kcal = macros.map { Int($0.calories.rounded()) }
+
+            return MealSlotDisplayItem(
+                slot: slot,
+                content: .product(product, quantityInBaseUnit: qty),
+                availability: state,
+                estimatedCost: estimate.totalCost,
+                caloriesPerServing: kcal
+            )
         }
-        return MealSlotDisplayItem(
-            slot: slot,
-            recipe: recipe,
-            availability: state,
-            estimatedCost: estimate.totalCost
-        )
+        return nil
     }
 
     // MARK: - Загрузка и действия
@@ -248,18 +368,29 @@ final class TodayAndMenuViewModel {
             async let slotsTask = mealPlanRepository.fetchSlots(householdID: householdID, from: start, to: end)
             async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
             async let productsTask = productRepository.fetchAll(householdID: householdID)
+            async let variantsTask = productVariantRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
+            async let storePricesTask = storePriceRepository.fetchAll(householdID: householdID)
             async let settingsTask = plannerSettingsRepository.fetch(householdID: householdID)
 
-            let (slots, recipes, products, fridge, loadedSettings) = try await (
-                slotsTask, recipesTask, productsTask, fridgeTask, settingsTask
+            let (slots, recipes, products, variants, fridge, loadedPrices, loadedSettings) = try await (
+                slotsTask, recipesTask, productsTask, variantsTask, fridgeTask, storePricesTask, settingsTask
             )
 
             self.allSlots = slots
             self.allRecipes = recipes
+            self.allProducts = products
             self.recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
             self.productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
+            self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
             self.fridgeItems = fridge
+            self.storePrices = loadedPrices
+            self.chronologicalAvailabilityBySlotID = CostAndDeductionEngine.evaluateChronologicalAvailability(
+                slots: slots,
+                recipesByID: self.recipesByID,
+                productsByID: self.productsByID,
+                fridgeItems: fridge
+            )
             self.settings = loadedSettings
         } catch {
             errorMessage = "Не удалось загрузить меню: \(error.localizedDescription)"
@@ -322,10 +453,185 @@ final class TodayAndMenuViewModel {
         }
     }
 
+    func addProductSlot(
+        date: Date,
+        mealType: MealType,
+        product: Product,
+        quantity: Double,
+        unit: MeasurementUnit,
+        deductFromFridgeNow: Bool
+    ) async {
+        guard let qtyInBase = UnitConverter.toBaseUnit(
+            quantity: quantity,
+            from: unit,
+            expectedBaseUnit: product.baseUnit
+        ), qtyInBase > 0 else {
+            return
+        }
+
+        let now = Date()
+        let slot = MealSlot(
+            householdID: householdID,
+            date: Calendar.current.startOfDay(for: date),
+            mealType: mealType,
+            recipeID: nil,
+            productID: product.id,
+            productQuantityInBaseUnit: qtyInBase,
+            servings: 1,
+            status: deductFromFridgeNow ? .consumed : .planned,
+            updatedAt: now
+        )
+        do {
+            if deductFromFridgeNow,
+               let updatedFridge = CostAndDeductionEngine.deductProduct(
+                productID: product.id,
+                quantityInBaseUnit: qtyInBase,
+                fridgeItems: fridgeItems,
+                now: now
+               ) {
+                try await fridgeRepository.upsert(updatedFridge)
+            }
+            try await mealPlanRepository.save(slot)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func updateProductSlotQuantity(
+        _ slot: MealSlot,
+        product: Product,
+        quantity: Double,
+        unit: MeasurementUnit
+    ) async {
+        guard let newQtyInBase = UnitConverter.toBaseUnit(
+            quantity: quantity,
+            from: unit,
+            expectedBaseUnit: product.baseUnit
+        ), newQtyInBase > 0 else {
+            return
+        }
+
+        let oldQtyInBase = slot.productQuantityInBaseUnit ?? 0
+        let delta = newQtyInBase - oldQtyInBase
+        let now = Date()
+
+        var updatedSlot = slot
+        updatedSlot.productQuantityInBaseUnit = newQtyInBase
+        updatedSlot.updatedAt = now
+
+        do {
+            if slot.status == .consumed && abs(delta) > 0.0001 {
+                if delta > 0,
+                   let deducted = CostAndDeductionEngine.deductProduct(
+                    productID: product.id,
+                    quantityInBaseUnit: delta,
+                    fridgeItems: fridgeItems,
+                    now: now
+                   ) {
+                    try await fridgeRepository.upsert(deducted)
+                } else if delta < 0,
+                          let restored = CostAndDeductionEngine.restoreProduct(
+                            productID: product.id,
+                            quantityInBaseUnit: -delta,
+                            fridgeItems: fridgeItems,
+                            now: now
+                          ) {
+                    try await fridgeRepository.upsert(restored)
+                }
+            }
+            try await mealPlanRepository.save(updatedSlot)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func replaceSlotWithProduct(
+        _ slot: MealSlot,
+        product: Product,
+        quantity: Double,
+        unit: MeasurementUnit,
+        mealType: MealType,
+        deductFromFridgeNow: Bool
+    ) async {
+        guard let qtyInBase = UnitConverter.toBaseUnit(
+            quantity: quantity,
+            from: unit,
+            expectedBaseUnit: product.baseUnit
+        ), qtyInBase > 0 else {
+            return
+        }
+
+        let now = Date()
+        let newSlot = MealSlot(
+            householdID: householdID,
+            date: Calendar.current.startOfDay(for: slot.date),
+            mealType: mealType,
+            recipeID: nil,
+            productID: product.id,
+            productQuantityInBaseUnit: qtyInBase,
+            servings: 1,
+            status: deductFromFridgeNow ? .consumed : .planned,
+            updatedAt: now
+        )
+        do {
+            if deductFromFridgeNow,
+               let updatedFridge = CostAndDeductionEngine.deductProduct(
+                productID: product.id,
+                quantityInBaseUnit: qtyInBase,
+                fridgeItems: fridgeItems,
+                now: now
+               ) {
+                try await fridgeRepository.upsert(updatedFridge)
+            }
+            try await mealPlanRepository.delete(id: slot.id)
+            try await mealPlanRepository.save(newSlot)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func toggleSlotCooked(_ item: MealSlotDisplayItem) async {
+        let now = Date()
         var updatedSlot = item.slot
+
+        if item.isProductSlot,
+           let productID = item.slot.productID,
+           let qty = item.slot.productQuantityInBaseUnit,
+           qty > 0 {
+            let markingConsumed = !item.slot.status.isCooked
+            updatedSlot.status = markingConsumed ? .consumed : .planned
+            updatedSlot.updatedAt = now
+            do {
+                if markingConsumed,
+                   let deducted = CostAndDeductionEngine.deductProduct(
+                    productID: productID,
+                    quantityInBaseUnit: qty,
+                    fridgeItems: fridgeItems,
+                    now: now
+                   ) {
+                    try await fridgeRepository.upsert(deducted)
+                } else if !markingConsumed,
+                          let restored = CostAndDeductionEngine.restoreProduct(
+                            productID: productID,
+                            quantityInBaseUnit: qty,
+                            fridgeItems: fridgeItems,
+                            now: now
+                          ) {
+                    try await fridgeRepository.upsert(restored)
+                }
+                try await mealPlanRepository.save(updatedSlot)
+                await load()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            return
+        }
+
         updatedSlot.status = item.slot.status.isCooked ? .planned : .cooked
-        updatedSlot.updatedAt = Date()
+        updatedSlot.updatedAt = now
         do {
             try await mealPlanRepository.save(updatedSlot)
             await load()
@@ -395,6 +701,46 @@ final class TodayAndMenuViewModel {
             await load()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Шаблоны меню
+
+    func hasPreviousWeekSlots(around date: Date) -> Bool {
+        !MenuTemplateEngine.previousWeekSlots(around: date, allSlots: allSlots).isEmpty
+    }
+
+    func repeatSlot(_ slot: MealSlot, onWeekdays weekdays: Set<Int>) async -> Int {
+        let targetDates = MenuTemplateEngine.weekDates(for: weekdays, around: slot.date)
+        let newSlots = MenuTemplateEngine.repeatSlot(
+            slot,
+            on: targetDates,
+            existingSlots: allSlots
+        )
+        guard !newSlots.isEmpty else { return 0 }
+        do {
+            try await mealPlanRepository.saveBatch(newSlots)
+            await load()
+            return newSlots.count
+        } catch {
+            errorMessage = error.localizedDescription
+            return 0
+        }
+    }
+
+    func copyPreviousWeekMenu() async -> Int {
+        let newSlots = MenuTemplateEngine.copyPreviousWeek(
+            around: selectedDate,
+            allSlots: allSlots
+        )
+        guard !newSlots.isEmpty else { return 0 }
+        do {
+            try await mealPlanRepository.saveBatch(newSlots)
+            await load()
+            return newSlots.count
+        } catch {
+            errorMessage = error.localizedDescription
+            return 0
         }
     }
 }

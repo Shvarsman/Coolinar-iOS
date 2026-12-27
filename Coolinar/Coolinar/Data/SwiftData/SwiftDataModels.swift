@@ -13,6 +13,11 @@ final class ProductEntity {
     var iconName: String?
     var isDefaultToTaste: Bool = false
     var isAlwaysAvailable: Bool = false
+    var caloriesPer100: Double?
+    var proteinPer100: Double?
+    var fatPer100: Double?
+    var carbsPer100: Double?
+    var gramsPerPiece: Double?
     var updatedAt: Date
     var deletedAt: Date?
 
@@ -27,6 +32,11 @@ final class ProductEntity {
         self.iconName = domain.iconName
         self.isDefaultToTaste = domain.isDefaultToTaste
         self.isAlwaysAvailable = domain.isAlwaysAvailable
+        self.caloriesPer100 = domain.caloriesPer100
+        self.proteinPer100 = domain.proteinPer100
+        self.fatPer100 = domain.fatPer100
+        self.carbsPer100 = domain.carbsPer100
+        self.gramsPerPiece = domain.gramsPerPiece
         self.updatedAt = domain.updatedAt
         self.deletedAt = domain.deletedAt
     }
@@ -41,6 +51,11 @@ final class ProductEntity {
         iconName = domain.iconName
         isDefaultToTaste = domain.isDefaultToTaste
         isAlwaysAvailable = domain.isAlwaysAvailable
+        caloriesPer100 = domain.caloriesPer100
+        proteinPer100 = domain.proteinPer100
+        fatPer100 = domain.fatPer100
+        carbsPer100 = domain.carbsPer100
+        gramsPerPiece = domain.gramsPerPiece
         updatedAt = domain.updatedAt
         deletedAt = domain.deletedAt
     }
@@ -57,6 +72,81 @@ final class ProductEntity {
             iconName: iconName,
             isDefaultToTaste: isDefaultToTaste,
             isAlwaysAvailable: isAlwaysAvailable,
+            caloriesPer100: caloriesPer100,
+            proteinPer100: proteinPer100,
+            fatPer100: fatPer100,
+            carbsPer100: carbsPer100,
+            gramsPerPiece: gramsPerPiece,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        )
+    }
+}
+
+@Model
+final class ProductVariantEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID?
+    var productID: UUID
+    var name: String
+    var brand: String?
+    var packageSizeInBaseUnit: Double?
+    var caloriesPer100: Double?
+    var proteinPer100: Double?
+    var fatPer100: Double?
+    var carbsPer100: Double?
+    var isDefaultChoice: Bool = false
+    var aliasesData: Data = Data()
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    init(from domain: ProductVariant) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.productID = domain.productID
+        self.name = domain.name
+        self.brand = domain.brand
+        self.packageSizeInBaseUnit = domain.packageSizeInBaseUnit
+        self.caloriesPer100 = domain.caloriesPer100
+        self.proteinPer100 = domain.proteinPer100
+        self.fatPer100 = domain.fatPer100
+        self.carbsPer100 = domain.carbsPer100
+        self.isDefaultChoice = domain.isDefaultChoice
+        self.aliasesData = (try? JSONEncoder().encode(domain.aliases)) ?? Data()
+        self.updatedAt = domain.updatedAt
+        self.deletedAt = domain.deletedAt
+    }
+
+    func apply(from domain: ProductVariant) {
+        householdID = domain.householdID
+        name = domain.name
+        brand = domain.brand
+        packageSizeInBaseUnit = domain.packageSizeInBaseUnit
+        caloriesPer100 = domain.caloriesPer100
+        proteinPer100 = domain.proteinPer100
+        fatPer100 = domain.fatPer100
+        carbsPer100 = domain.carbsPer100
+        isDefaultChoice = domain.isDefaultChoice
+        aliasesData = (try? JSONEncoder().encode(domain.aliases)) ?? Data()
+        updatedAt = domain.updatedAt
+        deletedAt = domain.deletedAt
+    }
+
+    func toDomain() -> ProductVariant {
+        let aliases = (try? JSONDecoder().decode([String].self, from: aliasesData)) ?? []
+        return ProductVariant(
+            id: id,
+            householdID: householdID,
+            productID: productID,
+            name: name,
+            brand: brand,
+            packageSizeInBaseUnit: packageSizeInBaseUnit,
+            caloriesPer100: caloriesPer100,
+            proteinPer100: proteinPer100,
+            fatPer100: fatPer100,
+            carbsPer100: carbsPer100,
+            isDefaultChoice: isDefaultChoice,
+            aliases: aliases,
             updatedAt: updatedAt,
             deletedAt: deletedAt
         )
@@ -68,6 +158,7 @@ final class FridgeItemEntity {
     @Attribute(.unique) var id: UUID
     var householdID: UUID
     var productID: UUID
+    var variantID: UUID?
     var quantityInBaseUnit: Double
     var lastPricePerBaseUnit: Double?
     var expiresAt: Date?
@@ -78,6 +169,7 @@ final class FridgeItemEntity {
         self.id = domain.id
         self.householdID = domain.householdID
         self.productID = domain.productID
+        self.variantID = domain.variantID
         self.quantityInBaseUnit = domain.quantityInBaseUnit
         self.lastPricePerBaseUnit = domain.lastPricePerBaseUnit
         self.expiresAt = domain.expiresAt
@@ -88,6 +180,7 @@ final class FridgeItemEntity {
     func apply(from domain: FridgeItem) {
         householdID = domain.householdID
         productID = domain.productID
+        variantID = domain.variantID
         quantityInBaseUnit = domain.quantityInBaseUnit
         lastPricePerBaseUnit = domain.lastPricePerBaseUnit
         expiresAt = domain.expiresAt
@@ -100,6 +193,7 @@ final class FridgeItemEntity {
             id: id,
             householdID: householdID,
             productID: productID,
+            variantID: variantID,
             quantityInBaseUnit: quantityInBaseUnit,
             lastPricePerBaseUnit: lastPricePerBaseUnit,
             expiresAt: expiresAt,
@@ -239,7 +333,9 @@ final class MealSlotEntity {
     var householdID: UUID
     var date: Date
     var mealTypeRaw: String
-    var recipeID: UUID
+    var recipeID: UUID?
+    var productID: UUID?
+    var productQuantityInBaseUnit: Double?
     var servings: Int
     var statusRaw: String
     var preparedDishID: UUID?
@@ -252,6 +348,8 @@ final class MealSlotEntity {
         self.date = domain.date
         self.mealTypeRaw = domain.mealType.rawValue
         self.recipeID = domain.recipeID
+        self.productID = domain.productID
+        self.productQuantityInBaseUnit = domain.productQuantityInBaseUnit
         self.servings = domain.servings
         self.statusRaw = domain.status.rawValue
         self.preparedDishID = domain.preparedDishID
@@ -262,6 +360,9 @@ final class MealSlotEntity {
     func apply(from domain: MealSlot) {
         date = domain.date
         mealTypeRaw = domain.mealType.rawValue
+        recipeID = domain.recipeID
+        productID = domain.productID
+        productQuantityInBaseUnit = domain.productQuantityInBaseUnit
         servings = domain.servings
         statusRaw = domain.status.rawValue
         preparedDishID = domain.preparedDishID
@@ -276,6 +377,8 @@ final class MealSlotEntity {
             date: date,
             mealType: MealType(rawValue: mealTypeRaw) ?? .dinner,
             recipeID: recipeID,
+            productID: productID,
+            productQuantityInBaseUnit: productQuantityInBaseUnit,
             servings: servings,
             status: MealSlotStatus(rawValue: statusRaw) ?? .planned,
             preparedDishID: preparedDishID,
@@ -290,6 +393,7 @@ final class ShoppingListItemEntity {
     @Attribute(.unique) var id: UUID
     var householdID: UUID
     var productID: UUID?
+    var variantID: UUID?
     var customName: String?
     var quantityInBaseUnit: Double?
     var displayUnitRaw: String?
@@ -304,6 +408,7 @@ final class ShoppingListItemEntity {
         self.id = domain.id
         self.householdID = domain.householdID
         self.productID = domain.productID
+        self.variantID = domain.variantID
         self.customName = domain.customName
         self.quantityInBaseUnit = domain.quantityInBaseUnit
         self.displayUnitRaw = domain.displayUnit?.rawValue
@@ -316,6 +421,7 @@ final class ShoppingListItemEntity {
     }
 
     func apply(from domain: ShoppingListItem) {
+        variantID = domain.variantID
         customName = domain.customName
         quantityInBaseUnit = domain.quantityInBaseUnit
         displayUnitRaw = domain.displayUnit?.rawValue
@@ -332,6 +438,7 @@ final class ShoppingListItemEntity {
             id: id,
             householdID: householdID,
             productID: productID,
+            variantID: variantID,
             customName: customName,
             quantityInBaseUnit: quantityInBaseUnit,
             displayUnit: displayUnitRaw.flatMap(MeasurementUnit.init(rawValue:)),
@@ -350,6 +457,7 @@ final class PurchaseRecordEntity {
     @Attribute(.unique) var id: UUID
     var householdID: UUID
     var productID: UUID?
+    var variantID: UUID?
     var itemName: String
     var quantityInBaseUnit: Double
     var totalPrice: Double
@@ -361,6 +469,7 @@ final class PurchaseRecordEntity {
         self.id = domain.id
         self.householdID = domain.householdID
         self.productID = domain.productID
+        self.variantID = domain.variantID
         self.itemName = domain.itemName
         self.quantityInBaseUnit = domain.quantityInBaseUnit
         self.totalPrice = domain.totalPrice
@@ -374,6 +483,7 @@ final class PurchaseRecordEntity {
             id: id,
             householdID: householdID,
             productID: productID,
+            variantID: variantID,
             itemName: itemName,
             quantityInBaseUnit: quantityInBaseUnit,
             totalPrice: totalPrice,
@@ -385,12 +495,192 @@ final class PurchaseRecordEntity {
 }
 
 @Model
+final class WasteRecordEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID
+    var productID: UUID?
+    var itemName: String
+    var categoryRaw: String
+    var baseUnitRaw: String
+    var quantityInBaseUnit: Double
+    var estimatedLoss: Double
+    var reasonRaw: String
+    var wastedAt: Date
+    var recordedBy: UUID?
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    init(from domain: WasteRecord) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.productID = domain.productID
+        self.itemName = domain.itemName
+        self.categoryRaw = domain.category.rawValue
+        self.baseUnitRaw = domain.baseUnit.rawValue
+        self.quantityInBaseUnit = domain.quantityInBaseUnit
+        self.estimatedLoss = domain.estimatedLoss
+        self.reasonRaw = domain.reason.rawValue
+        self.wastedAt = domain.wastedAt
+        self.recordedBy = domain.recordedBy
+        self.updatedAt = domain.updatedAt
+        self.deletedAt = domain.deletedAt
+    }
+
+    func apply(from domain: WasteRecord) {
+        itemName = domain.itemName
+        categoryRaw = domain.category.rawValue
+        baseUnitRaw = domain.baseUnit.rawValue
+        quantityInBaseUnit = domain.quantityInBaseUnit
+        estimatedLoss = domain.estimatedLoss
+        reasonRaw = domain.reason.rawValue
+        wastedAt = domain.wastedAt
+        recordedBy = domain.recordedBy
+        updatedAt = domain.updatedAt
+        deletedAt = domain.deletedAt
+    }
+
+    func toDomain() -> WasteRecord {
+        WasteRecord(
+            id: id,
+            householdID: householdID,
+            productID: productID,
+            itemName: itemName,
+            category: ProductCategory(rawValue: categoryRaw) ?? .other,
+            baseUnit: BaseUnit(rawValue: baseUnitRaw) ?? .gram,
+            quantityInBaseUnit: quantityInBaseUnit,
+            estimatedLoss: estimatedLoss,
+            reason: WasteReason(rawValue: reasonRaw) ?? .spoiled,
+            wastedAt: wastedAt,
+            recordedBy: recordedBy,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        )
+    }
+}
+
+@Model
+final class StoreEntity {
+    @Attribute(.unique) var id: UUID
+    var slug: String
+    var name: String
+    var chain: String
+    var city: String
+    var isActive: Bool
+    var updatedAt: Date
+
+    init(from domain: Store) {
+        self.id = domain.id
+        self.slug = domain.slug
+        self.name = domain.name
+        self.chain = domain.chain
+        self.city = domain.city
+        self.isActive = domain.isActive
+        self.updatedAt = domain.updatedAt
+    }
+
+    func apply(from domain: Store) {
+        slug = domain.slug
+        name = domain.name
+        chain = domain.chain
+        city = domain.city
+        isActive = domain.isActive
+        updatedAt = domain.updatedAt
+    }
+
+    func toDomain() -> Store {
+        Store(
+            id: id,
+            slug: slug,
+            name: name,
+            chain: chain,
+            city: city,
+            isActive: isActive,
+            updatedAt: updatedAt
+        )
+    }
+}
+
+@Model
+final class StoreProductPriceEntity {
+    @Attribute(.unique) var id: UUID
+    var householdID: UUID?
+    var storeID: UUID
+    var productID: UUID
+    var variantID: UUID?
+    var pricePerBaseUnit: Double
+    var sampleSkuName: String?
+    var samplePackPrice: Double?
+    var samplePackQtyBase: Double?
+    var isPromo: Bool = false
+    var sourceRaw: String = StorePriceSource.seed.rawValue
+    var fetchedAt: Date
+    var updatedAt: Date
+    var deletedAt: Date?
+
+    init(from domain: StoreProductPrice) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.storeID = domain.storeID
+        self.productID = domain.productID
+        self.variantID = domain.variantID
+        self.pricePerBaseUnit = domain.pricePerBaseUnit
+        self.sampleSkuName = domain.sampleSkuName
+        self.samplePackPrice = domain.samplePackPrice
+        self.samplePackQtyBase = domain.samplePackQtyBase
+        self.isPromo = domain.isPromo
+        self.sourceRaw = domain.source.rawValue
+        self.fetchedAt = domain.fetchedAt
+        self.updatedAt = domain.updatedAt
+        self.deletedAt = domain.deletedAt
+    }
+
+    func apply(from domain: StoreProductPrice) {
+        householdID = domain.householdID
+        storeID = domain.storeID
+        productID = domain.productID
+        variantID = domain.variantID
+        pricePerBaseUnit = domain.pricePerBaseUnit
+        sampleSkuName = domain.sampleSkuName
+        samplePackPrice = domain.samplePackPrice
+        samplePackQtyBase = domain.samplePackQtyBase
+        isPromo = domain.isPromo
+        sourceRaw = domain.source.rawValue
+        fetchedAt = domain.fetchedAt
+        updatedAt = domain.updatedAt
+        deletedAt = domain.deletedAt
+    }
+
+    func toDomain() -> StoreProductPrice {
+        StoreProductPrice(
+            id: id,
+            householdID: householdID,
+            storeID: storeID,
+            productID: productID,
+            variantID: variantID,
+            pricePerBaseUnit: pricePerBaseUnit,
+            sampleSkuName: sampleSkuName,
+            samplePackPrice: samplePackPrice,
+            samplePackQtyBase: samplePackQtyBase,
+            isPromo: isPromo,
+            source: StorePriceSource(rawValue: sourceRaw) ?? .seed,
+            fetchedAt: fetchedAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt
+        )
+    }
+}
+
+@Model
 final class PlannerSettingsEntity {
     @Attribute(.unique) var householdID: UUID
     var defaultServings: Int
     var cookingWeekdaysData: Data
     var enabledMealTypesData: Data
     var currency: String
+    var budgetPeriodRaw: String = BudgetPeriod.week.rawValue
+    var weeklyBudgetLimit: Double?
+    var monthlyBudgetLimit: Double?
+    var preferredStoreID: UUID?
     var updatedAt: Date
 
     init(from domain: PlannerSettings) {
@@ -399,6 +689,10 @@ final class PlannerSettingsEntity {
         self.cookingWeekdaysData = (try? JSONEncoder().encode(domain.cookingWeekdays)) ?? Data()
         self.enabledMealTypesData = (try? JSONEncoder().encode(domain.enabledMealTypes)) ?? Data()
         self.currency = domain.currency
+        self.budgetPeriodRaw = domain.budgetPeriod.rawValue
+        self.weeklyBudgetLimit = domain.weeklyBudgetLimit
+        self.monthlyBudgetLimit = domain.monthlyBudgetLimit
+        self.preferredStoreID = domain.preferredStoreID
         self.updatedAt = domain.updatedAt
     }
 
@@ -407,6 +701,10 @@ final class PlannerSettingsEntity {
         cookingWeekdaysData = (try? JSONEncoder().encode(domain.cookingWeekdays)) ?? Data()
         enabledMealTypesData = (try? JSONEncoder().encode(domain.enabledMealTypes)) ?? Data()
         currency = domain.currency
+        budgetPeriodRaw = domain.budgetPeriod.rawValue
+        weeklyBudgetLimit = domain.weeklyBudgetLimit
+        monthlyBudgetLimit = domain.monthlyBudgetLimit
+        preferredStoreID = domain.preferredStoreID
         updatedAt = domain.updatedAt
     }
 
@@ -419,6 +717,10 @@ final class PlannerSettingsEntity {
             cookingWeekdays: weekdays,
             enabledMealTypes: mealTypes,
             currency: currency,
+            budgetPeriod: BudgetPeriod(rawValue: budgetPeriodRaw) ?? .week,
+            weeklyBudgetLimit: weeklyBudgetLimit,
+            monthlyBudgetLimit: monthlyBudgetLimit,
+            preferredStoreID: preferredStoreID,
             updatedAt: updatedAt
         )
     }

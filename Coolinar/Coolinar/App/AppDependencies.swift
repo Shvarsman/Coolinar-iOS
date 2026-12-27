@@ -14,14 +14,19 @@ final class AppDependencies {
 
     let authManager: AuthManager
     let syncEngine: SyncEngine
+    let notificationManager: ExpirationNotificationManager
 
     let productRepository: ProductRepository
+    let productVariantRepository: ProductVariantRepository
     let fridgeRepository: FridgeRepository
     let recipeRepository: RecipeRepository
     let preparedDishRepository: PreparedDishRepository
     let mealPlanRepository: MealPlanRepository
     let shoppingRepository: ShoppingRepository
     let purchaseHistoryRepository: PurchaseHistoryRepository
+    let wasteRepository: WasteRepository
+    let storeRepository: StoreRepository
+    let storePriceRepository: StorePriceRepository
     let plannerSettingsRepository: PlannerSettingsRepository
 
     init(modelContainer: ModelContainer, isUITestMode: Bool = false) {
@@ -66,17 +71,22 @@ final class AppDependencies {
             disabled: isUITestMode
         )
         self.syncEngine = engine
+        self.notificationManager = ExpirationNotificationManager(disabled: isUITestMode)
         let mutationHook: (() -> Void)? = isUITestMode ? nil : { [weak engine] in
             engine?.scheduleDebouncedSync()
         }
 
         self.productRepository = LocalProductRepository(context: context, onLocalMutation: mutationHook)
+        self.productVariantRepository = LocalProductVariantRepository(context: context, onLocalMutation: mutationHook)
         self.fridgeRepository = LocalFridgeRepository(context: context, onLocalMutation: mutationHook)
         self.recipeRepository = LocalRecipeRepository(context: context, onLocalMutation: mutationHook)
         self.preparedDishRepository = LocalPreparedDishRepository(context: context, onLocalMutation: mutationHook)
         self.mealPlanRepository = LocalMealPlanRepository(context: context, onLocalMutation: mutationHook)
         self.shoppingRepository = LocalShoppingRepository(context: context, onLocalMutation: mutationHook)
         self.purchaseHistoryRepository = LocalPurchaseHistoryRepository(context: context, onLocalMutation: mutationHook)
+        self.wasteRepository = LocalWasteRepository(context: context, onLocalMutation: mutationHook)
+        self.storeRepository = LocalStoreRepository(context: context)
+        self.storePriceRepository = LocalStorePriceRepository(context: context, onLocalMutation: mutationHook)
         self.plannerSettingsRepository = LocalPlannerSettingsRepository(context: context, onLocalMutation: mutationHook)
 
         auth.onHouseholdChanged = { [weak self] newHouseholdID, migrateLocalData in
@@ -98,6 +108,7 @@ final class AppDependencies {
 
         Task {
             await syncEngine.syncNow(force: true)
+            await rescheduleExpirationNotifications()
         }
     }
 
@@ -105,6 +116,17 @@ final class AppDependencies {
         syncEngine.resetForOffline()
         currentHouseholdID = localOfflineHouseholdID
         UserDefaults.standard.set(localOfflineHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
+        Task {
+            await rescheduleExpirationNotifications()
+        }
+    }
+
+    func rescheduleExpirationNotifications() async {
+        await notificationManager.reschedule(
+            householdID: currentHouseholdID,
+            fridgeRepository: fridgeRepository,
+            productRepository: productRepository
+        )
     }
 
     private func migrateLocalRecords(from oldID: UUID, to newID: UUID) {
@@ -118,16 +140,27 @@ final class AppDependencies {
             }
         }
 
+        if let variants = try? context.fetch(
+            FetchDescriptor<ProductVariantEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in variants {
+                item.householdID = newID
+            }
+        }
+
         let existingNewFridge = (try? context.fetch(
             FetchDescriptor<FridgeItemEntity>(predicate: #Predicate { $0.householdID == newID && $0.deletedAt == nil })
         )) ?? []
-        var existingByProductID = Dictionary(uniqueKeysWithValues: existingNewFridge.map { ($0.productID, $0) })
+        var existingByKey = Dictionary(
+            uniqueKeysWithValues: existingNewFridge.map { (FridgeVariantKey(productID: $0.productID, variantID: $0.variantID), $0) }
+        )
 
         if let fridgeItems = try? context.fetch(
             FetchDescriptor<FridgeItemEntity>(predicate: #Predicate { $0.householdID == oldID })
         ) {
             for item in fridgeItems {
-                if item.deletedAt == nil, let existing = existingByProductID[item.productID] {
+                let key = FridgeVariantKey(productID: item.productID, variantID: item.variantID)
+                if item.deletedAt == nil, let existing = existingByKey[key] {
                     existing.quantityInBaseUnit += item.quantityInBaseUnit
                     if existing.lastPricePerBaseUnit == nil {
                         existing.lastPricePerBaseUnit = item.lastPricePerBaseUnit
@@ -137,7 +170,7 @@ final class AppDependencies {
                 } else {
                     item.householdID = newID
                     if item.deletedAt == nil {
-                        existingByProductID[item.productID] = item
+                        existingByKey[key] = item
                     }
                 }
             }
@@ -183,6 +216,22 @@ final class AppDependencies {
             }
         }
 
+        if let wasteRecords = try? context.fetch(
+            FetchDescriptor<WasteRecordEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in wasteRecords {
+                item.householdID = newID
+            }
+        }
+
+        if let storePrices = try? context.fetch(
+            FetchDescriptor<StoreProductPriceEntity>(predicate: #Predicate { $0.householdID == oldID })
+        ) {
+            for item in storePrices {
+                item.householdID = newID
+            }
+        }
+
         let oldSettings = (try? context.fetch(
             FetchDescriptor<PlannerSettingsEntity>(predicate: #Predicate { $0.householdID == oldID })
         ))?.first
@@ -199,6 +248,10 @@ final class AppDependencies {
                     cookingWeekdays: migrated.cookingWeekdays,
                     enabledMealTypes: migrated.enabledMealTypes,
                     currency: migrated.currency,
+                    budgetPeriod: migrated.budgetPeriod,
+                    weeklyBudgetLimit: migrated.weeklyBudgetLimit,
+                    monthlyBudgetLimit: migrated.monthlyBudgetLimit,
+                    preferredStoreID: migrated.preferredStoreID,
                     updatedAt: Date()
                 )
                 context.delete(oldSettings)

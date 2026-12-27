@@ -86,8 +86,17 @@ public struct Product: Identifiable, Codable, Sendable, Hashable {
     public var iconName: String?
     public var isDefaultToTaste: Bool
     public var isAlwaysAvailable: Bool
+    public var caloriesPer100: Double?
+    public var proteinPer100: Double?
+    public var fatPer100: Double?
+    public var carbsPer100: Double?
+    public var gramsPerPiece: Double?
     public var updatedAt: Date
     public var deletedAt: Date?
+
+    public var hasNutrition: Bool {
+        caloriesPer100 != nil || proteinPer100 != nil || fatPer100 != nil || carbsPer100 != nil
+    }
 
     public init(
         id: UUID = UUID(),
@@ -100,6 +109,11 @@ public struct Product: Identifiable, Codable, Sendable, Hashable {
         iconName: String? = nil,
         isDefaultToTaste: Bool = false,
         isAlwaysAvailable: Bool = false,
+        caloriesPer100: Double? = nil,
+        proteinPer100: Double? = nil,
+        fatPer100: Double? = nil,
+        carbsPer100: Double? = nil,
+        gramsPerPiece: Double? = nil,
         updatedAt: Date = Date(),
         deletedAt: Date? = nil
     ) {
@@ -113,6 +127,81 @@ public struct Product: Identifiable, Codable, Sendable, Hashable {
         self.iconName = iconName
         self.isDefaultToTaste = isDefaultToTaste
         self.isAlwaysAvailable = isAlwaysAvailable
+        self.caloriesPer100 = caloriesPer100
+        self.proteinPer100 = proteinPer100
+        self.fatPer100 = fatPer100
+        self.carbsPer100 = carbsPer100
+        self.gramsPerPiece = gramsPerPiece
+        self.updatedAt = updatedAt
+        self.deletedAt = deletedAt
+    }
+}
+
+public struct ProductVariant: Identifiable, Codable, Sendable, Hashable {
+    public let id: UUID
+    public let householdID: UUID?
+    public let productID: UUID
+    public var name: String
+    public var brand: String?
+    public var packageSizeInBaseUnit: Double?
+    public var caloriesPer100: Double?
+    public var proteinPer100: Double?
+    public var fatPer100: Double?
+    public var carbsPer100: Double?
+    public var isDefaultChoice: Bool
+    public var aliases: [String]
+    public var updatedAt: Date
+    public var deletedAt: Date?
+
+    public var hasNutrition: Bool {
+        caloriesPer100 != nil || proteinPer100 != nil || fatPer100 != nil || carbsPer100 != nil
+    }
+
+    public var displayTitle: String {
+        if let brand, !brand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "\(brand) \(name)"
+        }
+        return name
+    }
+
+    public func effectiveProduct(over base: Product) -> Product {
+        guard hasNutrition else { return base }
+        var copy = base
+        copy.caloriesPer100 = caloriesPer100 ?? base.caloriesPer100
+        copy.proteinPer100 = proteinPer100 ?? base.proteinPer100
+        copy.fatPer100 = fatPer100 ?? base.fatPer100
+        copy.carbsPer100 = carbsPer100 ?? base.carbsPer100
+        return copy
+    }
+
+    public init(
+        id: UUID = UUID(),
+        householdID: UUID? = nil,
+        productID: UUID,
+        name: String,
+        brand: String? = nil,
+        packageSizeInBaseUnit: Double? = nil,
+        caloriesPer100: Double? = nil,
+        proteinPer100: Double? = nil,
+        fatPer100: Double? = nil,
+        carbsPer100: Double? = nil,
+        isDefaultChoice: Bool = false,
+        aliases: [String] = [],
+        updatedAt: Date = Date(),
+        deletedAt: Date? = nil
+    ) {
+        self.id = id
+        self.householdID = householdID
+        self.productID = productID
+        self.name = name
+        self.brand = brand
+        self.packageSizeInBaseUnit = packageSizeInBaseUnit.flatMap { $0 > 0 ? $0 : nil }
+        self.caloriesPer100 = caloriesPer100
+        self.proteinPer100 = proteinPer100
+        self.fatPer100 = fatPer100
+        self.carbsPer100 = carbsPer100
+        self.isDefaultChoice = isDefaultChoice
+        self.aliases = aliases
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
     }
@@ -122,6 +211,7 @@ public struct FridgeItem: Identifiable, Codable, Sendable, Hashable {
     public let id: UUID
     public let householdID: UUID
     public let productID: UUID
+    public var variantID: UUID?
     public var quantityInBaseUnit: Double
     public var lastPricePerBaseUnit: Double?
     public var expiresAt: Date?
@@ -132,6 +222,7 @@ public struct FridgeItem: Identifiable, Codable, Sendable, Hashable {
         id: UUID = UUID(),
         householdID: UUID,
         productID: UUID,
+        variantID: UUID? = nil,
         quantityInBaseUnit: Double,
         lastPricePerBaseUnit: Double? = nil,
         expiresAt: Date? = nil,
@@ -141,6 +232,7 @@ public struct FridgeItem: Identifiable, Codable, Sendable, Hashable {
         self.id = id
         self.householdID = householdID
         self.productID = productID
+        self.variantID = variantID
         self.quantityInBaseUnit = max(0, quantityInBaseUnit)
         self.lastPricePerBaseUnit = lastPricePerBaseUnit
         self.expiresAt = expiresAt
@@ -301,6 +393,7 @@ public struct RecipeStep: Identifiable, Codable, Sendable, Hashable {
 public struct RecipeIngredient: Identifiable, Codable, Sendable, Hashable {
     public let id: UUID
     public let productID: UUID
+    public var variantID: UUID?
     public var quantity: Double
     public var unit: MeasurementUnit
     public var isOptional: Bool
@@ -309,6 +402,7 @@ public struct RecipeIngredient: Identifiable, Codable, Sendable, Hashable {
     public init(
         id: UUID = UUID(),
         productID: UUID,
+        variantID: UUID? = nil,
         quantity: Double,
         unit: MeasurementUnit,
         isOptional: Bool = false,
@@ -316,6 +410,7 @@ public struct RecipeIngredient: Identifiable, Codable, Sendable, Hashable {
     ) {
         self.id = id
         self.productID = productID
+        self.variantID = variantID
         self.quantity = quantity
         self.unit = unit
         self.isOptional = isOptional
@@ -408,19 +503,27 @@ public struct MealSlot: Identifiable, Codable, Sendable, Hashable {
     public let householdID: UUID
     public var date: Date
     public var mealType: MealType
-    public let recipeID: UUID
+    public let recipeID: UUID?
+    public let productID: UUID?
+    public var productQuantityInBaseUnit: Double?
     public var servings: Int
     public var status: MealSlotStatus
     public var preparedDishID: UUID?
     public var updatedAt: Date
     public var deletedAt: Date?
 
+    public var isProductSlot: Bool {
+        productID != nil && recipeID == nil
+    }
+
     public init(
         id: UUID = UUID(),
         householdID: UUID,
         date: Date,
         mealType: MealType,
-        recipeID: UUID,
+        recipeID: UUID? = nil,
+        productID: UUID? = nil,
+        productQuantityInBaseUnit: Double? = nil,
         servings: Int = 2,
         status: MealSlotStatus = .planned,
         preparedDishID: UUID? = nil,
@@ -432,6 +535,8 @@ public struct MealSlot: Identifiable, Codable, Sendable, Hashable {
         self.date = date
         self.mealType = mealType
         self.recipeID = recipeID
+        self.productID = productID
+        self.productQuantityInBaseUnit = productQuantityInBaseUnit.map { max(0, $0) }
         self.servings = max(1, servings)
         self.status = status
         self.preparedDishID = preparedDishID
@@ -478,6 +583,7 @@ public struct ShoppingListItem: Identifiable, Codable, Sendable, Hashable {
     public let id: UUID
     public let householdID: UUID
     public let productID: UUID?
+    public var variantID: UUID?
     public var customName: String?
     public var quantityInBaseUnit: Double?
     public var displayUnit: MeasurementUnit?
@@ -492,6 +598,7 @@ public struct ShoppingListItem: Identifiable, Codable, Sendable, Hashable {
         id: UUID = UUID(),
         householdID: UUID,
         productID: UUID? = nil,
+        variantID: UUID? = nil,
         customName: String? = nil,
         quantityInBaseUnit: Double? = nil,
         displayUnit: MeasurementUnit? = nil,
@@ -505,6 +612,7 @@ public struct ShoppingListItem: Identifiable, Codable, Sendable, Hashable {
         self.id = id
         self.householdID = householdID
         self.productID = productID
+        self.variantID = variantID
         self.customName = customName
         self.quantityInBaseUnit = quantityInBaseUnit
         self.displayUnit = displayUnit
@@ -521,6 +629,7 @@ public struct PurchaseRecord: Identifiable, Codable, Sendable, Hashable {
     public let id: UUID
     public let householdID: UUID
     public let productID: UUID?
+    public var variantID: UUID?
     public var itemName: String
     public var quantityInBaseUnit: Double
     public var totalPrice: Double
@@ -532,6 +641,7 @@ public struct PurchaseRecord: Identifiable, Codable, Sendable, Hashable {
         id: UUID = UUID(),
         householdID: UUID,
         productID: UUID? = nil,
+        variantID: UUID? = nil,
         itemName: String,
         quantityInBaseUnit: Double,
         totalPrice: Double,
@@ -542,12 +652,73 @@ public struct PurchaseRecord: Identifiable, Codable, Sendable, Hashable {
         self.id = id
         self.householdID = householdID
         self.productID = productID
+        self.variantID = variantID
         self.itemName = itemName
         self.quantityInBaseUnit = quantityInBaseUnit
         self.totalPrice = totalPrice
         self.pricePerBaseUnit = pricePerBaseUnit
         self.purchasedAt = purchasedAt
         self.purchasedBy = purchasedBy
+    }
+}
+
+public enum WasteReason: String, Codable, Sendable, CaseIterable, Hashable {
+    case expired
+    case spoiled
+    case other
+
+    public var localizedTitle: String {
+        switch self {
+        case .expired: return "Истёк срок"
+        case .spoiled: return "Испортилось"
+        case .other: return "Выброшено"
+        }
+    }
+}
+
+public struct WasteRecord: Identifiable, Codable, Sendable, Hashable {
+    public let id: UUID
+    public let householdID: UUID
+    public let productID: UUID?
+    public var itemName: String
+    public var category: ProductCategory
+    public var baseUnit: BaseUnit
+    public var quantityInBaseUnit: Double
+    public var estimatedLoss: Double
+    public var reason: WasteReason
+    public var wastedAt: Date
+    public var recordedBy: UUID?
+    public var updatedAt: Date
+    public var deletedAt: Date?
+
+    public init(
+        id: UUID = UUID(),
+        householdID: UUID,
+        productID: UUID? = nil,
+        itemName: String,
+        category: ProductCategory = .other,
+        baseUnit: BaseUnit = .gram,
+        quantityInBaseUnit: Double,
+        estimatedLoss: Double,
+        reason: WasteReason = .spoiled,
+        wastedAt: Date = Date(),
+        recordedBy: UUID? = nil,
+        updatedAt: Date = Date(),
+        deletedAt: Date? = nil
+    ) {
+        self.id = id
+        self.householdID = householdID
+        self.productID = productID
+        self.itemName = itemName
+        self.category = category
+        self.baseUnit = baseUnit
+        self.quantityInBaseUnit = max(0, quantityInBaseUnit)
+        self.estimatedLoss = max(0, estimatedLoss)
+        self.reason = reason
+        self.wastedAt = wastedAt
+        self.recordedBy = recordedBy
+        self.updatedAt = updatedAt
+        self.deletedAt = deletedAt
     }
 }
 
@@ -575,13 +746,126 @@ public enum CoolinarCurrency {
     }
 }
 
+public enum BudgetPeriod: String, Codable, Sendable, CaseIterable, Hashable {
+    case week
+    case month
+
+    public var localizedTitle: String {
+        switch self {
+        case .week: return "Неделя"
+        case .month: return "Месяц"
+        }
+    }
+
+    public var genitiveTitle: String {
+        switch self {
+        case .week: return "неделю"
+        case .month: return "месяц"
+        }
+    }
+}
+
+public struct Store: Identifiable, Codable, Sendable, Hashable {
+    public let id: UUID
+    public let slug: String
+    public var name: String
+    public var chain: String
+    public var city: String
+    public var isActive: Bool
+    public var updatedAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        slug: String,
+        name: String,
+        chain: String,
+        city: String = "Минск",
+        isActive: Bool = true,
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.slug = slug
+        self.name = name
+        self.chain = chain
+        self.city = city
+        self.isActive = isActive
+        self.updatedAt = updatedAt
+    }
+}
+
+public enum StorePriceSource: String, Codable, Sendable, Hashable {
+    case seed
+    case scraper
+    case receipt
+    case manual
+}
+
+public struct StoreProductPrice: Identifiable, Codable, Sendable, Hashable {
+    public let id: UUID
+    public let householdID: UUID?
+    public let storeID: UUID
+    public let productID: UUID
+    public var variantID: UUID?
+    public var pricePerBaseUnit: Double
+    public var sampleSkuName: String?
+    public var samplePackPrice: Double?
+    public var samplePackQtyBase: Double?
+    public var isPromo: Bool
+    public var source: StorePriceSource
+    public var fetchedAt: Date
+    public var updatedAt: Date
+    public var deletedAt: Date?
+
+    public init(
+        id: UUID = UUID(),
+        householdID: UUID? = nil,
+        storeID: UUID,
+        productID: UUID,
+        variantID: UUID? = nil,
+        pricePerBaseUnit: Double,
+        sampleSkuName: String? = nil,
+        samplePackPrice: Double? = nil,
+        samplePackQtyBase: Double? = nil,
+        isPromo: Bool = false,
+        source: StorePriceSource = .seed,
+        fetchedAt: Date = Date(),
+        updatedAt: Date = Date(),
+        deletedAt: Date? = nil
+    ) {
+        self.id = id
+        self.householdID = householdID
+        self.storeID = storeID
+        self.productID = productID
+        self.variantID = variantID
+        self.pricePerBaseUnit = max(0, pricePerBaseUnit)
+        self.sampleSkuName = sampleSkuName
+        self.samplePackPrice = samplePackPrice.map { max(0, $0) }
+        self.samplePackQtyBase = samplePackQtyBase.flatMap { $0 > 0 ? $0 : nil }
+        self.isPromo = isPromo
+        self.source = source
+        self.fetchedAt = fetchedAt
+        self.updatedAt = updatedAt
+        self.deletedAt = deletedAt
+    }
+}
+
 public struct PlannerSettings: Codable, Sendable, Hashable {
     public let householdID: UUID
     public var defaultServings: Int
     public var cookingWeekdays: [Int]
     public var enabledMealTypes: [MealType]
     public var currency: String
+    public var budgetPeriod: BudgetPeriod
+    public var weeklyBudgetLimit: Double?
+    public var monthlyBudgetLimit: Double?
+    public var preferredStoreID: UUID?
     public var updatedAt: Date
+
+    public var activeBudgetLimit: Double? {
+        let candidate = budgetPeriod == .week ? weeklyBudgetLimit : monthlyBudgetLimit
+        guard let candidate, candidate > 0 else { return nil }
+        return candidate
+    }
 
     public init(
         householdID: UUID,
@@ -589,6 +873,10 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         cookingWeekdays: [Int] = [1, 3, 6],
         enabledMealTypes: [MealType] = [.breakfast, .lunch, .dinner],
         currency: String = CoolinarCurrency.defaultCode,
+        budgetPeriod: BudgetPeriod = .week,
+        weeklyBudgetLimit: Double? = nil,
+        monthlyBudgetLimit: Double? = nil,
+        preferredStoreID: UUID? = nil,
         updatedAt: Date = Date()
     ) {
         self.householdID = householdID
@@ -596,6 +884,10 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         self.cookingWeekdays = cookingWeekdays
         self.enabledMealTypes = enabledMealTypes
         self.currency = currency
+        self.budgetPeriod = budgetPeriod
+        self.weeklyBudgetLimit = weeklyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
+        self.monthlyBudgetLimit = monthlyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
+        self.preferredStoreID = preferredStoreID
         self.updatedAt = updatedAt
     }
 }

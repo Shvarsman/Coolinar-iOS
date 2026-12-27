@@ -4,8 +4,22 @@ import Observation
 struct FridgeProductDisplayItem: Identifiable, Equatable {
     let fridgeItem: FridgeItem
     let product: Product
+    let variant: ProductVariant?
+
+    init(fridgeItem: FridgeItem, product: Product, variant: ProductVariant? = nil) {
+        self.fridgeItem = fridgeItem
+        self.product = product
+        self.variant = variant
+    }
 
     var id: UUID { fridgeItem.id }
+
+    var displayName: String {
+        if let variant {
+            return "\(product.name) · \(variant.name)"
+        }
+        return product.name
+    }
 
     var formattedQuantity: String {
         UnitConverter.formatBaseQuantity(fridgeItem.quantityInBaseUnit, baseUnit: product.baseUnit)
@@ -50,11 +64,35 @@ struct FridgeProductDisplayItem: Identifiable, Equatable {
     }
 }
 
+enum PantryRemovalKind: Equatable {
+    case removed
+    case finished
+    case spoiled(wasteRecordID: UUID)
+}
+
+struct PantryRemovalBanner: Equatable {
+    let item: FridgeItem
+    let product: Product
+    let kind: PantryRemovalKind
+    var addedToShopping: Bool = false
+    var createdShoppingItemID: UUID? = nil
+    var shoppingQuantityNote: String? = nil
+}
+
 @Observable
 final class PantryViewModel {
     private let householdID: UUID
     private let productRepository: ProductRepository
+    private let productVariantRepository: ProductVariantRepository
     private let fridgeRepository: FridgeRepository
+    private let wasteRepository: WasteRepository
+    private let shoppingRepository: ShoppingRepository
+    private let mealPlanRepository: MealPlanRepository
+    private let recipeRepository: RecipeRepository
+    private let storeRepository: StoreRepository
+    private let storePriceRepository: StorePriceRepository
+    private let plannerSettingsRepository: PlannerSettingsRepository
+    private let onFridgeChanged: () async -> Void
 
     var searchText: String = ""
     var selectedCategory: ProductCategory?
@@ -62,14 +100,31 @@ final class PantryViewModel {
 
     private(set) var fridgeProducts: [FridgeProductDisplayItem] = []
     private(set) var allProducts: [Product] = []
+    private(set) var allVariants: [ProductVariant] = []
+    private(set) var variantsByID: [UUID: ProductVariant] = [:]
+    private(set) var variantsByProductID: [UUID: [ProductVariant]] = [:]
+    private(set) var stores: [Store] = []
+    private(set) var storePrices: [StoreProductPrice] = []
+    private(set) var preferredStoreID: UUID?
     private(set) var isLoading = false
-    private(set) var lastRemovedItem: (item: FridgeItem, name: String)?
+    private(set) var lastRemovedBanner: PantryRemovalBanner?
     var errorMessage: String?
 
     init(dependencies: AppDependencies) {
         self.householdID = dependencies.currentHouseholdID
         self.productRepository = dependencies.productRepository
+        self.productVariantRepository = dependencies.productVariantRepository
         self.fridgeRepository = dependencies.fridgeRepository
+        self.wasteRepository = dependencies.wasteRepository
+        self.shoppingRepository = dependencies.shoppingRepository
+        self.mealPlanRepository = dependencies.mealPlanRepository
+        self.recipeRepository = dependencies.recipeRepository
+        self.storeRepository = dependencies.storeRepository
+        self.storePriceRepository = dependencies.storePriceRepository
+        self.plannerSettingsRepository = dependencies.plannerSettingsRepository
+        self.onFridgeChanged = {
+            await dependencies.rescheduleExpirationNotifications()
+        }
     }
 
     /// Только те категории, продукты которых реально есть в холодильнике.
@@ -106,16 +161,29 @@ final class PantryViewModel {
 
         do {
             async let productsTask = productRepository.fetchAll(householdID: householdID)
+            async let variantsTask = productVariantRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
+            async let storesTask = storeRepository.fetchAll()
+            async let storePricesTask = storePriceRepository.fetchAll(householdID: householdID)
+            async let settingsTask = plannerSettingsRepository.fetch(householdID: householdID)
 
-            let (products, fridge) = try await (productsTask, fridgeTask)
+            let (products, variants, fridge, loadedStores, loadedPrices, settings) = try await (
+                productsTask, variantsTask, fridgeTask, storesTask, storePricesTask, settingsTask
+            )
             self.allProducts = products
+            self.allVariants = variants
+            self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
+            self.variantsByProductID = Dictionary(grouping: variants, by: \.productID)
+            self.stores = loadedStores
+            self.storePrices = loadedPrices
+            self.preferredStoreID = settings.preferredStoreID
 
             let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
 
             self.fridgeProducts = fridge.compactMap { item in
                 guard item.quantityInBaseUnit > 0, let product = productsByID[item.productID] else { return nil }
-                return FridgeProductDisplayItem(fridgeItem: item, product: product)
+                let variant = item.variantID.flatMap { self.variantsByID[$0] }
+                return FridgeProductDisplayItem(fridgeItem: item, product: product, variant: variant)
             }
 
             if let selectedCategory, !availableCategories.contains(selectedCategory) {
@@ -131,6 +199,7 @@ final class PantryViewModel {
 
     func upsertFridgeItem(
         product: Product,
+        variantID: UUID? = nil,
         quantity: Double,
         unit: MeasurementUnit,
         pricePerBaseUnit: Double?,
@@ -144,11 +213,14 @@ final class PantryViewModel {
             return
         }
 
-        let existing = fridgeProducts.first(where: { $0.product.id == product.id })?.fridgeItem
+        let existing = fridgeProducts.first(where: {
+            $0.product.id == product.id && $0.fridgeItem.variantID == variantID
+        })?.fridgeItem
 
         var updated = existing ?? FridgeItem(
             householdID: householdID,
             productID: product.id,
+            variantID: variantID,
             quantityInBaseUnit: 0,
             lastPricePerBaseUnit: nil,
             expiresAt: expiresAt
@@ -169,6 +241,7 @@ final class PantryViewModel {
         do {
             try await fridgeRepository.upsert(updated)
             await load()
+            await onFridgeChanged()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -176,6 +249,7 @@ final class PantryViewModel {
 
     func setExactQuantity(
         for item: FridgeProductDisplayItem,
+        variantID: UUID? = nil,
         newQuantity: Double,
         unit: MeasurementUnit,
         pricePerBaseUnit: Double?,
@@ -188,6 +262,7 @@ final class PantryViewModel {
         ) else { return }
 
         var updated = item.fridgeItem
+        updated.variantID = variantID
         updated.quantityInBaseUnit = max(0, qtyInBase)
         if let pricePerBaseUnit, pricePerBaseUnit >= 0 {
             updated.lastPricePerBaseUnit = pricePerBaseUnit
@@ -198,6 +273,189 @@ final class PantryViewModel {
         do {
             try await fridgeRepository.upsert(updated)
             await load()
+            await onFridgeChanged()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func createVariant(
+        for product: Product,
+        name: String,
+        brand: String? = nil,
+        caloriesPer100: Double? = nil,
+        proteinPer100: Double? = nil,
+        fatPer100: Double? = nil,
+        carbsPer100: Double? = nil
+    ) async -> ProductVariant? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let trimmedBrand = brand?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let variant = ProductVariant(
+            householdID: householdID,
+            productID: product.id,
+            name: trimmed,
+            brand: (trimmedBrand?.isEmpty == true) ? nil : trimmedBrand,
+            caloriesPer100: caloriesPer100,
+            proteinPer100: proteinPer100,
+            fatPer100: fatPer100,
+            carbsPer100: carbsPer100
+        )
+        do {
+            try await productVariantRepository.save(variant)
+            await load()
+            return variant
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
+    func toggleDefaultVariant(_ variant: ProductVariant) async {
+        let nextID: UUID? = variant.isDefaultChoice ? nil : variant.id
+        do {
+            try await productVariantRepository.setDefaultChoice(
+                variantID: nextID,
+                forProductID: variant.productID,
+                householdID: householdID
+            )
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func deleteVariant(_ variant: ProductVariant) async {
+        guard variant.householdID != nil else { return }
+        do {
+            try await productVariantRepository.delete(id: variant.id)
+            await load()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func adjustQuantity(for item: FridgeProductDisplayItem, direction: Int) async {
+        let updated = CostAndDeductionEngine.quickAdjustFridgeItem(
+            item.fridgeItem,
+            baseUnit: item.product.baseUnit,
+            direction: direction
+        )
+
+        do {
+            try await fridgeRepository.upsert(updated)
+            if updated.quantityInBaseUnit <= 0 {
+                lastRemovedBanner = PantryRemovalBanner(
+                    item: item.fridgeItem,
+                    product: item.product,
+                    kind: .finished
+                )
+            }
+            await load()
+            await onFridgeChanged()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func markItemFinished(_ item: FridgeProductDisplayItem, allowUndo: Bool = true) async {
+        var updated = item.fridgeItem
+        updated.quantityInBaseUnit = 0
+        updated.updatedAt = Date()
+
+        do {
+            try await fridgeRepository.upsert(updated)
+            if allowUndo {
+                lastRemovedBanner = PantryRemovalBanner(
+                    item: item.fridgeItem,
+                    product: item.product,
+                    kind: .finished
+                )
+            } else {
+                lastRemovedBanner = nil
+            }
+            await load()
+            await onFridgeChanged()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func addRemovedItemToShoppingList() async {
+        guard let banner = lastRemovedBanner, !banner.addedToShopping else { return }
+
+        do {
+            let start = Calendar.current.startOfDay(for: Date())
+            let end = Calendar.current.date(byAdding: .day, value: 30, to: start) ?? start
+
+            async let slotsTask = mealPlanRepository.fetchSlots(householdID: householdID, from: start, to: end)
+            async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
+            async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
+            async let manualTask = shoppingRepository.fetchManualItems(householdID: householdID)
+
+            let (slots, recipes, currentFridge, existingItems) = try await (slotsTask, recipesTask, fridgeTask, manualTask)
+            let recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
+            let productsByID = Dictionary(uniqueKeysWithValues: allProducts.map { ($0.id, $0) })
+
+            let calculation = ShoppingListCalculator.calculate(
+                mealSlots: slots,
+                recipesByID: recipesByID,
+                productsByID: productsByID,
+                fridgeItems: currentFridge,
+                preparedDishes: [],
+                manualItems: existingItems,
+                variantsByID: variantsByID,
+                storePrices: storePrices,
+                preferredStoreID: preferredStoreID
+            )
+
+            // 1. Если продукт уже попал в автодефицит из-за запланированных блюд,
+            // не создаём дублирующую ручную строку — в Покупках уже нужное количество.
+            if let deficitReq = calculation.requirements.first(where: { req in
+                req.product.id == banner.product.id &&
+                (req.variant?.id == banner.item.variantID || banner.item.variantID == nil)
+            }) {
+                lastRemovedBanner?.addedToShopping = true
+                lastRemovedBanner?.createdShoppingItemID = nil
+                lastRemovedBanner?.shoppingQuantityNote = UnitConverter.formatBaseQuantity(
+                    deficitReq.deficitInBaseUnit,
+                    baseUnit: banner.product.baseUnit
+                )
+                return
+            }
+
+            // 2. Если товар уже был в ручных покупках раньше — не дублируем и не удалим его при «Отменить».
+            let alreadyPresent = existingItems.contains {
+                $0.deletedAt == nil &&
+                !$0.isPurchased &&
+                $0.productID == banner.product.id &&
+                $0.variantID == banner.item.variantID
+            }
+            if alreadyPresent {
+                lastRemovedBanner?.addedToShopping = true
+                lastRemovedBanner?.createdShoppingItemID = nil
+                return
+            }
+
+            let defaults = CostAndDeductionEngine.defaultRestockQuantity(for: banner.product.baseUnit)
+            let restockQty = max(banner.item.quantityInBaseUnit, defaults.quantityInBaseUnit)
+            let displayUnit = banner.product.defaultDisplayUnit
+            let newItem = ShoppingListItem(
+                householdID: householdID,
+                productID: banner.product.id,
+                variantID: banner.item.variantID,
+                customName: banner.product.name,
+                quantityInBaseUnit: restockQty,
+                displayUnit: displayUnit,
+                isManual: true
+            )
+            try await shoppingRepository.save(newItem)
+            lastRemovedBanner?.addedToShopping = true
+            lastRemovedBanner?.createdShoppingItemID = newItem.id
+            lastRemovedBanner?.shoppingQuantityNote = UnitConverter.formatBaseQuantity(
+                restockQty,
+                baseUnit: banner.product.baseUnit
+            )
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -205,9 +463,13 @@ final class PantryViewModel {
 
     func removeFromFridge(_ item: FridgeProductDisplayItem, allowUndo: Bool = true) async {
         if allowUndo {
-            lastRemovedItem = (item.fridgeItem, item.product.name)
+            lastRemovedBanner = PantryRemovalBanner(
+                item: item.fridgeItem,
+                product: item.product,
+                kind: .removed
+            )
         } else {
-            lastRemovedItem = nil
+            lastRemovedBanner = nil
         }
 
         var updated = item.fridgeItem
@@ -216,29 +478,79 @@ final class PantryViewModel {
         do {
             try await fridgeRepository.upsert(updated)
             await load()
+            await onFridgeChanged()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func markItemSpoiled(_ item: FridgeProductDisplayItem, reason: WasteReason? = nil, allowUndo: Bool = true) async {
+        let now = Date()
+        let wasteRecord = CostAndDeductionEngine.makeWasteRecord(
+            householdID: householdID,
+            product: item.product,
+            fridgeItem: item.fridgeItem,
+            reason: reason,
+            wastedAt: now
+        )
+
+        var updated = item.fridgeItem
+        updated.quantityInBaseUnit = 0
+        updated.updatedAt = now
+
+        do {
+            try await wasteRepository.recordWaste(wasteRecord)
+            try await fridgeRepository.upsert(updated)
+            if allowUndo {
+                lastRemovedBanner = PantryRemovalBanner(
+                    item: item.fridgeItem,
+                    product: item.product,
+                    kind: .spoiled(wasteRecordID: wasteRecord.id)
+                )
+            } else {
+                lastRemovedBanner = nil
+            }
+            await load()
+            await onFridgeChanged()
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
     func undoLastRemoval() async {
-        guard let removed = lastRemovedItem else { return }
-        lastRemovedItem = nil
-        var restored = removed.item
+        guard let banner = lastRemovedBanner else { return }
+        lastRemovedBanner = nil
+        var restored = banner.item
         restored.updatedAt = Date()
         do {
+            if case .spoiled(let wasteID) = banner.kind {
+                try await wasteRepository.delete(id: wasteID)
+            }
+            if let createdShoppingID = banner.createdShoppingItemID {
+                try await shoppingRepository.delete(id: createdShoppingID)
+            }
             try await fridgeRepository.upsert(restored)
             await load()
+            await onFridgeChanged()
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
     func dismissUndo() {
-        lastRemovedItem = nil
+        lastRemovedBanner = nil
     }
 
-    func createCustomProduct(name: String, category: ProductCategory, baseUnit: BaseUnit) async -> Product? {
+    func createCustomProduct(
+        name: String,
+        category: ProductCategory,
+        baseUnit: BaseUnit,
+        caloriesPer100: Double? = nil,
+        proteinPer100: Double? = nil,
+        fatPer100: Double? = nil,
+        carbsPer100: Double? = nil,
+        gramsPerPiece: Double? = nil
+    ) async -> Product? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
@@ -253,7 +565,12 @@ final class PantryViewModel {
             name: trimmed,
             category: category,
             baseUnit: baseUnit,
-            defaultDisplayUnit: displayUnit
+            defaultDisplayUnit: displayUnit,
+            caloriesPer100: caloriesPer100,
+            proteinPer100: proteinPer100,
+            fatPer100: fatPer100,
+            carbsPer100: carbsPer100,
+            gramsPerPiece: gramsPerPiece
         )
 
         do {

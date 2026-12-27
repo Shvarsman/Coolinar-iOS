@@ -197,7 +197,7 @@ struct CoolinarDomainTests {
         )
 
         #expect(plan.count == 2)
-        let uniqueRecipeIDs = Set(plan.map(\.recipeID))
+        let uniqueRecipeIDs = Set(plan.compactMap(\.recipeID))
         #expect(uniqueRecipeIDs.count == 2)
     }
 
@@ -253,5 +253,1197 @@ struct CoolinarDomainTests {
         #expect(RecipeCategory(legacyRawValue: "dessert") == .desserts)
         #expect(RecipeCategory(legacyRawValue: "snack") == .other)
         #expect(RecipeCategory(legacyRawValue: "main_fish_seafood") == .mainFishSeafood)
+    }
+
+    // MARK: - NutritionEngine
+
+    @Test("Calculates recipe KBJU per serving for g/ml/piece, spoons, and skips pinch/toTaste")
+    func recipeNutritionCalculation() {
+        let chicken = Product(
+            householdID: householdID,
+            name: "Куриное филе",
+            category: .poultry,
+            baseUnit: .gram,
+            caloriesPer100: 110,
+            proteinPer100: 23,
+            fatPer100: 2,
+            carbsPer100: 0
+        )
+        let oil = Product(
+            householdID: householdID,
+            name: "Оливковое масло",
+            category: .grocery,
+            baseUnit: .milliliter,
+            caloriesPer100: 884,
+            proteinPer100: 0,
+            fatPer100: 100,
+            carbsPer100: 0
+        )
+        let egg = Product(
+            householdID: householdID,
+            name: "Яйцо куриное",
+            category: .eggs,
+            baseUnit: .piece,
+            caloriesPer100: 155,
+            proteinPer100: 12.6,
+            fatPer100: 10.6,
+            carbsPer100: 1.1,
+            gramsPerPiece: 55
+        )
+        let salt = Product(
+            householdID: householdID,
+            name: "Соль",
+            category: .spices,
+            baseUnit: .gram
+        )
+
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Курица с яйцом",
+            category: .mainPoultry,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: chicken.id, quantity: 200, unit: .gram),        // 220 kcal, 46 P, 4 F, 0 C
+                RecipeIngredient(productID: oil.id, quantity: 1, unit: .tablespoon),        // 15 ml -> 132.6 kcal, 15 F
+                RecipeIngredient(productID: egg.id, quantity: 2, unit: .piece),             // 110 g -> 170.5 kcal, 13.86 P, 11.66 F, 1.21 C
+                RecipeIngredient(productID: salt.id, quantity: 1, unit: .pinch)             // skipped
+            ]
+        )
+
+        let productsByID = [chicken.id: chicken, oil.id: oil, egg.id: egg, salt.id: salt]
+        let estimate = NutritionEngine.estimateRecipeNutrition(recipe: recipe, servings: 2, productsByID: productsByID)
+
+        #expect(estimate.hasData)
+        #expect(!estimate.hasMissingNutrition)
+        #expect(estimate.coveredIngredientsCount == 3)
+        #expect(estimate.totalExactIngredientsCount == 3)
+        #expect(abs(estimate.total.calories - 523.1) < 0.2)
+        #expect(abs(estimate.perServing.calories - 261.55) < 0.2)
+        #expect(abs(estimate.perServing.protein - 29.93) < 0.2)
+
+        // Scaling to 4 servings doubles total while keeping per-serving identical
+        let scaled = NutritionEngine.estimateRecipeNutrition(recipe: recipe, servings: 4, productsByID: productsByID)
+        #expect(abs(scaled.total.calories - 1046.2) < 0.4)
+        #expect(abs(scaled.perServing.calories - estimate.perServing.calories) < 0.01)
+    }
+
+    @Test("Marks missing nutrition when product lacks KBJU or piece weight")
+    func nutritionMissingDetection() {
+        let mystery = Product(householdID: householdID, name: "Секрет", category: .other, baseUnit: .gram)
+        let unknownPiece = Product(
+            householdID: householdID,
+            name: "Экзотика",
+            category: .fruits,
+            baseUnit: .piece,
+            caloriesPer100: 50,
+            proteinPer100: 1,
+            fatPer100: 0,
+            carbsPer100: 12
+        )
+        let apple = Product(
+            householdID: householdID,
+            name: "Яблоко",
+            category: .fruits,
+            baseUnit: .gram,
+            caloriesPer100: 52,
+            proteinPer100: 0.3,
+            fatPer100: 0.2,
+            carbsPer100: 13.8
+        )
+
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Микс",
+            category: .saladsAndAppetizers,
+            baseServings: 1,
+            ingredients: [
+                RecipeIngredient(productID: apple.id, quantity: 100, unit: .gram),
+                RecipeIngredient(productID: mystery.id, quantity: 50, unit: .gram),
+                RecipeIngredient(productID: unknownPiece.id, quantity: 1, unit: .piece)
+            ]
+        )
+
+        let estimate = NutritionEngine.estimateRecipeNutrition(
+            recipe: recipe,
+            productsByID: [apple.id: apple, mystery.id: mystery, unknownPiece.id: unknownPiece]
+        )
+
+        #expect(estimate.hasData)
+        #expect(estimate.hasMissingNutrition)
+        #expect(estimate.coveredIngredientsCount == 1)
+        #expect(estimate.totalExactIngredientsCount == 3)
+        #expect(abs(estimate.perServing.calories - 52) < 0.01)
+    }
+
+    @Test("Summarizes daily nutrition across meal slots with per-serving and total sums")
+    func dayNutritionSummary() {
+        let oats = Product(
+            householdID: householdID,
+            name: "Овсянка",
+            category: .grains,
+            baseUnit: .gram,
+            caloriesPer100: 350,
+            proteinPer100: 12,
+            fatPer100: 6,
+            carbsPer100: 62
+        )
+        let porridge = Recipe(
+            householdID: householdID,
+            title: "Каша",
+            category: .breadBaking,
+            baseServings: 2,
+            ingredients: [RecipeIngredient(productID: oats.id, quantity: 100, unit: .gram)] // 350 total, 175/serving
+        )
+
+        let now = Date()
+        let slots = [
+            MealSlot(householdID: householdID, date: now, mealType: .breakfast, recipeID: porridge.id, servings: 2),
+            MealSlot(householdID: householdID, date: now, mealType: .dinner, recipeID: porridge.id, servings: 1)
+        ]
+
+        let summary = NutritionEngine.summarizeDayNutrition(
+            slots: slots,
+            recipesByID: [porridge.id: porridge],
+            productsByID: [oats.id: oats]
+        )
+
+        #expect(summary.hasData)
+        #expect(summary.hasMultiServingSlots)
+        #expect(summary.coveredSlotsCount == 2)
+        #expect(summary.totalSlotsCount == 2)
+        #expect(abs(summary.perServingSum.calories - 350) < 0.01)
+        #expect(abs(summary.totalPlanned.calories - 525) < 0.01)
+    }
+
+    @Test("Estimates product nutrition and combines recipe with product slots in daily summary")
+    func productSlotNutritionAndDaySummary() {
+        let oats = Product(
+            householdID: householdID,
+            name: "Овсянка",
+            category: .grains,
+            baseUnit: .gram,
+            caloriesPer100: 350,
+            proteinPer100: 12,
+            fatPer100: 6,
+            carbsPer100: 62
+        )
+        let cottageCheese = Product(
+            householdID: householdID,
+            name: "Творог",
+            category: .dairy,
+            baseUnit: .gram,
+            caloriesPer100: 100,
+            proteinPer100: 18,
+            fatPer100: 2,
+            carbsPer100: 3
+        )
+        let banana = Product(
+            householdID: householdID,
+            name: "Банан",
+            category: .fruits,
+            baseUnit: .piece,
+            caloriesPer100: 90,
+            proteinPer100: 1,
+            fatPer100: 0.3,
+            carbsPer100: 23,
+            gramsPerPiece: 120
+        )
+        let unknownPiece = Product(
+            householdID: householdID,
+            name: "Фрукт без веса",
+            category: .fruits,
+            baseUnit: .piece,
+            caloriesPer100: 50,
+            proteinPer100: 1,
+            fatPer100: 0,
+            carbsPer100: 12
+        )
+        let porridge = Recipe(
+            householdID: householdID,
+            title: "Каша",
+            category: .breadBaking,
+            baseServings: 1,
+            ingredients: [RecipeIngredient(productID: oats.id, quantity: 100, unit: .gram)]
+        )
+
+        let cheeseMacros = NutritionEngine.estimateProductNutrition(product: cottageCheese, quantityInBaseUnit: 200)
+        #expect(cheeseMacros != nil)
+        #expect(abs((cheeseMacros?.calories ?? 0) - 200) < 0.01)
+        #expect(abs((cheeseMacros?.protein ?? 0) - 36) < 0.01)
+
+        let bananaMacros = NutritionEngine.estimateProductNutrition(product: banana, quantityInBaseUnit: 1)
+        #expect(bananaMacros != nil)
+        #expect(abs((bananaMacros?.calories ?? 0) - 108) < 0.01)
+
+        #expect(NutritionEngine.estimateProductNutrition(product: unknownPiece, quantityInBaseUnit: 1) == nil)
+
+        let now = Date()
+        let slots = [
+            MealSlot(householdID: householdID, date: now, mealType: .breakfast, recipeID: porridge.id, servings: 1),
+            MealSlot(householdID: householdID, date: now, mealType: .snack, productID: cottageCheese.id, productQuantityInBaseUnit: 200, servings: 1, status: .consumed),
+            MealSlot(householdID: householdID, date: now, mealType: .snack, productID: banana.id, productQuantityInBaseUnit: 1, servings: 1, status: .planned)
+        ]
+
+        let summary = NutritionEngine.summarizeDayNutrition(
+            slots: slots,
+            recipesByID: [porridge.id: porridge],
+            productsByID: [oats.id: oats, cottageCheese.id: cottageCheese, banana.id: banana]
+        )
+
+        #expect(summary.coveredSlotsCount == 3)
+        #expect(summary.totalSlotsCount == 3)
+        #expect(abs(summary.perServingSum.calories - 658) < 0.01)
+        #expect(abs(summary.totalPlanned.calories - 658) < 0.01)
+    }
+
+    @Test("Calculates shopping deficit for planned product slots and deducts/restores fridge stock")
+    func productSlotShoppingDeficitAndDeduction() {
+        let milk = Product(householdID: householdID, name: "Молоко", category: .dairy, baseUnit: .milliliter)
+        let banana = Product(householdID: householdID, name: "Банан", category: .fruits, baseUnit: .piece)
+        let fridgeItems = [
+            FridgeItem(householdID: householdID, productID: milk.id, quantityInBaseUnit: 150, lastPricePerBaseUnit: 0.004)
+        ]
+
+        let now = Date()
+        let slots = [
+            MealSlot(householdID: householdID, date: now, mealType: .snack, productID: milk.id, productQuantityInBaseUnit: 300, servings: 1, status: .planned),
+            MealSlot(householdID: householdID, date: now, mealType: .snack, productID: banana.id, productQuantityInBaseUnit: 2, servings: 1, status: .consumed)
+        ]
+
+        let result = ShoppingListCalculator.calculate(
+            mealSlots: slots,
+            recipesByID: [:],
+            productsByID: [milk.id: milk, banana.id: banana],
+            fridgeItems: fridgeItems,
+            preparedDishes: [],
+            manualItems: []
+        )
+
+        #expect(result.requirements.count == 1)
+        #expect(result.requirements[0].product.id == milk.id)
+        #expect(abs(result.requirements[0].deficitInBaseUnit - 150) < 0.01)
+
+        let deducted = CostAndDeductionEngine.deductProduct(productID: milk.id, quantityInBaseUnit: 100, fridgeItems: fridgeItems)
+        #expect(abs((deducted?.quantityInBaseUnit ?? -1) - 50) < 0.01)
+
+        let clamped = CostAndDeductionEngine.deductProduct(productID: milk.id, quantityInBaseUnit: 500, fridgeItems: fridgeItems)
+        #expect((clamped?.quantityInBaseUnit ?? -1) == 0)
+
+        let restored = CostAndDeductionEngine.restoreProduct(productID: milk.id, quantityInBaseUnit: 100, fridgeItems: fridgeItems)
+        #expect(abs((restored?.quantityInBaseUnit ?? -1) - 250) < 0.01)
+    }
+
+    @Test("Calculates weekly budget progress, remaining per day, and forecast states")
+    func weeklyBudgetProgressAndForecast() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        // Среда, 24 декабря 2025 (3-й день недели Пн–Вс, осталось 5 дней включая сегодня)
+        let wednesday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 24, hour: 12))!
+        let monday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 22, hour: 10))!
+        let lastSunday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 21, hour: 18))!
+
+        let bounds = BudgetEngine.periodBounds(for: .week, now: wednesday, calendar: calendar)
+        #expect(bounds.totalDays == 7)
+        #expect(bounds.elapsedDays == 3)
+        #expect(bounds.remainingDaysIncludingToday == 5)
+
+        let recordsOnTrack = [
+            PurchaseRecord(householdID: householdID, itemName: "Прошлая неделя", quantityInBaseUnit: 1, totalPrice: 90, pricePerBaseUnit: 90, purchasedAt: lastSunday),
+            PurchaseRecord(householdID: householdID, itemName: "Хлеб", quantityInBaseUnit: 1, totalPrice: 30, pricePerBaseUnit: 30, purchasedAt: monday)
+        ]
+        let onTrack = BudgetEngine.summarize(
+            period: .week,
+            limit: 100,
+            records: recordsOnTrack,
+            plannedRemainingCost: 20,
+            now: wednesday,
+            calendar: calendar
+        )
+        #expect(abs(onTrack.actualSpent - 30) < 0.01)
+        #expect(abs((onTrack.remainingTotal ?? 0) - 70) < 0.01)
+        #expect(abs((onTrack.remainingPerDay ?? 0) - 14) < 0.01)
+        #expect(abs(onTrack.paceProjection - 70) < 0.01)
+        #expect(abs(onTrack.planProjection - 50) < 0.01)
+        #expect(abs(onTrack.projectedTotal - 70) < 0.01)
+        #expect(onTrack.healthState == .onTrack)
+
+        let recordsWarning = [
+            PurchaseRecord(householdID: householdID, itemName: "Закупка", quantityInBaseUnit: 1, totalPrice: 60, pricePerBaseUnit: 60, purchasedAt: monday)
+        ]
+        let warning = BudgetEngine.summarize(
+            period: .week,
+            limit: 100,
+            records: recordsWarning,
+            plannedRemainingCost: 0,
+            now: wednesday,
+            calendar: calendar
+        )
+        #expect(abs(warning.paceProjection - 140) < 0.01)
+        #expect(warning.healthState == .warning)
+
+        let recordsExceeded = [
+            PurchaseRecord(householdID: householdID, itemName: "Большая закупка", quantityInBaseUnit: 1, totalPrice: 120, pricePerBaseUnit: 120, purchasedAt: monday)
+        ]
+        let exceeded = BudgetEngine.summarize(
+            period: .week,
+            limit: 100,
+            records: recordsExceeded,
+            plannedRemainingCost: 0,
+            now: wednesday,
+            calendar: calendar
+        )
+        #expect(abs((exceeded.remainingTotal ?? 0) - (-20)) < 0.01)
+        #expect((exceeded.remainingPerDay ?? -1) == 0)
+        #expect(exceeded.healthState == .exceeded)
+    }
+
+    @Test("Calculates monthly budget summary, handles no limit, and uses plan projection when spent is zero")
+    func monthlyBudgetAndNoLimitSummary() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let firstOfMonth = calendar.date(from: DateComponents(year: 2025, month: 12, day: 1, hour: 12))!
+        let prevMonth = calendar.date(from: DateComponents(year: 2025, month: 11, day: 30, hour: 20))!
+
+        let records = [
+            PurchaseRecord(householdID: householdID, itemName: "Ноябрь", quantityInBaseUnit: 1, totalPrice: 200, pricePerBaseUnit: 200, purchasedAt: prevMonth)
+        ]
+
+        let noLimit = BudgetEngine.summarize(
+            period: .month,
+            limit: nil,
+            records: records,
+            plannedRemainingCost: 150,
+            now: firstOfMonth,
+            calendar: calendar
+        )
+        #expect(noLimit.bounds.totalDays == 31)
+        #expect(noLimit.bounds.elapsedDays == 1)
+        #expect(noLimit.bounds.remainingDaysIncludingToday == 31)
+        #expect(noLimit.actualSpent == 0)
+        #expect(noLimit.healthState == .noLimit)
+        #expect(abs(noLimit.projectedTotal - 150) < 0.01)
+    }
+
+    @Test("Creates waste record loss with automatic expiry reason and summarizes losses per period")
+    func wasteRecordLossAndPeriodSummary() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let wednesday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 24, hour: 12))!
+        let yesterday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 23, hour: 10))!
+        let lastWeek = calendar.date(from: DateComponents(year: 2025, month: 12, day: 18, hour: 10))!
+
+        let cheese = Product(householdID: householdID, name: "Сыр", category: .cheese, baseUnit: .gram)
+        let expiredItem = FridgeItem(
+            householdID: householdID,
+            productID: cheese.id,
+            quantityInBaseUnit: 250,
+            lastPricePerBaseUnit: 0.02, // 20 BYN/kg -> 5 BYN
+            expiresAt: yesterday
+        )
+        let expiredWaste = CostAndDeductionEngine.makeWasteRecord(
+            householdID: householdID,
+            product: cheese,
+            fridgeItem: expiredItem,
+            wastedAt: wednesday,
+            calendar: calendar
+        )
+        #expect(expiredWaste.reason == .expired)
+        #expect(abs(expiredWaste.estimatedLoss - 5) < 0.01)
+
+        let milk = Product(householdID: householdID, name: "Молоко", category: .dairy, baseUnit: .milliliter)
+        let unpricedItem = FridgeItem(householdID: householdID, productID: milk.id, quantityInBaseUnit: 500)
+        let unpricedWaste = CostAndDeductionEngine.makeWasteRecord(
+            householdID: householdID,
+            product: milk,
+            fridgeItem: unpricedItem,
+            wastedAt: wednesday,
+            calendar: calendar
+        )
+        #expect(unpricedWaste.reason == .spoiled)
+        #expect(unpricedWaste.estimatedLoss == 0)
+
+        let lastWeekWaste = WasteRecord(
+            householdID: householdID,
+            productID: milk.id,
+            itemName: "Молоко",
+            quantityInBaseUnit: 1000,
+            estimatedLoss: 3,
+            reason: .spoiled,
+            wastedAt: lastWeek
+        )
+        let deletedWaste = WasteRecord(
+            householdID: householdID,
+            productID: milk.id,
+            itemName: "Удалённое",
+            quantityInBaseUnit: 100,
+            estimatedLoss: 10,
+            reason: .other,
+            wastedAt: wednesday,
+            deletedAt: wednesday
+        )
+
+        let weekly = BudgetEngine.summarizeWaste(
+            period: .week,
+            records: [expiredWaste, unpricedWaste, lastWeekWaste, deletedWaste],
+            actualSpent: 50,
+            now: wednesday,
+            calendar: calendar
+        )
+        #expect(weekly.itemCount == 2)
+        #expect(abs(weekly.totalLoss - 5) < 0.01)
+        #expect(abs((weekly.shareOfSpent ?? 0) - 0.1) < 0.001)
+
+        let monthly = BudgetEngine.summarizeWaste(
+            period: .month,
+            records: [expiredWaste, unpricedWaste, lastWeekWaste, deletedWaste],
+            actualSpent: 80,
+            now: wednesday,
+            calendar: calendar
+        )
+        #expect(monthly.itemCount == 3)
+        #expect(abs(monthly.totalLoss - 8) < 0.01)
+        #expect(abs((monthly.shareOfSpent ?? 0) - 0.1) < 0.001)
+    }
+
+    @Test("Plans grouped expiration notifications with lead days fallback and filtering")
+    func expirationNotificationsGroupingAndFallback() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = calendar.date(from: DateComponents(year: 2025, month: 12, day: 20, hour: 12))!
+        let in3Days = calendar.date(from: DateComponents(year: 2025, month: 12, day: 23, hour: 9))!
+        let tomorrow = calendar.date(from: DateComponents(year: 2025, month: 12, day: 21, hour: 9))!
+        let yesterday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 19, hour: 9))!
+
+        let milk = Product(householdID: householdID, name: "Молоко", category: .dairy, baseUnit: .milliliter)
+        let yogurt = Product(householdID: householdID, name: "Йогурт", category: .dairy, baseUnit: .gram)
+        let berry = Product(householdID: householdID, name: "Ягода", category: .berries, baseUnit: .gram)
+        let cheese = Product(householdID: householdID, name: "Сыр", category: .cheese, baseUnit: .gram)
+        let empty = Product(householdID: householdID, name: "Пусто", category: .other, baseUnit: .gram)
+
+        let productsByID = [
+            milk.id: milk,
+            yogurt.id: yogurt,
+            berry.id: berry,
+            cheese.id: cheese,
+            empty.id: empty
+        ]
+
+        let items = [
+            FridgeItem(householdID: householdID, productID: milk.id, quantityInBaseUnit: 500, expiresAt: in3Days),
+            FridgeItem(householdID: householdID, productID: yogurt.id, quantityInBaseUnit: 200, expiresAt: in3Days),
+            FridgeItem(householdID: householdID, productID: berry.id, quantityInBaseUnit: 150, expiresAt: tomorrow),
+            FridgeItem(householdID: householdID, productID: cheese.id, quantityInBaseUnit: 100, expiresAt: yesterday),
+            FridgeItem(householdID: householdID, productID: empty.id, quantityInBaseUnit: 0, expiresAt: in3Days),
+            FridgeItem(householdID: householdID, productID: milk.id, quantityInBaseUnit: 200, expiresAt: in3Days, deletedAt: now)
+        ]
+
+        // Выключенные уведомления -> пустой список
+        let disabled = ExpirationNotificationPlanner.buildNotifications(
+            fridgeItems: items,
+            productsByID: productsByID,
+            settings: ExpirationNotificationSettings(isEnabled: false, leadDays: 2, reminderHour: 10, reminderMinute: 0),
+            now: now,
+            calendar: calendar
+        )
+        #expect(disabled.isEmpty)
+
+        // Включённые с leadDays = 2 в 10:00:
+        // - berry (tomorrow): 2 дня назад (19.12) и 1 день назад (20.12 10:00) уже в прошлом -> fallback на утро дня истечения (21.12 10:00)
+        // - milk + yogurt (in3Days): сгруппированы в 1 уведомление на 21.12 10:00!
+        let planned = ExpirationNotificationPlanner.buildNotifications(
+            fridgeItems: items,
+            productsByID: productsByID,
+            settings: ExpirationNotificationSettings(isEnabled: true, leadDays: 2, reminderHour: 10, reminderMinute: 0),
+            now: now,
+            calendar: calendar
+        )
+        #expect(planned.count == 1)
+        #expect(planned[0].id == "coolinar.expiry.2025-12-21")
+        #expect(planned[0].productNames == ["Йогурт", "Молоко", "Ягода"])
+        #expect(planned[0].title == "Истекает срок у 3 продуктов")
+
+        // Разные даты и проверка maxNotifications
+        let in5Days = calendar.date(from: DateComponents(year: 2025, month: 12, day: 25, hour: 9))!
+        let twoDates = [
+            FridgeItem(householdID: householdID, productID: milk.id, quantityInBaseUnit: 500, expiresAt: in3Days),
+            FridgeItem(householdID: householdID, productID: cheese.id, quantityInBaseUnit: 100, expiresAt: in5Days)
+        ]
+        let limited = ExpirationNotificationPlanner.buildNotifications(
+            fridgeItems: twoDates,
+            productsByID: productsByID,
+            settings: ExpirationNotificationSettings(isEnabled: true, leadDays: 1, reminderHour: 10, reminderMinute: 0),
+            now: now,
+            calendar: calendar,
+            maxNotifications: 1
+        )
+        #expect(limited.count == 1)
+        #expect(limited[0].id == "coolinar.expiry.2025-12-22")
+        #expect(limited[0].title == "Завтра истекает срок годности")
+    }
+
+    // MARK: - MenuTemplateEngine (TC-A27)
+
+    @Test("Repeats recipe and product slots on selected weekdays and copies previous week without duplicates")
+    func menuTemplateRepeatAndCopyPreviousWeek() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        // Среда 24 декабря 2025 (неделя Пн 22.12 – Вс 28.12)
+        let wednesday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 24, hour: 10))!
+        let monday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 22, hour: 0))!
+        let prevMonday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 15, hour: 0))!
+        let prevWednesday = calendar.date(from: DateComponents(year: 2025, month: 12, day: 17, hour: 0))!
+        let now = calendar.date(from: DateComponents(year: 2025, month: 12, day: 24, hour: 12))!
+
+        let weekdays = MenuTemplateEngine.weekDates(for: [1, 2, 3, 4, 5], around: wednesday, calendar: calendar)
+        #expect(weekdays.count == 5)
+        #expect(calendar.isDate(weekdays[0], inSameDayAs: monday))
+        #expect(calendar.isDate(weekdays[4], inSameDayAs: calendar.date(byAdding: .day, value: 4, to: monday)!))
+
+        let recipeID = UUID()
+        let productID = UUID()
+        let sourceRecipeSlot = MealSlot(
+            householdID: householdID,
+            date: wednesday,
+            mealType: .breakfast,
+            recipeID: recipeID,
+            servings: 2,
+            status: .cooked,
+            preparedDishID: UUID()
+        )
+        let repeatedRecipe = MenuTemplateEngine.repeatSlot(
+            sourceRecipeSlot,
+            on: weekdays,
+            existingSlots: [sourceRecipeSlot],
+            now: now,
+            calendar: calendar
+        )
+        // Среда уже существует -> 4 новых слота (Пн, Вт, Чт, Пт) со сброшенным статусом и новым UUID
+        #expect(repeatedRecipe.count == 4)
+        #expect(repeatedRecipe.allSatisfy { $0.id != sourceRecipeSlot.id && $0.status == .planned && $0.preparedDishID == nil && $0.recipeID == recipeID && $0.servings == 2 })
+
+        let sourceProductSlot = MealSlot(
+            householdID: householdID,
+            date: monday,
+            mealType: .snack,
+            productID: productID,
+            productQuantityInBaseUnit: 150,
+            servings: 1,
+            status: .consumed
+        )
+        let repeatedProduct = MenuTemplateEngine.repeatSlot(
+            sourceProductSlot,
+            on: [monday, wednesday],
+            existingSlots: [sourceProductSlot],
+            now: now,
+            calendar: calendar
+        )
+        #expect(repeatedProduct.count == 1)
+        #expect(repeatedProduct[0].productID == productID)
+        #expect(repeatedProduct[0].productQuantityInBaseUnit == 150)
+        #expect(repeatedProduct[0].status == .planned)
+
+        // Копирование прошлой недели (+7 дней, удалённые пропускаются, дубликаты пропускаются)
+        let prevMonSlot = MealSlot(
+            householdID: householdID,
+            date: prevMonday,
+            mealType: .lunch,
+            recipeID: recipeID,
+            servings: 2,
+            status: .cooked
+        )
+        let prevWedDeleted = MealSlot(
+            householdID: householdID,
+            date: prevWednesday,
+            mealType: .dinner,
+            recipeID: recipeID,
+            servings: 2,
+            status: .planned,
+            deletedAt: now
+        )
+        let prevWedProduct = MealSlot(
+            householdID: householdID,
+            date: prevWednesday,
+            mealType: .snack,
+            productID: productID,
+            productQuantityInBaseUnit: 200,
+            servings: 1,
+            status: .consumed
+        )
+        let alreadyOnCurrentMon = MealSlot(
+            householdID: householdID,
+            date: monday,
+            mealType: .lunch,
+            recipeID: recipeID,
+            servings: 2,
+            status: .planned
+        )
+
+        let allSlots = [prevMonSlot, prevWedDeleted, prevWedProduct, alreadyOnCurrentMon]
+        let copied = MenuTemplateEngine.copyPreviousWeek(around: wednesday, allSlots: allSlots, now: now, calendar: calendar)
+        #expect(copied.count == 1)
+        #expect(copied[0].productID == productID)
+        #expect(copied[0].productQuantityInBaseUnit == 200)
+        #expect(copied[0].status == .planned)
+        #expect(calendar.isDate(copied[0].date, inSameDayAs: wednesday))
+
+        // Повторный вызов идемпотентен -> 0 новых записей
+        let copiedAgain = MenuTemplateEngine.copyPreviousWeek(around: wednesday, allSlots: allSlots + copied, now: now, calendar: calendar)
+        #expect(copiedAgain.isEmpty)
+    }
+
+    // MARK: - RecipeTextParser (TC-A29)
+
+    @Test("Parses structured Russian and English recipes and unstructured text with catalog matching")
+    func recipeTextParserExtractsTitleIngredientsAndSteps() {
+        let chicken = Product(householdID: householdID, name: "Куриное филе", nameEn: "Chicken breast", category: .poultry, baseUnit: .gram)
+        let egg = Product(householdID: householdID, name: "Яйцо куриное", nameEn: "Egg", category: .eggs, baseUnit: .piece)
+        let milk = Product(householdID: householdID, name: "Молоко", nameEn: "Milk", category: .dairy, baseUnit: .milliliter)
+        let salt = Product(householdID: householdID, name: "Соль", nameEn: "Salt", category: .spices, baseUnit: .gram)
+        let pepper = Product(householdID: householdID, name: "Чёрный перец", nameEn: "Black pepper", category: .spices, baseUnit: .gram)
+        let apple = Product(householdID: householdID, name: "Яблоко", nameEn: "Apple", category: .fruits, baseUnit: .gram)
+        let banana = Product(householdID: householdID, name: "Банан", nameEn: "Banana", category: .fruits, baseUnit: .gram)
+        let catalog = [chicken, egg, milk, salt, pepper, apple, banana]
+
+        // 1. Структурированный русский рецепт
+        let russianText = """
+        Омлет с курицей
+        3 порции
+        Время приготовления: 1 ч 15 мин
+        Нежный завтрак на всю семью.
+
+        Ингредиенты:
+        - Куриного филе — 300 г
+        • Яйца — 2 шт
+        0,5 л молока
+        Соль по вкусу
+        1/2 ч. л. чёрного перца
+        Драконий фрукт — 100 г
+
+        Приготовление:
+        1. Нарезать куриное филе кубиками.
+        2) Взбить яйца с молоком и специями.
+        Шаг 3: Обжарить всё до готовности.
+        """
+        let ruDraft = RecipeTextParser.parse(russianText, products: catalog)
+        #expect(ruDraft.title == "Омлет с курицей")
+        #expect(ruDraft.servings == 3)
+        #expect(ruDraft.prepTimeMinutes == 75)
+        #expect(ruDraft.descriptionText == "Нежный завтрак на всю семью.")
+        #expect(ruDraft.ingredients.count == 6)
+
+        #expect(ruDraft.ingredients[0].matchedProductID == chicken.id)
+        #expect(ruDraft.ingredients[0].quantity == 300)
+        #expect(ruDraft.ingredients[0].unit == .gram)
+
+        #expect(ruDraft.ingredients[1].matchedProductID == egg.id)
+        #expect(ruDraft.ingredients[1].quantity == 2)
+        #expect(ruDraft.ingredients[1].unit == .piece)
+
+        #expect(ruDraft.ingredients[2].matchedProductID == milk.id)
+        #expect(abs(ruDraft.ingredients[2].quantity - 0.5) < 0.01)
+        #expect(ruDraft.ingredients[2].unit == .liter)
+
+        #expect(ruDraft.ingredients[3].matchedProductID == salt.id)
+        #expect(ruDraft.ingredients[3].unit == .toTaste)
+
+        #expect(ruDraft.ingredients[4].matchedProductID == pepper.id)
+        #expect(abs(ruDraft.ingredients[4].quantity - 0.5) < 0.01)
+        #expect(ruDraft.ingredients[4].unit == .teaspoon)
+
+        #expect(ruDraft.ingredients[5].matchedProductID == nil)
+        #expect(ruDraft.ingredients[5].parsedName == "Драконий фрукт")
+
+        #expect(ruDraft.steps == [
+            "Нарезать куриное филе кубиками.",
+            "Взбить яйца с молоком и специями.",
+            "Обжарить всё до готовности."
+        ])
+
+        // 2. Английский рецепт (матчинг по nameEn)
+        let englishText = """
+        Apple Smoothie
+        Servings: 2
+        Ingredients:
+        Apple - 200 g
+        Banana - 150 g
+        Steps:
+        1. Slice fruits
+        2. Blend until smooth
+        """
+        let enDraft = RecipeTextParser.parse(englishText, products: catalog)
+        #expect(enDraft.title == "Apple Smoothie")
+        #expect(enDraft.servings == 2)
+        #expect(enDraft.ingredients.count == 2)
+        #expect(enDraft.ingredients[0].matchedProductID == apple.id)
+        #expect(enDraft.ingredients[1].matchedProductID == banana.id)
+        #expect(enDraft.steps.count == 2)
+
+        // 3. Рецепт без заголовков секций и пустая строка
+        let plainText = """
+        Фруктовый перекус
+        Яблоко 150 г
+        Банан 100 г
+        1. Нарезать фрукты и подавать охлаждёнными.
+        """
+        let plainDraft = RecipeTextParser.parse(plainText, products: catalog)
+        #expect(plainDraft.title == "Фруктовый перекус")
+        #expect(plainDraft.ingredients.count == 2)
+        #expect(plainDraft.ingredients[0].matchedProductID == apple.id)
+        #expect(plainDraft.ingredients[1].matchedProductID == banana.id)
+        #expect(plainDraft.steps == ["Нарезать фрукты и подавать охлаждёнными."])
+
+        #expect(RecipeTextParser.parse("   \n  ", products: catalog).isEmpty)
+    }
+
+    // MARK: - Pantry Quick Actions (TC-A31)
+
+    @Test("Adjusts pantry quantities with unit-aware steps, clamps at zero, and returns restock defaults")
+    func pantryQuickAdjustmentAndRestockDefaults() {
+        #expect(CostAndDeductionEngine.quickAdjustmentStep(for: .gram) == 100)
+        #expect(CostAndDeductionEngine.quickAdjustmentStep(for: .milliliter) == 100)
+        #expect(CostAndDeductionEngine.quickAdjustmentStep(for: .piece) == 1)
+
+        let appleID = UUID()
+        let milkID = UUID()
+        let eggID = UUID()
+        let now = Date()
+
+        let appleItem = FridgeItem(householdID: householdID, productID: appleID, quantityInBaseUnit: 500)
+        let applePlus = CostAndDeductionEngine.quickAdjustFridgeItem(appleItem, baseUnit: .gram, direction: 1, now: now)
+        let appleMinus = CostAndDeductionEngine.quickAdjustFridgeItem(appleItem, baseUnit: .gram, direction: -1, now: now)
+        #expect(applePlus.quantityInBaseUnit == 600)
+        #expect(appleMinus.quantityInBaseUnit == 400)
+        #expect(applePlus.updatedAt == now)
+
+        let milkItem = FridgeItem(householdID: householdID, productID: milkID, quantityInBaseUnit: 50)
+        let milkClamped = CostAndDeductionEngine.quickAdjustFridgeItem(milkItem, baseUnit: .milliliter, direction: -1, now: now)
+        #expect(milkClamped.quantityInBaseUnit == 0)
+
+        let eggItem = FridgeItem(householdID: householdID, productID: eggID, quantityInBaseUnit: 2)
+        #expect(CostAndDeductionEngine.quickAdjustFridgeItem(eggItem, baseUnit: .piece, direction: 1, now: now).quantityInBaseUnit == 3)
+        #expect(CostAndDeductionEngine.quickAdjustFridgeItem(eggItem, baseUnit: .piece, direction: -1, now: now).quantityInBaseUnit == 1)
+
+        let gramRestock = CostAndDeductionEngine.defaultRestockQuantity(for: .gram)
+        #expect(gramRestock.quantityInBaseUnit == 500 && gramRestock.displayUnit == .gram)
+        let mlRestock = CostAndDeductionEngine.defaultRestockQuantity(for: .milliliter)
+        #expect(mlRestock.quantityInBaseUnit == 1000 && mlRestock.displayUnit == .liter)
+        let pcsRestock = CostAndDeductionEngine.defaultRestockQuantity(for: .piece)
+        #expect(pcsRestock.quantityInBaseUnit == 1 && pcsRestock.displayUnit == .piece)
+    }
+
+    // MARK: - Chronological Availability (TC-A33)
+
+    @Test("Reserves pantry stock chronologically across days and meal types without mutating fridge items")
+    func chronologicalAvailabilityReservesStockAcrossDays() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = calendar.date(from: DateComponents(year: 2025, month: 12, day: 20, hour: 12))!
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
+        let dayAfter = calendar.date(byAdding: .day, value: 2, to: today)!
+
+        let apple = Product(householdID: householdID, name: "Яблоко", category: .fruits, baseUnit: .piece)
+        let chicken = Product(householdID: householdID, name: "Куриное филе", category: .poultry, baseUnit: .gram)
+        let productsByID = [apple.id: apple, chicken.id: chicken]
+
+        let charlotte = Recipe(
+            householdID: householdID,
+            title: "Шарлотка",
+            category: .breadBaking,
+            baseServings: 1,
+            ingredients: [RecipeIngredient(productID: apple.id, quantity: 3, unit: .piece)]
+        )
+        let chickenDish = Recipe(
+            householdID: householdID,
+            title: "Курица",
+            category: .mainPoultry,
+            baseServings: 1,
+            ingredients: [RecipeIngredient(productID: chicken.id, quantity: 200, unit: .gram)]
+        )
+        let recipesByID = [charlotte.id: charlotte, chickenDish.id: chickenDish]
+
+        let fridge = [
+            FridgeItem(householdID: householdID, productID: apple.id, quantityInBaseUnit: 3),
+            FridgeItem(householdID: householdID, productID: chicken.id, quantityInBaseUnit: 300)
+        ]
+
+        // 1. Вчерашний, приготовленный и удалённый слоты НЕ должны отбирать остаток у будущих планов
+        let yesterdaySlot = MealSlot(householdID: householdID, date: yesterday, mealType: .snack, productID: apple.id, productQuantityInBaseUnit: 2, status: .planned)
+        let cookedSlot = MealSlot(householdID: householdID, date: today, mealType: .breakfast, productID: apple.id, productQuantityInBaseUnit: 3, status: .consumed)
+        let deletedSlot = MealSlot(householdID: householdID, date: today, mealType: .lunch, productID: apple.id, productQuantityInBaseUnit: 3, status: .planned, deletedAt: today)
+
+        // 2. Яблоки: завтра шарлотка (3 шт) -> ready, послезавтра яблоко (1 шт) -> missing
+        let tomorrowCharlotte = MealSlot(householdID: householdID, date: tomorrow, mealType: .dinner, recipeID: charlotte.id, servings: 1, status: .planned)
+        let dayAfterApple = MealSlot(householdID: householdID, date: dayAfter, mealType: .snack, productID: apple.id, productQuantityInBaseUnit: 1, status: .planned)
+
+        // 3. Курица: в один день завтрак (200 г) бронирует раньше ужина (200 г)
+        let breakfastChicken = MealSlot(householdID: householdID, date: tomorrow, mealType: .breakfast, recipeID: chickenDish.id, servings: 1, status: .planned)
+        let dinnerChicken = MealSlot(householdID: householdID, date: tomorrow, mealType: .dinner, recipeID: chickenDish.id, servings: 1, status: .planned)
+
+        let availability = CostAndDeductionEngine.evaluateChronologicalAvailability(
+            slots: [yesterdaySlot, cookedSlot, deletedSlot, dayAfterApple, dinnerChicken, tomorrowCharlotte, breakfastChicken],
+            recipesByID: recipesByID,
+            productsByID: productsByID,
+            fridgeItems: fridge,
+            from: today,
+            calendar: calendar
+        )
+
+        #expect(availability[yesterdaySlot.id] == nil)
+        #expect(availability[cookedSlot.id] == nil)
+        #expect(availability[deletedSlot.id] == nil)
+
+        #expect(availability[tomorrowCharlotte.id] == .readyToCook)
+        #expect(availability[dayAfterApple.id] == .missingIngredients(count: 1))
+        #expect(availability[breakfastChicken.id] == .readyToCook)
+        #expect(availability[dinnerChicken.id] == .missingIngredients(count: 1))
+
+        // Реальные остатки не изменились
+        #expect(fridge[0].quantityInBaseUnit == 3)
+        #expect(fridge[1].quantityInBaseUnit == 300)
+    }
+
+    // MARK: - Product Variants (TC-A35)
+
+    @Test("Supports Any vs strict ProductVariant in recipes, pantry deduction, shopping deficit, and nutrition")
+    func productVariantsInRecipesPantryShoppingAndNutrition() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = calendar.date(from: DateComponents(year: 2025, month: 12, day: 20, hour: 12))!
+        let soon = calendar.date(byAdding: .day, value: 1, to: today)!
+        let later = calendar.date(byAdding: .day, value: 5, to: today)!
+
+        let milk = Product(
+            householdID: householdID,
+            name: "Молоко коровье",
+            category: .dairy,
+            baseUnit: .milliliter,
+            caloriesPer100: 60,
+            proteinPer100: 3.0,
+            fatPer100: 3.2,
+            carbsPer100: 4.7
+        )
+        let milk15 = ProductVariant(
+            householdID: householdID,
+            productID: milk.id,
+            name: "1.5%",
+            caloriesPer100: 45,
+            proteinPer100: 3.0,
+            fatPer100: 1.5,
+            carbsPer100: 4.8,
+            isDefaultChoice: true
+        )
+        let milk25 = ProductVariant(
+            householdID: householdID,
+            productID: milk.id,
+            name: "2.5%",
+            caloriesPer100: 54,
+            proteinPer100: 2.9,
+            fatPer100: 2.5,
+            carbsPer100: 4.8
+        )
+        let milk32 = ProductVariant(
+            householdID: householdID,
+            productID: milk.id,
+            name: "3.2%",
+            caloriesPer100: 60,
+            proteinPer100: 3.0,
+            fatPer100: 3.2,
+            carbsPer100: 4.7
+        )
+        let productsByID = [milk.id: milk]
+        let variantsByID = [milk15.id: milk15, milk25.id: milk25, milk32.id: milk32]
+
+        // В холодильнике: 3.2% (истекает раньше, 200 мл) и 1.5% (истекает позже, 500 мл). Молока 2.5% нет!
+        let fridge = [
+            FridgeItem(householdID: householdID, productID: milk.id, variantID: milk32.id, quantityInBaseUnit: 200, expiresAt: soon),
+            FridgeItem(householdID: householdID, productID: milk.id, variantID: milk15.id, quantityInBaseUnit: 500, expiresAt: later)
+        ]
+
+        let anyMilkRecipe = Recipe(
+            householdID: householdID,
+            title: "Каша на любом молоке",
+            category: .breadBaking,
+            baseServings: 1,
+            ingredients: [RecipeIngredient(productID: milk.id, variantID: nil, quantity: 300, unit: .milliliter)]
+        )
+        let strictMilkRecipe = Recipe(
+            householdID: householdID,
+            title: "Кофе на 2.5%",
+            category: .drinksNonAlcohol,
+            baseServings: 1,
+            ingredients: [RecipeIngredient(productID: milk.id, variantID: milk25.id, quantity: 200, unit: .milliliter)]
+        )
+
+        // 1. «Любое» молоко покрывается суммой (200 + 500 = 700 мл), а строгое 2.5% даёт missing
+        let anyEstimate = CostAndDeductionEngine.estimateRecipeCost(recipe: anyMilkRecipe, servings: 1, productsByID: productsByID, fridgeItems: fridge, variantsByID: variantsByID)
+        let strictEstimate = CostAndDeductionEngine.estimateRecipeCost(recipe: strictMilkRecipe, servings: 1, productsByID: productsByID, fridgeItems: fridge, variantsByID: variantsByID)
+        #expect(anyEstimate.availability == .readyToCook)
+        #expect(strictEstimate.availability == .missingIngredients(count: 1))
+
+        // 2. Списание «Любое» тратит сначала 3.2% (ближайший срок годности: 200 мл), потом 100 мл из 1.5%
+        let deducted = CostAndDeductionEngine.deductIngredients(dishes: [(recipe: anyMilkRecipe, servings: 1)], productsByID: productsByID, fridgeItems: fridge)
+        let deductedByVariant = Dictionary(uniqueKeysWithValues: deducted.map { ($0.variantID, $0.quantityInBaseUnit) })
+        #expect(deductedByVariant[milk32.id] == 0)
+        #expect(deductedByVariant[milk15.id] == 400)
+
+        // 3. Покупки: строгое 2.5% образует дефицит «Молоко коровье (2.5%)», даже если дома есть 700 мл другого молока
+        let slotStrict = MealSlot(householdID: householdID, date: soon, mealType: .breakfast, recipeID: strictMilkRecipe.id, servings: 1, status: .planned)
+        let slotAny = MealSlot(householdID: householdID, date: soon, mealType: .lunch, recipeID: anyMilkRecipe.id, servings: 1, status: .planned)
+        let shopping = ShoppingListCalculator.calculate(
+            mealSlots: [slotStrict, slotAny],
+            recipesByID: [strictMilkRecipe.id: strictMilkRecipe, anyMilkRecipe.id: anyMilkRecipe],
+            productsByID: productsByID,
+            fridgeItems: fridge,
+            preparedDishes: [],
+            manualItems: [],
+            variantsByID: variantsByID
+        )
+        #expect(shopping.requirements.count == 1)
+        #expect(shopping.requirements[0].variant?.id == milk25.id)
+        #expect(shopping.requirements[0].displayName == "Молоко коровье (2.5%)")
+        #expect(shopping.requirements[0].deficitInBaseUnit == 200)
+
+        // 4. КБЖУ: строгий 2.5% -> 54 ккал/100мл (108 ккал); «Любое» -> ⭐ isDefaultChoice (1.5%, 45 ккал/100мл -> 135 ккал)
+        let strictNutrition = NutritionEngine.estimateRecipeNutrition(recipe: strictMilkRecipe, productsByID: productsByID, variantsByID: variantsByID)
+        let anyNutrition = NutritionEngine.estimateRecipeNutrition(recipe: anyMilkRecipe, productsByID: productsByID, variantsByID: variantsByID)
+        #expect(abs(strictNutrition.perServing.calories - 108) < 0.01)
+        #expect(abs(anyNutrition.perServing.calories - 135) < 0.01)
+
+        // 5. Хронологическое бронирование разделяет строгий вариант и «Любое»
+        let chrono = CostAndDeductionEngine.evaluateChronologicalAvailability(
+            slots: [slotStrict, slotAny],
+            recipesByID: [strictMilkRecipe.id: strictMilkRecipe, anyMilkRecipe.id: anyMilkRecipe],
+            productsByID: productsByID,
+            fridgeItems: fridge,
+            from: today,
+            calendar: calendar
+        )
+        #expect(chrono[slotStrict.id] == .missingIngredients(count: 1))
+        #expect(chrono[slotAny.id] == .readyToCook)
+    }
+
+    // MARK: - StorePriceEngine (TC-A37)
+
+    @Test("Resolves 3-tier price priority and summarizes cheapest store without mixing variants")
+    func storePriceResolutionAndCheapestSummary() {
+        let hitStore = Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000007")!, slug: "hit", name: "Хит!", chain: "Хит!")
+        let edostavka = Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000001")!, slug: "edostavka", name: "Едоставка (Евроопт)", chain: "Евроопт")
+        let greenStore = Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000002")!, slug: "green", name: "Green", chain: "Green")
+        let stores = [greenStore, edostavka, hitStore]
+
+        let milk = Product(householdID: householdID, name: "Молоко коровье", category: .dairy, baseUnit: .milliliter)
+        let milk15 = ProductVariant(householdID: householdID, productID: milk.id, name: "1.5%", isDefaultChoice: true)
+        let milkLF = ProductVariant(householdID: householdID, productID: milk.id, name: "Безлактозное")
+        let variantsByID = [milk15.id: milk15, milkLF.id: milkLF]
+
+        let storePrices = [
+            StoreProductPrice(storeID: hitStore.id, productID: milk.id, variantID: milk15.id, pricePerBaseUnit: 0.0020),
+            StoreProductPrice(storeID: edostavka.id, productID: milk.id, variantID: milk15.id, pricePerBaseUnit: 0.0022),
+            StoreProductPrice(storeID: greenStore.id, productID: milk.id, variantID: milk15.id, pricePerBaseUnit: 0.0024),
+            StoreProductPrice(storeID: edostavka.id, productID: milk.id, variantID: milkLF.id, pricePerBaseUnit: 0.0045),
+            StoreProductPrice(storeID: greenStore.id, productID: milk.id, variantID: milkLF.id, pricePerBaseUnit: 0.0049)
+        ]
+
+        // 1. Без личной цены и без выбранного магазина -> средняя по всем (для variantID == nil берёт ⭐ привычный 1.5%)
+        let avgPrice = StorePriceEngine.resolveUnitPrice(
+            productID: milk.id,
+            variantID: nil,
+            fridgeItems: [],
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: nil
+        )
+        #expect(avgPrice != nil)
+        #expect(abs(avgPrice! - 0.0022) < 0.00001)
+
+        // 2. С выбранным магазином Green -> берёт цену Green (0.0024)
+        let preferredPrice = StorePriceEngine.resolveUnitPrice(
+            productID: milk.id,
+            variantID: milk15.id,
+            fridgeItems: [],
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: greenStore.id
+        )
+        #expect(preferredPrice != nil)
+        #expect(abs(preferredPrice! - 0.0024) < 0.00001)
+
+        // 3. При наличии свежей личной цены -> личная цена важнее выбранного магазина
+        let fridgeWithPersonal = [
+            FridgeItem(householdID: householdID, productID: milk.id, variantID: milk15.id, quantityInBaseUnit: 500, lastPricePerBaseUnit: 0.0019)
+        ]
+        let personalPrice = StorePriceEngine.resolveUnitPrice(
+            productID: milk.id,
+            variantID: milk15.id,
+            fridgeItems: fridgeWithPersonal,
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: greenStore.id
+        )
+        #expect(personalPrice != nil)
+        #expect(abs(personalPrice! - 0.0019) < 0.00001)
+
+        // 4. Сводка строго по 1.5% не смешивается с Безлактозным и выделяет самый дешёвый магазин (Хит!)
+        let summary15 = StorePriceEngine.summarizePrices(
+            forProductID: milk.id,
+            variantID: milk15.id,
+            stores: stores,
+            storePrices: storePrices,
+            preferredStoreID: greenStore.id
+        )
+        #expect(summary15.entries.count == 3)
+        #expect(summary15.cheapestStoreID == hitStore.id)
+        #expect(summary15.entries[0].isCheapest == true)
+        #expect(summary15.entries[1].isCheapest == false)
+        #expect(summary15.entries[2].isPreferred == true)
+        #expect(abs(summary15.averagePricePerBaseUnit! - 0.0022) < 0.00001)
+
+        let summaryLF = StorePriceEngine.summarizePrices(
+            forProductID: milk.id,
+            variantID: milkLF.id,
+            stores: stores,
+            storePrices: storePrices,
+            preferredStoreID: greenStore.id
+        )
+        #expect(summaryLF.entries.count == 2)
+        #expect(summaryLF.cheapestStoreID == edostavka.id)
+        #expect(abs(summaryLF.averagePricePerBaseUnit! - 0.0047) < 0.00001)
+
+        // 5. Интеграция с CostAndDeductionEngine и ShoppingListCalculator
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Какао",
+            category: .drinksNonAlcohol,
+            baseServings: 1,
+            ingredients: [RecipeIngredient(productID: milk.id, variantID: milkLF.id, quantity: 500, unit: .milliliter)]
+        )
+        let estimate = CostAndDeductionEngine.estimateRecipeCost(
+            recipe: recipe,
+            servings: 1,
+            productsByID: [milk.id: milk],
+            fridgeItems: [],
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: edostavka.id
+        )
+        #expect(estimate.totalCost != nil)
+        #expect(abs(estimate.totalCost! - 2.25) < 0.01)
+
+        let slot = MealSlot(householdID: householdID, date: Date(), mealType: .breakfast, recipeID: recipe.id, servings: 1, status: .planned)
+        let shopping = ShoppingListCalculator.calculate(
+            mealSlots: [slot],
+            recipesByID: [recipe.id: recipe],
+            productsByID: [milk.id: milk],
+            fridgeItems: [],
+            preparedDishes: [],
+            manualItems: [],
+            variantsByID: variantsByID,
+            storePrices: storePrices,
+            preferredStoreID: edostavka.id
+        )
+        #expect(shopping.requirements.count == 1)
+        #expect(abs(shopping.estimatedTotalCost - 2.25) < 0.01)
+    }
+
+    // MARK: - ReceiptTextParser (TC-A39)
+
+    @Test("Parses Belarus receipt lines, detects store, matches variants, learns aliases, and builds commit plan")
+    func receiptTextParserMatchesStoresProductsVariantsAndAliases() {
+        let santaStore = Store(
+            id: UUID(uuidString: "50000000-0000-4000-8000-000000000006")!,
+            slug: "santa",
+            name: "Санта",
+            chain: "Санта"
+        )
+        let greenStore = Store(
+            id: UUID(uuidString: "50000000-0000-4000-8000-000000000002")!,
+            slug: "green",
+            name: "Green",
+            chain: "Green"
+        )
+        let milk = Product(householdID: householdID, name: "Молоко коровье", category: .dairy, baseUnit: .milliliter)
+        let milk25 = ProductVariant(householdID: householdID, productID: milk.id, name: "2.5%")
+        let apple = Product(householdID: householdID, name: "Яблоко", category: .fruits, baseUnit: .gram)
+
+        let rawReceipt = """
+        ООО «САНТА РИТЕЙЛ»
+        г. Минск, ул. Притыцкого 15
+        Дата: 26.12.2026
+        --------------------------------
+        МОЛОКО САВУШКИН 2,5% 900МЛ
+        2 x 2.15 = 4.30
+        ЯБЛ. ГОЛДЕН ВЕС.
+        0.750 кг x 3.80 = 2.85
+        --------------------------------
+        ИТОГО К ОПЛАТЕ: 7.15
+        СПАСИБО ЗА ПОКУПКУ!
+        """
+
+        let draft = ReceiptTextParser.parse(
+            rawReceipt,
+            products: [milk, apple],
+            variants: [milk25],
+            stores: [santaStore, greenStore]
+        )
+
+        #expect(draft.detectedStoreID == santaStore.id)
+        #expect(draft.detectedTotal == 7.15)
+        #expect(draft.detectedDate != nil)
+        #expect(draft.items.count == 2)
+
+        let milkItem = draft.items[0]
+        #expect(milkItem.matchedProductID == milk.id)
+        #expect(milkItem.matchedVariantID == milk25.id)
+        #expect(abs(milkItem.quantityInBaseUnit - 1800) < 0.01)
+        #expect(abs(milkItem.totalPrice - 4.30) < 0.01)
+
+        let appleItem = draft.items[1]
+        #expect(appleItem.matchedProductID == apple.id)
+        #expect(abs(appleItem.quantityInBaseUnit - 750) < 0.01)
+        #expect(abs(appleItem.totalPrice - 2.85) < 0.01)
+
+        let plan = ReceiptTextParser.buildCommitPlan(
+            householdID: householdID,
+            storeID: draft.detectedStoreID,
+            receiptDate: draft.detectedDate ?? Date(),
+            items: draft.items,
+            productsByID: [milk.id: milk, apple.id: apple],
+            variantsByID: [milk25.id: milk25],
+            existingFridgeItems: []
+        )
+
+        #expect(plan.updatedFridgeItems.count == 2)
+        #expect(plan.purchaseRecords.count == 2)
+        #expect(plan.storePrices.count == 2)
+        #expect(plan.storePrices.allSatisfy { $0.source == .receipt && $0.householdID == householdID && $0.storeID == santaStore.id })
+        #expect(plan.updatedVariants.count == 1)
+        #expect(!plan.updatedVariants[0].aliases.isEmpty)
+
+        // Повторное распознавание с обученным алиасом -> 100% автоузнавание
+        let reparsed = ReceiptTextParser.parse(
+            "МОЛОКО САВУШКИН 2,5% 900МЛ 2.15",
+            products: [milk, apple],
+            variants: plan.updatedVariants,
+            stores: [santaStore]
+        )
+        #expect(reparsed.items.count == 1)
+        #expect(reparsed.items[0].matchedProductID == milk.id)
+        #expect(reparsed.items[0].matchedVariantID == milk25.id)
+        #expect(reparsed.items[0].confidence == 1.0)
+
+        // Автоопределение новых торговых сетей (Копеечка, Грошык, Светофор, 7 пятниц)
+        let extraStores = [
+            Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000009")!, slug: "kopeechka", name: "Копеечка", chain: "Доброном"),
+            Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000010")!, slug: "groshyk", name: "Грошык", chain: "Евроторг"),
+            Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000011")!, slug: "svetofor", name: "Светофор", chain: "Светофор"),
+            Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000012")!, slug: "seven_fridays", name: "7 пятниц", chain: "7 пятниц"),
+            Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000008")!, slug: "evroopt", name: "Евроопт", chain: "Евроопт"),
+            Store(id: UUID(uuidString: "50000000-0000-4000-8000-000000000014")!, slug: "dobronom", name: "Доброном", chain: "Доброном")
+        ]
+        #expect(ReceiptTextParser.detectStore(from: "ЗАО «Доброном»\nМагазин «Копеечка»", stores: extraStores)?.slug == "kopeechka")
+        #expect(ReceiptTextParser.detectStore(from: "ООО «Евроторг»\nДискаунтер Грошык", stores: extraStores)?.slug == "groshyk")
+        #expect(ReceiptTextParser.detectStore(from: "Магазин Светофор\nг. Минск", stores: extraStores)?.slug == "svetofor")
+        #expect(ReceiptTextParser.detectStore(from: "ООО «ЮниСтор Групп»\n7 пятниц", stores: extraStores)?.slug == "seven_fridays")
     }
 }

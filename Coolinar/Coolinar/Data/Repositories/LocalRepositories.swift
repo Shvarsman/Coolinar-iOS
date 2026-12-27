@@ -41,6 +41,69 @@ final class LocalProductRepository: ProductRepository {
     }
 }
 
+final class LocalProductVariantRepository: ProductVariantRepository {
+    private let context: ModelContext
+    private let onLocalMutation: (() -> Void)?
+
+    init(context: ModelContext, onLocalMutation: (() -> Void)? = nil) {
+        self.context = context
+        self.onLocalMutation = onLocalMutation
+    }
+
+    func fetchAll(householdID: UUID) async throws -> [ProductVariant] {
+        let descriptor = FetchDescriptor<ProductVariantEntity>(
+            predicate: #Predicate { $0.deletedAt == nil && ($0.householdID == nil || $0.householdID == householdID) },
+            sortBy: [SortDescriptor(\.name)]
+        )
+        return try context.fetch(descriptor).map { $0.toDomain() }
+    }
+
+    func save(_ variant: ProductVariant) async throws {
+        let targetID = variant.id
+        let descriptor = FetchDescriptor<ProductVariantEntity>(predicate: #Predicate { $0.id == targetID })
+        if let existing = try context.fetch(descriptor).first {
+            existing.apply(from: variant)
+        } else {
+            context.insert(ProductVariantEntity(from: variant))
+        }
+        try context.save()
+        onLocalMutation?()
+    }
+
+    func setDefaultChoice(variantID: UUID?, forProductID productID: UUID, householdID: UUID) async throws {
+        let descriptor = FetchDescriptor<ProductVariantEntity>(
+            predicate: #Predicate {
+                $0.deletedAt == nil &&
+                $0.productID == productID &&
+                ($0.householdID == nil || $0.householdID == householdID)
+            }
+        )
+        let entities = try context.fetch(descriptor)
+        let now = Date()
+        for entity in entities {
+            let shouldBeDefault = (entity.id == variantID)
+            if entity.isDefaultChoice != shouldBeDefault {
+                entity.isDefaultChoice = shouldBeDefault
+                if entity.householdID != nil {
+                    entity.updatedAt = now
+                }
+            }
+        }
+        try context.save()
+        onLocalMutation?()
+    }
+
+    func delete(id: UUID) async throws {
+        let descriptor = FetchDescriptor<ProductVariantEntity>(predicate: #Predicate { $0.id == id })
+        if let existing = try context.fetch(descriptor).first {
+            existing.deletedAt = Date()
+            existing.updatedAt = Date()
+            try context.save()
+            onLocalMutation?()
+        }
+    }
+}
+
 final class LocalFridgeRepository: FridgeRepository {
     private let context: ModelContext
     private let onLocalMutation: (() -> Void)?
@@ -285,6 +348,48 @@ final class LocalPurchaseHistoryRepository: PurchaseHistoryRepository {
     }
 }
 
+final class LocalWasteRepository: WasteRepository {
+    private let context: ModelContext
+    private let onLocalMutation: (() -> Void)?
+
+    init(context: ModelContext, onLocalMutation: (() -> Void)? = nil) {
+        self.context = context
+        self.onLocalMutation = onLocalMutation
+    }
+
+    func fetchRecords(householdID: UUID, from startDate: Date, to endDate: Date) async throws -> [WasteRecord] {
+        let descriptor = FetchDescriptor<WasteRecordEntity>(
+            predicate: #Predicate {
+                $0.deletedAt == nil && $0.householdID == householdID && $0.wastedAt >= startDate && $0.wastedAt <= endDate
+            },
+            sortBy: [SortDescriptor(\.wastedAt, order: .reverse)]
+        )
+        return try context.fetch(descriptor).map { $0.toDomain() }
+    }
+
+    func recordWaste(_ record: WasteRecord) async throws {
+        let targetID = record.id
+        let descriptor = FetchDescriptor<WasteRecordEntity>(predicate: #Predicate { $0.id == targetID })
+        if let existing = try context.fetch(descriptor).first {
+            existing.apply(from: record)
+        } else {
+            context.insert(WasteRecordEntity(from: record))
+        }
+        try context.save()
+        onLocalMutation?()
+    }
+
+    func delete(id: UUID) async throws {
+        let descriptor = FetchDescriptor<WasteRecordEntity>(predicate: #Predicate { $0.id == id })
+        if let existing = try context.fetch(descriptor).first {
+            existing.deletedAt = Date()
+            existing.updatedAt = Date()
+            try context.save()
+            onLocalMutation?()
+        }
+    }
+}
+
 final class LocalPlannerSettingsRepository: PlannerSettingsRepository {
     private let context: ModelContext
     private let onLocalMutation: (() -> Void)?
@@ -322,5 +427,83 @@ final class LocalPlannerSettingsRepository: PlannerSettingsRepository {
         }
         try context.save()
         onLocalMutation?()
+    }
+}
+
+final class LocalStoreRepository: StoreRepository {
+    private let context: ModelContext
+
+    init(context: ModelContext) {
+        self.context = context
+    }
+
+    func fetchAll() async throws -> [Store] {
+        let descriptor = FetchDescriptor<StoreEntity>(
+            predicate: #Predicate { $0.isActive == true },
+            sortBy: [SortDescriptor(\.name)]
+        )
+        return try context.fetch(descriptor).map { $0.toDomain() }
+    }
+}
+
+final class LocalStorePriceRepository: StorePriceRepository {
+    private let context: ModelContext
+    private let onLocalMutation: (() -> Void)?
+
+    init(context: ModelContext, onLocalMutation: (() -> Void)? = nil) {
+        self.context = context
+        self.onLocalMutation = onLocalMutation
+    }
+
+    func fetchAll(householdID: UUID) async throws -> [StoreProductPrice] {
+        let descriptor = FetchDescriptor<StoreProductPriceEntity>(
+            predicate: #Predicate {
+                $0.deletedAt == nil && ($0.householdID == nil || $0.householdID == householdID)
+            }
+        )
+        return try context.fetch(descriptor).map { $0.toDomain() }
+    }
+
+    func upsert(_ price: StoreProductPrice) async throws {
+        try upsertWithoutSaving(price)
+        try context.save()
+        onLocalMutation?()
+    }
+
+    func upsertBatch(_ prices: [StoreProductPrice]) async throws {
+        guard !prices.isEmpty else { return }
+        for price in prices {
+            try upsertWithoutSaving(price)
+        }
+        try context.save()
+        onLocalMutation?()
+    }
+
+    private func upsertWithoutSaving(_ price: StoreProductPrice) throws {
+        let targetID = price.id
+        let byID = FetchDescriptor<StoreProductPriceEntity>(predicate: #Predicate { $0.id == targetID })
+        if let existing = try context.fetch(byID).first {
+            existing.apply(from: price)
+            return
+        }
+
+        let targetHousehold = price.householdID
+        let targetStore = price.storeID
+        let targetProduct = price.productID
+        let targetVariant = price.variantID
+        let byKey = FetchDescriptor<StoreProductPriceEntity>(
+            predicate: #Predicate {
+                $0.deletedAt == nil &&
+                $0.householdID == targetHousehold &&
+                $0.storeID == targetStore &&
+                $0.productID == targetProduct &&
+                $0.variantID == targetVariant
+            }
+        )
+        if let existing = try context.fetch(byKey).first {
+            existing.apply(from: price)
+        } else {
+            context.insert(StoreProductPriceEntity(from: price))
+        }
     }
 }

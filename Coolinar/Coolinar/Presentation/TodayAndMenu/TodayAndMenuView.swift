@@ -1,5 +1,12 @@
 import SwiftUI
 
+private enum AddMealSlotMode: String, CaseIterable, Identifiable {
+    case recipe = "Рецепт"
+    case product = "Продукт"
+
+    var id: String { rawValue }
+}
+
 private enum SlotSheetRequest: Identifiable {
     case add(MealType)
     case replace(MealSlotDisplayItem)
@@ -23,6 +30,10 @@ struct TodayAndMenuView: View {
     @State private var selectedDetailSlot: MealSlotDisplayItem?
     @State private var slotSheetRequest: SlotSheetRequest?
     @State private var editingServingsSlot: MealSlotDisplayItem?
+    @State private var editingProductSlot: MealSlotDisplayItem?
+    @State private var repeatingSlot: MealSlotDisplayItem?
+    @State private var toastMessage: String?
+    @State private var toastDismissTask: Task<Void, Never>?
 
     private let ruLocale = Locale(identifier: "ru_RU")
     private let weekdayHeaders = ["П", "В", "С", "Ч", "П", "С", "В"]
@@ -47,6 +58,14 @@ struct TodayAndMenuView: View {
                 daySummaryHeader
                 dayMenuCard
 
+                if viewModel.slotsForSelectedDate.isEmpty && viewModel.hasPreviousWeekSlots(around: viewModel.selectedDate) {
+                    copyPreviousWeekBanner
+                }
+
+                if !viewModel.slotsForSelectedDate.isEmpty && viewModel.dayNutritionSummary.hasData {
+                    dayNutritionCard
+                }
+
                 if !viewModel.expiringSoonItems.isEmpty {
                     expiringSection
                 }
@@ -56,6 +75,20 @@ struct TodayAndMenuView: View {
             .padding(.bottom, 16)
         }
         .background(CoolinarTheme.warmBackground)
+        .overlay(alignment: .bottom) {
+            if let toastMessage {
+                Text(toastMessage)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.black.opacity(0.82), in: Capsule())
+                    .padding(.bottom, 16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("menu.toastLabel")
+            }
+        }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(isAtRoot ? .visible : .hidden, for: .tabBar)
@@ -66,6 +99,7 @@ struct TodayAndMenuView: View {
                 } label: {
                     Image(systemName: "person.crop.circle")
                 }
+                .accessibilityIdentifier("menu.profileButton")
             }
 
             ToolbarItem(placement: .principal) {
@@ -105,6 +139,36 @@ struct TodayAndMenuView: View {
                 } label: {
                     Image(systemName: "sparkles")
                 }
+
+                Menu {
+                    Button {
+                        copyPreviousWeekAction()
+                    } label: {
+                        Label("Скопировать прошлую неделю", systemImage: "doc.on.doc")
+                    }
+                    .accessibilityIdentifier("menu.copyPrevWeekButton")
+
+                    Divider()
+
+                    Button {
+                        withAnimation(.snappy) {
+                            viewModel.shiftWeek(by: 1)
+                        }
+                    } label: {
+                        Label("Следующая неделя", systemImage: "chevron.right")
+                    }
+
+                    Button {
+                        withAnimation(.snappy) {
+                            viewModel.shiftWeek(by: -1)
+                        }
+                    } label: {
+                        Label("Прошлая неделя", systemImage: "chevron.left")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityIdentifier("menu.moreActionsButton")
             }
         }
         .task {
@@ -117,12 +181,14 @@ struct TodayAndMenuView: View {
             }
         }
         .navigationDestination(item: $selectedDetailSlot) { slotItem in
-            RecipeDetailView(
-                recipe: slotItem.recipe,
-                viewModel: recipesViewModel,
-                initialServings: slotItem.slot.servings,
-                onDidMutate: { await viewModel.load() }
-            )
+            if let recipe = slotItem.recipe {
+                RecipeDetailView(
+                    recipe: recipe,
+                    viewModel: recipesViewModel,
+                    initialServings: slotItem.slot.servings,
+                    onDidMutate: { await viewModel.load() }
+                )
+            }
         }
         .navigationDestination(isPresented: $isShowingCookingSetup) {
             CookingSetupView(viewModel: viewModel) {
@@ -149,51 +215,170 @@ struct TodayAndMenuView: View {
             )
         }
         .sheet(item: $slotSheetRequest) { request in
-            switch request {
-            case .add(let mealType):
-                AddMealSlotSheet(
-                    date: viewModel.selectedDate,
-                    initialMealType: mealType,
-                    initialServings: viewModel.settings.defaultServings,
-                    recipes: viewModel.allRecipes,
-                    productsByID: viewModel.productsByID,
-                    fridgeItems: viewModel.fridgeItems,
-                    sheetTitle: "Добавить на \(mealType.localizedTitle.lowercased())"
-                ) { chosenType, recipe, servings in
-                    await viewModel.addSlot(
+            Group {
+                switch request {
+                case .add(let mealType):
+                    AddMealSlotSheet(
                         date: viewModel.selectedDate,
-                        mealType: chosenType,
-                        recipe: recipe,
-                        servings: servings
+                        initialMealType: mealType,
+                        initialServings: viewModel.settings.defaultServings,
+                        initialMode: viewModel.allRecipes.isEmpty ? .product : .recipe,
+                        allowAddAnother: true,
+                        recipes: viewModel.allRecipes,
+                        allProducts: viewModel.allProducts,
+                        productsByID: viewModel.productsByID,
+                        fridgeItems: viewModel.fridgeItems,
+                        sheetTitle: "Добавить на \(mealType.localizedTitle.lowercased())",
+                        onSelectRecipe: { chosenType, recipe, servings in
+                            await viewModel.addSlot(
+                                date: viewModel.selectedDate,
+                                mealType: chosenType,
+                                recipe: recipe,
+                                servings: servings
+                            )
+                        },
+                        onSelectProduct: { chosenType, product, quantity, unit, deductNow in
+                            await viewModel.addProductSlot(
+                                date: viewModel.selectedDate,
+                                mealType: chosenType,
+                                product: product,
+                                quantity: quantity,
+                                unit: unit,
+                                deductFromFridgeNow: deductNow
+                            )
+                        }
                     )
-                }
-            case .replace(let existing):
-                AddMealSlotSheet(
-                    date: existing.slot.date,
-                    initialMealType: existing.slot.mealType,
-                    initialServings: existing.slot.servings,
-                    recipes: viewModel.allRecipes,
-                    productsByID: viewModel.productsByID,
-                    fridgeItems: viewModel.fridgeItems,
-                    sheetTitle: "Заменить блюдо"
-                ) { chosenType, recipe, servings in
-                    await viewModel.replaceSlot(
-                        existing.slot,
-                        with: recipe,
-                        mealType: chosenType,
-                        servings: servings
+                case .replace(let existing):
+                    AddMealSlotSheet(
+                        date: existing.slot.date,
+                        initialMealType: existing.slot.mealType,
+                        initialServings: existing.slot.servings,
+                        initialMode: existing.isProductSlot ? .product : .recipe,
+                        allowAddAnother: false,
+                        recipes: viewModel.allRecipes,
+                        allProducts: viewModel.allProducts,
+                        productsByID: viewModel.productsByID,
+                        fridgeItems: viewModel.fridgeItems,
+                        sheetTitle: existing.isProductSlot ? "Заменить продукт" : "Заменить блюдо",
+                        onSelectRecipe: { chosenType, recipe, servings in
+                            await viewModel.replaceSlot(
+                                existing.slot,
+                                with: recipe,
+                                mealType: chosenType,
+                                servings: servings
+                            )
+                        },
+                        onSelectProduct: { chosenType, product, quantity, unit, deductNow in
+                            await viewModel.replaceSlotWithProduct(
+                                existing.slot,
+                                product: product,
+                                quantity: quantity,
+                                unit: unit,
+                                mealType: chosenType,
+                                deductFromFridgeNow: deductNow
+                            )
+                        }
                     )
                 }
             }
+            .id(request.id)
         }
         .sheet(item: $editingServingsSlot) { item in
             EditSlotServingsSheet(
-                recipeTitle: item.recipe.title,
+                recipeTitle: item.title,
                 initialServings: item.slot.servings
             ) { newServings in
                 await viewModel.updateSlotServings(item.slot, servings: newServings)
             }
+            .id(item.id)
         }
+        .sheet(item: $editingProductSlot) { item in
+            if let product = item.product, let qty = item.productQuantityInBaseUnit {
+                EditProductSlotSheet(
+                    product: product,
+                    initialQuantityInBaseUnit: qty
+                ) { newQty, unit in
+                    await viewModel.updateProductSlotQuantity(
+                        item.slot,
+                        product: product,
+                        quantity: newQty,
+                        unit: unit
+                    )
+                }
+                .id(item.id)
+            }
+        }
+        .sheet(item: $repeatingSlot) { item in
+            RepeatSlotSheet(
+                item: item,
+                existingSlots: viewModel.allSlots
+            ) { weekdays in
+                let count = await viewModel.repeatSlot(item.slot, onWeekdays: weekdays)
+                if count > 0 {
+                    showToast("Добавлено в меню: \(count)")
+                } else {
+                    showToast("На выбранные дни уже добавлено")
+                }
+            }
+            .id(item.id)
+        }
+    }
+
+    private func showToast(_ message: String) {
+        toastDismissTask?.cancel()
+        withAnimation(.snappy) {
+            toastMessage = message
+        }
+        toastDismissTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3.0))
+            guard !Task.isCancelled else { return }
+            withAnimation(.snappy) {
+                toastMessage = nil
+            }
+        }
+    }
+
+    private func copyPreviousWeekAction() {
+        Task {
+            let count = await viewModel.copyPreviousWeekMenu()
+            if count > 0 {
+                showToast("Скопировано с прошлой недели: \(count)")
+            } else if viewModel.hasPreviousWeekSlots(around: viewModel.selectedDate) {
+                showToast("Все блюда прошлой недели уже добавлены")
+            } else {
+                showToast("На прошлой неделе нет запланированных блюд")
+            }
+        }
+    }
+
+    private var copyPreviousWeekBanner: some View {
+        Button {
+            copyPreviousWeekAction()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "doc.on.doc")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(CoolinarTheme.olive)
+
+                Text("Скопировать прошлую неделю")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(
+                CoolinarTheme.olive.opacity(0.08),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("menu.copyPrevWeekBanner")
     }
 
     // MARK: - Компактный календарь со свайпом
@@ -427,32 +612,52 @@ struct TodayAndMenuView: View {
     private func compactMealSlotRow(_ item: MealSlotDisplayItem) -> some View {
         HStack(spacing: 10) {
             Button {
-                selectedDetailSlot = item
+                if item.isProductSlot {
+                    editingProductSlot = item
+                } else {
+                    selectedDetailSlot = item
+                }
             } label: {
                 HStack(spacing: 10) {
-                    if let path = item.recipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
-                        RecipeImageView(path: path, contentMode: .fill)
+                    if let recipe = item.recipe {
+                        if let path = recipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+                            RecipeImageView(path: path, contentMode: .fill)
+                                .frame(width: 42, height: 42)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        } else {
+                            ZStack {
+                                CoolinarTheme.olive.opacity(0.10)
+                                DishCategoryIllustration(category: recipe.category, isAccent: true)
+                                    .scaleEffect(0.55)
+                            }
                             .frame(width: 42, height: 42)
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    } else {
+                        }
+                    } else if let product = item.product {
                         ZStack {
-                            CoolinarTheme.olive.opacity(0.10)
-                            DishCategoryIllustration(category: item.recipe.category, isAccent: true)
-                                .scaleEffect(0.55)
+                            CoolinarTheme.olive.opacity(0.08)
+                            ProductIconView(
+                                iconName: product.iconName,
+                                category: product.category,
+                                size: 30
+                            )
                         }
                         .frame(width: 42, height: 42)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.recipe.title)
+                        Text(item.title)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(item.availability == .cooked ? .secondary : .primary)
                             .strikethrough(item.availability == .cooked)
                             .lineLimit(1)
 
                         HStack(spacing: 6) {
-                            Text("\(item.slot.servings) порц.")
+                            Text(item.subtitleQuantityText)
+                            if let kcal = item.caloriesPerServing, kcal > 0 {
+                                Text("• \(kcal) ккал")
+                            }
                             if let cost = item.estimatedCost, cost > 0 {
                                 Text("• ~\(Int(cost.rounded())) \(CoolinarCurrency.currentSymbol)")
                             }
@@ -463,11 +668,13 @@ struct TodayAndMenuView: View {
 
                     Spacer(minLength: 4)
 
-                    compactStatusBadge(item.availability)
+                    compactStatusBadge(item.availability, isProductSlot: item.isProductSlot)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("menu.slot.\(item.title)")
+            .accessibilityValue(item.availability.title)
 
             Menu {
                 slotActionsMenu(for: item)
@@ -477,6 +684,7 @@ struct TodayAndMenuView: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 26, height: 26)
             }
+            .accessibilityIdentifier("menu.slotMenu.\(item.title)")
         }
         .padding(.vertical, 3)
         .contextMenu {
@@ -486,25 +694,60 @@ struct TodayAndMenuView: View {
 
     @ViewBuilder
     private func slotActionsMenu(for item: MealSlotDisplayItem) -> some View {
-        Button {
-            Task { await viewModel.toggleSlotCooked(item) }
-        } label: {
-            Label(
-                item.slot.status.isCooked ? "Вернуть в план" : "Отметить приготовленным",
-                systemImage: item.slot.status.isCooked ? "arrow.uturn.backward" : "checkmark.circle"
-            )
-        }
+        if item.isProductSlot {
+            Button {
+                Task { await viewModel.toggleSlotCooked(item) }
+            } label: {
+                Label(
+                    item.slot.status.isCooked ? "Вернуть в план" : "Отметить съеденным",
+                    systemImage: item.slot.status.isCooked ? "arrow.uturn.backward" : "checkmark.circle"
+                )
+            }
 
-        Button {
-            editingServingsSlot = item
-        } label: {
-            Label("Изменить порции", systemImage: "person.2")
-        }
+            Button {
+                editingProductSlot = item
+            } label: {
+                Label("Изменить количество", systemImage: "scalemass")
+            }
 
-        Button {
-            slotSheetRequest = .replace(item)
-        } label: {
-            Label("Заменить блюдо", systemImage: "arrow.triangle.2.circlepath")
+            Button {
+                slotSheetRequest = .replace(item)
+            } label: {
+                Label("Заменить", systemImage: "arrow.triangle.2.circlepath")
+            }
+
+            Button {
+                repeatingSlot = item
+            } label: {
+                Label("Повторить на дни…", systemImage: "calendar.badge.plus")
+            }
+        } else {
+            Button {
+                Task { await viewModel.toggleSlotCooked(item) }
+            } label: {
+                Label(
+                    item.slot.status.isCooked ? "Вернуть в план" : "Отметить приготовленным",
+                    systemImage: item.slot.status.isCooked ? "arrow.uturn.backward" : "checkmark.circle"
+                )
+            }
+
+            Button {
+                editingServingsSlot = item
+            } label: {
+                Label("Изменить порции", systemImage: "person.2")
+            }
+
+            Button {
+                slotSheetRequest = .replace(item)
+            } label: {
+                Label("Заменить блюдо", systemImage: "arrow.triangle.2.circlepath")
+            }
+
+            Button {
+                repeatingSlot = item
+            } label: {
+                Label("Повторить на дни…", systemImage: "calendar.badge.plus")
+            }
         }
 
         Divider()
@@ -517,7 +760,7 @@ struct TodayAndMenuView: View {
     }
 
     @ViewBuilder
-    private func compactStatusBadge(_ availability: MealSlotAvailabilityState) -> some View {
+    private func compactStatusBadge(_ availability: MealSlotAvailabilityState, isProductSlot: Bool = false) -> some View {
         switch availability {
         case .cooked:
             Image(systemName: "checkmark.circle.fill")
@@ -531,13 +774,36 @@ struct TodayAndMenuView: View {
                 .padding(.vertical, 3)
                 .background(CoolinarTheme.sage.opacity(0.14), in: Capsule())
         case .missingIngredients(let count):
-            Text("−\(count)")
+            Text(isProductSlot ? "Нет" : "−\(count)")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(CoolinarTheme.warmAmber)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(CoolinarTheme.warmAmber.opacity(0.14), in: Capsule())
         }
+    }
+
+    // MARK: - Сводка КБЖУ дня
+
+    private var dayNutritionCard: some View {
+        let summary = viewModel.dayNutritionSummary
+        let subtitle: String? = {
+            if summary.hasMultiServingSlots {
+                return "На 1 порцию каждого блюда · всего \(NutritionFormatter.kcal(summary.totalPlanned.calories)) ккал"
+            }
+            if summary.coveredSlotsCount < summary.totalSlotsCount {
+                return "Учтено \(summary.coveredSlotsCount) из \(summary.totalSlotsCount) блюд"
+            }
+            return nil
+        }()
+
+        return NutritionSummaryCard(
+            title: "КБЖУ дня",
+            subtitle: subtitle,
+            macros: summary.perServingSum,
+            compact: true
+        )
+        .accessibilityIdentifier("menu.dayNutritionCard")
     }
 
     // MARK: - Компактная лента скоропортящихся продуктов
@@ -586,42 +852,66 @@ struct TodayAndMenuView: View {
     }
 }
 
-// MARK: - Шторка выбора рецепта для слота меню
+// MARK: - Шторка выбора рецепта или продукта для слота меню
 
 private struct AddMealSlotSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let date: Date
+    let allowAddAnother: Bool
     let recipes: [Recipe]
+    let allProducts: [Product]
     let productsByID: [UUID: Product]
     let fridgeItems: [FridgeItem]
     let sheetTitle: String
-    let onSelect: (MealType, Recipe, Int) async -> Void
+    let onSelectRecipe: (MealType, Recipe, Int) async -> Void
+    let onSelectProduct: (MealType, Product, Double, MeasurementUnit, Bool) async -> Void
 
+    @State private var addMode: AddMealSlotMode
     @State private var mealType: MealType
     @State private var servings: Int
     @State private var searchText = ""
     @State private var onlyReadyToCook = false
     @State private var onlyFavorites = false
 
+    @State private var selectedProduct: Product?
+    @State private var productQuantity: Double = 100
+    @State private var productUnit: MeasurementUnit = .gram
+    @State private var deductFromFridgeNow = false
+
     init(
         date: Date,
         initialMealType: MealType,
         initialServings: Int,
+        initialMode: AddMealSlotMode = .recipe,
+        allowAddAnother: Bool = true,
         recipes: [Recipe],
+        allProducts: [Product],
         productsByID: [UUID: Product],
         fridgeItems: [FridgeItem],
         sheetTitle: String,
-        onSelect: @escaping (MealType, Recipe, Int) async -> Void
+        onSelectRecipe: @escaping (MealType, Recipe, Int) async -> Void,
+        onSelectProduct: @escaping (MealType, Product, Double, MeasurementUnit, Bool) async -> Void
     ) {
         self.date = date
+        self.allowAddAnother = allowAddAnother
         self.recipes = recipes
+        self.allProducts = allProducts
         self.productsByID = productsByID
         self.fridgeItems = fridgeItems
         self.sheetTitle = sheetTitle
-        self.onSelect = onSelect
+        self.onSelectRecipe = onSelectRecipe
+        self.onSelectProduct = onSelectProduct
+        _addMode = State(initialValue: initialMode)
         _mealType = State(initialValue: initialMealType)
         _servings = State(initialValue: initialServings)
+    }
+
+    private var activeFridgeByProduct: [UUID: FridgeItem] {
+        Dictionary(
+            fridgeItems.filter { $0.deletedAt == nil && $0.quantityInBaseUnit > 0 }.map { ($0.productID, $0) },
+            uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }
+        )
     }
 
     private var filteredRecipes: [RecipeDisplayItem] {
@@ -642,108 +932,425 @@ private struct AddMealSlotSheet: View {
             .filter { !onlyReadyToCook || $0.isReadyToCook }
     }
 
+    private var filteredProducts: [Product] {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return allProducts
+            .filter { $0.deletedAt == nil }
+            .filter { q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private var inFridgeProducts: [Product] {
+        let fridgeMap = activeFridgeByProduct
+        return filteredProducts.filter { fridgeMap[$0.id] != nil }
+    }
+
+    private var catalogOnlyProducts: [Product] {
+        let fridgeMap = activeFridgeByProduct
+        return filteredProducts.filter { fridgeMap[$0.id] == nil }
+    }
+
     var body: some View {
         NavigationStack {
             Group {
-                if recipes.isEmpty {
-                    ContentUnavailableView(
-                        "Нет рецептов",
-                        systemImage: "book.closed",
-                        description: Text("Добавьте рецепты на вкладке «Рецепты», чтобы планировать меню.")
-                    )
+                if let product = selectedProduct {
+                    productQuantityStep(for: product)
                 } else {
-                    List {
-                        Section {
-                            Picker("Приём пищи", selection: $mealType) {
-                                ForEach(MealType.allCases, id: \.self) { type in
-                                    Text(type.localizedTitle).tag(type)
-                                }
-                            }
-                            Stepper("Порций: \(servings)", value: $servings, in: 1...20)
-                        }
-
-                        Section {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    filterChip(title: "Могу сейчас", systemImage: "checkmark.circle", isActive: onlyReadyToCook) {
-                                        onlyReadyToCook.toggle()
-                                    }
-                                    filterChip(title: "Избранное", systemImage: "heart", isActive: onlyFavorites) {
-                                        onlyFavorites.toggle()
-                                    }
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 4)
-                            }
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                        }
-
-                        Section("Рецепты") {
-                            if filteredRecipes.isEmpty {
-                                Text("Ничего не найдено")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                ForEach(filteredRecipes) { item in
-                                    Button {
-                                        Task {
-                                            await onSelect(mealType, item.recipe, servings)
-                                            dismiss()
-                                        }
-                                    } label: {
-                                        HStack(spacing: 12) {
-                                            if let path = item.recipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
-                                                RecipeImageView(path: path, contentMode: .fill)
-                                                    .frame(width: 36, height: 36)
-                                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                            } else {
-                                                ZStack {
-                                                    CoolinarTheme.olive.opacity(0.10)
-                                                    DishCategoryIllustration(category: item.recipe.category, isAccent: true)
-                                                        .scaleEffect(0.48)
-                                                }
-                                                .frame(width: 36, height: 36)
-                                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                            }
-
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(item.recipe.title)
-                                                    .font(.body)
-                                                    .foregroundStyle(.primary)
-                                                Text(item.recipe.category.localizedTitle)
-                                                    .font(.caption)
-                                                    .foregroundStyle(.secondary)
-                                            }
-
-                                            Spacer()
-
-                                            Text(item.isReadyToCook ? "Продукты есть" : item.availabilityText)
-                                                .font(.caption.weight(.medium))
-                                                .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
-                                        }
-                                        .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityIdentifier("menu.pickRecipe.\(item.recipe.title)")
-                                }
-                            }
-                        }
-                    }
-                    .listStyle(.insetGrouped)
-                    .listSectionSpacing(8)
-                    .searchable(text: $searchText, prompt: "Поиск рецепта...")
+                    selectionList
                 }
             }
-            .navigationTitle(sheetTitle)
+            .navigationTitle(selectedProduct != nil ? "Количество" : sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { dismiss() }
-                        .foregroundStyle(.primary)
+                    Button(selectedProduct != nil ? "Назад" : "Закрыть") {
+                        if selectedProduct != nil {
+                            selectedProduct = nil
+                        } else {
+                            dismiss()
+                        }
+                    }
+                    .foregroundStyle(.primary)
                 }
             }
         }
+    }
+
+    private var selectionList: some View {
+        List {
+            Section {
+                Picker("Приём пищи", selection: $mealType) {
+                    ForEach(MealType.allCases, id: \.self) { type in
+                        Text(type.localizedTitle).tag(type)
+                    }
+                }
+
+                Picker("Тип", selection: $addMode) {
+                    ForEach(AddMealSlotMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("menu.addModePicker")
+
+                if addMode == .recipe {
+                    Stepper("Порций: \(servings)", value: $servings, in: 1...20)
+                }
+            }
+
+            if addMode == .recipe {
+                recipeSections
+            } else {
+                productSections
+            }
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(8)
+        .searchable(text: $searchText, prompt: addMode == .recipe ? "Поиск рецепта..." : "Поиск продукта...")
+    }
+
+    @ViewBuilder
+    private var recipeSections: some View {
+        if recipes.isEmpty {
+            Section {
+                ContentUnavailableView(
+                    "Нет рецептов",
+                    systemImage: "book.closed",
+                    description: Text("Переключитесь на «Продукт» сверху или добавьте рецепты на вкладке «Рецепты».")
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+                .listRowBackground(Color.clear)
+            }
+        } else {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        filterChip(title: "Могу сейчас", systemImage: "checkmark.circle", isActive: onlyReadyToCook) {
+                            onlyReadyToCook.toggle()
+                        }
+                        filterChip(title: "Избранное", systemImage: "heart", isActive: onlyFavorites) {
+                            onlyFavorites.toggle()
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
+            Section("Рецепты") {
+                if filteredRecipes.isEmpty {
+                    Text("Ничего не найдено")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(filteredRecipes) { item in
+                        Button {
+                            Task {
+                                await onSelectRecipe(mealType, item.recipe, servings)
+                                dismiss()
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                if let path = item.recipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+                                    RecipeImageView(path: path, contentMode: .fill)
+                                        .frame(width: 36, height: 36)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                } else {
+                                    ZStack {
+                                        CoolinarTheme.olive.opacity(0.10)
+                                        DishCategoryIllustration(category: item.recipe.category, isAccent: true)
+                                            .scaleEffect(0.48)
+                                    }
+                                    .frame(width: 36, height: 36)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                }
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.recipe.title)
+                                        .font(.body)
+                                        .foregroundStyle(.primary)
+                                    Text(item.recipe.category.localizedTitle)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Spacer()
+
+                                Text(item.isReadyToCook ? "Продукты есть" : item.availabilityText)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("menu.pickRecipe.\(item.recipe.title)")
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var productSections: some View {
+        let fridgeMap = activeFridgeByProduct
+        let inFridge = inFridgeProducts
+        let catalogOnly = catalogOnlyProducts
+
+        if inFridge.isEmpty && catalogOnly.isEmpty {
+            Section {
+                Text("Ничего не найдено")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            if !inFridge.isEmpty {
+                Section("В запасах") {
+                    ForEach(inFridge) { product in
+                        productRow(product, fridgeItem: fridgeMap[product.id])
+                    }
+                }
+            }
+
+            if !catalogOnly.isEmpty {
+                Section("Весь каталог") {
+                    ForEach(catalogOnly) { product in
+                        productRow(product, fridgeItem: nil)
+                    }
+                }
+            }
+        }
+    }
+
+    private func productRow(_ product: Product, fridgeItem: FridgeItem?) -> some View {
+        Button {
+            selectProduct(product, isInFridge: fridgeItem != nil)
+        } label: {
+            HStack(spacing: 12) {
+                ProductIconView(
+                    iconName: product.iconName,
+                    category: product.category,
+                    size: 32
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(product.name)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                    Text(product.category.localizedTitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                if let fridgeItem {
+                    Text(UnitConverter.formatBaseQuantity(fridgeItem.quantityInBaseUnit, baseUnit: product.baseUnit))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(CoolinarTheme.olive)
+                } else {
+                    Text(product.baseUnit.localizedShortTitle)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("menu.pickProduct.\(product.name)")
+    }
+
+    private func selectProduct(_ product: Product, isInFridge: Bool) {
+        switch product.baseUnit {
+        case .gram:
+            productUnit = .gram
+            productQuantity = 100
+        case .milliliter:
+            productUnit = .milliliter
+            productQuantity = 200
+        case .piece:
+            productUnit = .piece
+            productQuantity = 1
+        }
+        deductFromFridgeNow = isInFridge && Calendar.current.isDateInToday(date)
+        selectedProduct = product
+    }
+
+    private func availableUnits(for baseUnit: BaseUnit) -> [MeasurementUnit] {
+        switch baseUnit {
+        case .gram: return [.gram, .kilogram]
+        case .milliliter: return [.milliliter, .liter]
+        case .piece: return [.piece]
+        }
+    }
+
+    private func stepAmount(for unit: MeasurementUnit) -> Double {
+        switch unit {
+        case .gram, .milliliter: return 50
+        case .kilogram, .liter: return 0.1
+        case .piece: return 1
+        default: return 1
+        }
+    }
+
+    private func productQuantityStep(for product: Product) -> some View {
+        let fridgeItem = activeFridgeByProduct[product.id]
+        let units = availableUnits(for: product.baseUnit)
+        let step = stepAmount(for: productUnit)
+        let qtyInBase = UnitConverter.toBaseUnit(
+            quantity: productQuantity,
+            from: productUnit,
+            expectedBaseUnit: product.baseUnit
+        ) ?? 0
+        let previewMacros = NutritionEngine.estimateProductNutrition(
+            product: product,
+            quantityInBaseUnit: qtyInBase
+        )
+
+        return ScrollView {
+            VStack(spacing: 16) {
+                VStack(spacing: 10) {
+                    ProductIconView(iconName: product.iconName, category: product.category, size: 78)
+
+                    Text(product.name)
+                        .font(.title3.weight(.semibold))
+                        .multilineTextAlignment(.center)
+
+                    if let fridgeItem {
+                        Text("В запасах: \(UnitConverter.formatBaseQuantity(fridgeItem.quantityInBaseUnit, baseUnit: product.baseUnit))")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(CoolinarTheme.olive)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                    } else {
+                        Text("Нет в запасах")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(CoolinarTheme.warmAmber)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(CoolinarTheme.warmAmber.opacity(0.12), in: Capsule())
+                    }
+                }
+                .padding(.top, 8)
+
+                VStack(spacing: 14) {
+                    Text("Количество")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 20) {
+                        Button {
+                            productQuantity = max(step, ((productQuantity - step) * 100).rounded() / 100)
+                        } label: {
+                            Image(systemName: "minus")
+                                .font(.title3.weight(.semibold))
+                                .frame(width: 48, height: 48)
+                                .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
+                                .foregroundStyle(CoolinarTheme.olive)
+                        }
+                        .buttonStyle(.plain)
+
+                        VStack(spacing: 2) {
+                            TextField("0", value: $productQuantity, format: .number.precision(.fractionLength(0...2)))
+                                .font(.system(size: 34, weight: .bold))
+                                .multilineTextAlignment(.center)
+                                .keyboardType(.decimalPad)
+                                .frame(minWidth: 90)
+                            Text(productUnit.localizedShortTitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Button {
+                            productQuantity = ((productQuantity + step) * 100).rounded() / 100
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.title3.weight(.semibold))
+                                .frame(width: 48, height: 48)
+                                .background(CoolinarTheme.olive, in: Circle())
+                                .foregroundStyle(.white)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if units.count > 1 {
+                        Picker("Единица", selection: $productUnit) {
+                            ForEach(units, id: \.self) { unit in
+                                Text(unit.localizedShortTitle).tag(unit)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: productUnit) { oldUnit, newUnit in
+                            if let inBase = UnitConverter.toBaseUnit(quantity: productQuantity, from: oldUnit, expectedBaseUnit: product.baseUnit),
+                               let converted = UnitConverter.fromBaseUnit(quantity: inBase, baseUnit: product.baseUnit, to: newUnit) {
+                                productQuantity = converted
+                            }
+                        }
+                    }
+                }
+                .coolinarCardStyle()
+
+                if let previewMacros {
+                    NutritionSummaryCard(
+                        title: "КБЖУ порции",
+                        macros: previewMacros,
+                        compact: true
+                    )
+                }
+
+                if fridgeItem != nil {
+                    Toggle("Сразу списать из запасов", isOn: $deductFromFridgeNow)
+                        .font(.subheadline.weight(.medium))
+                        .coolinarCardStyle()
+                }
+
+                VStack(spacing: 10) {
+                    Button {
+                        let shouldDeduct = fridgeItem != nil && deductFromFridgeNow
+                        Task {
+                            await onSelectProduct(mealType, product, productQuantity, productUnit, shouldDeduct)
+                            dismiss()
+                        }
+                    } label: {
+                        Text("Добавить")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(CoolinarTheme.olive)
+                    .disabled(productQuantity <= 0)
+                    .accessibilityIdentifier("menu.productSlot.addButton")
+
+                    if allowAddAnother {
+                        Button {
+                            let shouldDeduct = fridgeItem != nil && deductFromFridgeNow
+                            Task {
+                                await onSelectProduct(mealType, product, productQuantity, productUnit, shouldDeduct)
+                                selectedProduct = nil
+                                searchText = ""
+                            }
+                        } label: {
+                            Text("Добавить и выбрать ещё")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(CoolinarTheme.olive)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(productQuantity <= 0)
+                        .accessibilityIdentifier("menu.productSlot.addMoreButton")
+                    }
+                }
+            }
+            .padding()
+        }
+        .background(CoolinarTheme.warmBackground)
     }
 
     private func filterChip(title: String, systemImage: String, isActive: Bool, action: @escaping () -> Void) -> some View {
@@ -759,6 +1366,168 @@ private struct AddMealSlotSheet: View {
                 .foregroundStyle(isActive ? .white : .primary)
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Шторка изменения количества продукта в слоте меню
+
+private struct EditProductSlotSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let product: Product
+    @State private var quantityValue: Double
+    @State private var selectedUnit: MeasurementUnit
+    let onSave: (Double, MeasurementUnit) async -> Void
+
+    init(
+        product: Product,
+        initialQuantityInBaseUnit: Double,
+        onSave: @escaping (Double, MeasurementUnit) async -> Void
+    ) {
+        self.product = product
+        self.onSave = onSave
+        let initialUnit: MeasurementUnit = switch product.baseUnit {
+        case .gram: initialQuantityInBaseUnit >= 1000 ? .kilogram : .gram
+        case .milliliter: initialQuantityInBaseUnit >= 1000 ? .liter : .milliliter
+        case .piece: .piece
+        }
+        let converted = UnitConverter.fromBaseUnit(
+            quantity: initialQuantityInBaseUnit,
+            baseUnit: product.baseUnit,
+            to: initialUnit
+        ) ?? initialQuantityInBaseUnit
+        _selectedUnit = State(initialValue: initialUnit)
+        _quantityValue = State(initialValue: converted)
+    }
+
+    private var availableUnits: [MeasurementUnit] {
+        switch product.baseUnit {
+        case .gram: return [.gram, .kilogram]
+        case .milliliter: return [.milliliter, .liter]
+        case .piece: return [.piece]
+        }
+    }
+
+    private var stepAmount: Double {
+        switch selectedUnit {
+        case .gram, .milliliter: return 50
+        case .kilogram, .liter: return 0.1
+        case .piece: return 1
+        default: return 1
+        }
+    }
+
+    var body: some View {
+        let qtyInBase = UnitConverter.toBaseUnit(
+            quantity: quantityValue,
+            from: selectedUnit,
+            expectedBaseUnit: product.baseUnit
+        ) ?? 0
+        let previewMacros = NutritionEngine.estimateProductNutrition(
+            product: product,
+            quantityInBaseUnit: qtyInBase
+        )
+
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    VStack(spacing: 8) {
+                        ProductIconView(iconName: product.iconName, category: product.category, size: 68)
+                        Text(product.name)
+                            .font(.headline)
+                            .multilineTextAlignment(.center)
+                    }
+
+                    VStack(spacing: 14) {
+                        HStack(spacing: 20) {
+                            Button {
+                                quantityValue = max(stepAmount, ((quantityValue - stepAmount) * 100).rounded() / 100)
+                            } label: {
+                                Image(systemName: "minus")
+                                    .font(.title3.weight(.semibold))
+                                    .frame(width: 44, height: 44)
+                                    .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
+                                    .foregroundStyle(CoolinarTheme.olive)
+                            }
+                            .buttonStyle(.plain)
+
+                            VStack(spacing: 2) {
+                                TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
+                                    .font(.system(size: 32, weight: .bold))
+                                    .multilineTextAlignment(.center)
+                                    .keyboardType(.decimalPad)
+                                    .frame(minWidth: 84)
+                                Text(selectedUnit.localizedShortTitle)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Button {
+                                quantityValue = ((quantityValue + stepAmount) * 100).rounded() / 100
+                            } label: {
+                                Image(systemName: "plus")
+                                    .font(.title3.weight(.semibold))
+                                    .frame(width: 44, height: 44)
+                                    .background(CoolinarTheme.olive, in: Circle())
+                                    .foregroundStyle(.white)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        if availableUnits.count > 1 {
+                            Picker("Единица", selection: $selectedUnit) {
+                                ForEach(availableUnits, id: \.self) { unit in
+                                    Text(unit.localizedShortTitle).tag(unit)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .onChange(of: selectedUnit) { oldUnit, newUnit in
+                                if let inBase = UnitConverter.toBaseUnit(quantity: quantityValue, from: oldUnit, expectedBaseUnit: product.baseUnit),
+                                   let converted = UnitConverter.fromBaseUnit(quantity: inBase, baseUnit: product.baseUnit, to: newUnit) {
+                                    quantityValue = converted
+                                }
+                            }
+                        }
+                    }
+                    .coolinarCardStyle()
+
+                    if let previewMacros {
+                        NutritionSummaryCard(
+                            title: "КБЖУ порции",
+                            macros: previewMacros,
+                            compact: true
+                        )
+                    }
+
+                    Button {
+                        Task {
+                            await onSave(quantityValue, selectedUnit)
+                            dismiss()
+                        }
+                    } label: {
+                        Text("Сохранить")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(CoolinarTheme.olive)
+                    .disabled(quantityValue <= 0)
+                }
+                .padding()
+            }
+            .background(CoolinarTheme.warmBackground)
+            .navigationTitle("Количество")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                        .foregroundStyle(.primary)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -840,5 +1609,142 @@ private struct EditSlotServingsSheet: View {
             }
         }
         .presentationDetents([.height(240)])
+    }
+}
+
+// MARK: - Шторка повторения слота на выбранные дни недели
+
+private struct RepeatSlotSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let item: MealSlotDisplayItem
+    let existingSlots: [MealSlot]
+    let onConfirm: (Set<Int>) async -> Void
+
+    @State private var selectedWeekdays: Set<Int> = [1, 2, 3, 4, 5]
+
+    private let weekdayItems: [(iso: Int, short: String)] = [
+        (1, "Пн"), (2, "Вт"), (3, "Ср"), (4, "Чт"), (5, "Пт"), (6, "Сб"), (7, "Вс")
+    ]
+
+    private var previewNewCount: Int {
+        let dates = MenuTemplateEngine.weekDates(for: selectedWeekdays, around: item.slot.date)
+        return MenuTemplateEngine.repeatSlot(item.slot, on: dates, existingSlots: existingSlots).count
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 18) {
+                VStack(spacing: 4) {
+                    Text(item.title)
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                    Text("\(item.slot.mealType.localizedTitle) · \(item.subtitleQuantityText)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal)
+
+                HStack(spacing: 8) {
+                    presetButton("Будни (Пн–Пт)", days: [1, 2, 3, 4, 5], identifier: "menu.repeat.weekdaysPreset")
+                    presetButton("Вся неделя", days: [1, 2, 3, 4, 5, 6, 7], identifier: "menu.repeat.allWeekPreset")
+                    presetButton("Через день", days: [1, 3, 5, 7], identifier: "menu.repeat.everyOtherDayPreset")
+                }
+                .padding(.horizontal)
+
+                HStack(spacing: 6) {
+                    ForEach(weekdayItems, id: \.iso) { day in
+                        let isSelected = selectedWeekdays.contains(day.iso)
+                        Button {
+                            if isSelected {
+                                selectedWeekdays.remove(day.iso)
+                            } else {
+                                selectedWeekdays.insert(day.iso)
+                            }
+                        } label: {
+                            Text(day.short)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(isSelected ? .white : .primary)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 42)
+                                .background(
+                                    isSelected ? CoolinarTheme.olive : CoolinarTheme.cardSurface,
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal)
+
+                Text(previewLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Button {
+                    let chosen = selectedWeekdays
+                    Task {
+                        await onConfirm(chosen)
+                        dismiss()
+                    }
+                } label: {
+                    Text("Повторить")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(
+                            selectedWeekdays.isEmpty ? Color.secondary.opacity(0.4) : CoolinarTheme.olive,
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedWeekdays.isEmpty)
+                .padding(.horizontal)
+                .accessibilityIdentifier("menu.repeat.confirmButton")
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(CoolinarTheme.warmBackground)
+            .navigationTitle("Повторить на дни")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                        .foregroundStyle(.primary)
+                }
+            }
+        }
+        .presentationDetents([.height(340)])
+    }
+
+    private var previewLabel: String {
+        if selectedWeekdays.isEmpty {
+            return "Выберите хотя бы один день"
+        }
+        if previewNewCount == 0 {
+            return "На выбранные дни этот пункт уже добавлен"
+        }
+        return "Будет добавлено новых записей: \(previewNewCount)"
+    }
+
+    private func presetButton(_ title: String, days: Set<Int>, identifier: String) -> some View {
+        let isActive = selectedWeekdays == days
+        return Button {
+            selectedWeekdays = days
+        } label: {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(isActive ? .white : CoolinarTheme.olive)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(
+                    isActive ? CoolinarTheme.olive : CoolinarTheme.olive.opacity(0.12),
+                    in: Capsule()
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
     }
 }

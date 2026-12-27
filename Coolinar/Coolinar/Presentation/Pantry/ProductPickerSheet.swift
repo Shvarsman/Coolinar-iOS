@@ -1,26 +1,47 @@
 import SwiftUI
 
 struct ProductPickerSheet: View {
+    private enum CustomField: Hashable {
+        case name, gramsPerPiece, price, calories, protein, fat, carbs
+    }
+
     @Environment(\.dismiss) private var dismiss
 
     let products: [Product]
-    let onCreateCustomProduct: (String, ProductCategory, BaseUnit) async -> Product?
-    let onSelect: (Product, Double, MeasurementUnit, Double?, Date?) async -> Void
+    let variantsByProductID: [UUID: [ProductVariant]]
+    let stores: [Store]
+    let storePrices: [StoreProductPrice]
+    let preferredStoreID: UUID?
+    let onCreateCustomProduct: (String, ProductCategory, BaseUnit, Double?, Double?, Double?, Double?, Double?) async -> Product?
+    let onCreateVariant: (Product, String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?
+    let onToggleDefaultVariant: (ProductVariant) async -> Void
+    let onDeleteVariant: (ProductVariant) async -> Void
+    let onSelect: (Product, UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void
 
     @State private var searchText = ""
     @State private var selectedCategory: ProductCategory?
     @State private var selectedProduct: Product?
+    @State private var selectedInitialPricePerBaseUnit: Double?
 
     @State private var isCreatingCustom = false
     @State private var customName = ""
     @State private var customCategory: ProductCategory = .other
     @State private var customBaseUnit: BaseUnit = .gram
+    @State private var customPriceText = ""
+    @State private var customCaloriesText = ""
+    @State private var customProteinText = ""
+    @State private var customFatText = ""
+    @State private var customCarbsText = ""
+    @State private var customGramsPerPieceText = ""
+    @FocusState private var focusedCustomField: CustomField?
 
     private var filteredProducts: [Product] {
         products.filter { product in
             let matchesCat = selectedCategory == nil || product.category == selectedCategory
             let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = query.isEmpty || product.name.localizedCaseInsensitiveContains(query)
+            let matchesSearch = query.isEmpty ||
+                product.name.localizedCaseInsensitiveContains(query) ||
+                (product.nameEn?.localizedCaseInsensitiveContains(query) == true)
             return matchesCat && matchesSearch
         }
     }
@@ -31,16 +52,27 @@ struct ProductPickerSheet: View {
                 if let product = selectedProduct {
                     ProductCardEditorView(
                         product: product,
+                        variants: variantsByProductID[product.id] ?? [],
+                        stores: stores,
+                        storePrices: storePrices,
+                        preferredStoreID: preferredStoreID,
+                        initialVariantID: nil,
                         initialQuantityInBaseUnit: product.baseUnit == .piece ? 1 : 500,
-                        initialPricePerBaseUnit: nil,
+                        initialPricePerBaseUnit: selectedInitialPricePerBaseUnit,
                         initialExpiresAt: nil,
                         primaryButtonTitle: "Добавить в холодильник",
                         showDeleteButton: false,
-                        onSave: { qty, unit, pricePerBase, expiresAt in
-                            await onSelect(product, qty, unit, pricePerBase, expiresAt)
+                        onSave: { variantID, qty, unit, pricePerBase, expiresAt in
+                            await onSelect(product, variantID, qty, unit, pricePerBase, expiresAt)
                             dismiss()
-                        }
+                        },
+                        onCreateVariant: { name, brand, kcal, p, f, c in
+                            await onCreateVariant(product, name, brand, kcal, p, f, c)
+                        },
+                        onToggleDefaultVariant: onToggleDefaultVariant,
+                        onDeleteVariant: onDeleteVariant
                     )
+                    .id(product.id)
                 } else if isCreatingCustom {
                     customProductForm
                 } else {
@@ -49,11 +81,13 @@ struct ProductPickerSheet: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .coolinarKeyboardDismissable()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(selectedProduct != nil || isCreatingCustom ? "Назад" : "Закрыть") {
                         if selectedProduct != nil {
                             selectedProduct = nil
+                            selectedInitialPricePerBaseUnit = nil
                         } else if isCreatingCustom {
                             isCreatingCustom = false
                         } else {
@@ -106,6 +140,7 @@ struct ProductPickerSheet: View {
             Section {
                 ForEach(filteredProducts) { product in
                     Button {
+                        selectedInitialPricePerBaseUnit = nil
                         selectedProduct = product
                     } label: {
                         HStack(spacing: 12) {
@@ -155,9 +190,11 @@ struct ProductPickerSheet: View {
     }
 
     private var customProductForm: some View {
-        Form {
+        let standardUnitLabel = StorePriceEngine.standardUnitLabel(for: customBaseUnit)
+        return Form {
             Section("Название и категория") {
                 TextField("Например: Авокадо", text: $customName)
+                    .focused($focusedCustomField, equals: .name)
                 Picker("Категория", selection: $customCategory) {
                     ForEach(ProductCategory.allCases, id: \.self) { cat in
                         Text(cat.localizedTitle).tag(cat)
@@ -172,12 +209,64 @@ struct ProductPickerSheet: View {
                     }
                 }
                 .pickerStyle(.segmented)
+
+                if customBaseUnit == .piece {
+                    HStack {
+                        Text("Средний вес 1 шт")
+                        TextField("г", text: $customGramsPerPieceText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .focused($focusedCustomField, equals: .gramsPerPiece)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        Text("г")
+                            .foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        focusedCustomField = .gramsPerPiece
+                    }
+                }
+
+                HStack {
+                    Text("Цена за 1 \(standardUnitLabel)")
+                    TextField("Необязательно", text: $customPriceText)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .focused($focusedCustomField, equals: .price)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    Text(CoolinarCurrency.currentSymbol)
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    focusedCustomField = .price
+                }
+            }
+
+            Section("КБЖУ на 100 \(customBaseUnit == .milliliter ? "мл" : "г") (необязательно)") {
+                customMacroRow(title: "Калории", placeholder: "ккал", text: $customCaloriesText, field: .calories)
+                customMacroRow(title: "Белки", placeholder: "г", text: $customProteinText, field: .protein)
+                customMacroRow(title: "Жиры", placeholder: "г", text: $customFatText, field: .fat)
+                customMacroRow(title: "Углеводы", placeholder: "г", text: $customCarbsText, field: .carbs)
             }
 
             Section {
                 Button {
                     Task {
-                        if let created = await onCreateCustomProduct(customName, customCategory, customBaseUnit) {
+                        if let created = await onCreateCustomProduct(
+                            customName,
+                            customCategory,
+                            customBaseUnit,
+                            Self.parseOptionalDouble(customCaloriesText),
+                            Self.parseOptionalDouble(customProteinText),
+                            Self.parseOptionalDouble(customFatText),
+                            Self.parseOptionalDouble(customCarbsText),
+                            customBaseUnit == .piece ? Self.parseOptionalDouble(customGramsPerPieceText) : nil
+                        ) {
+                            let parsedStandardPrice = Self.parseOptionalDouble(customPriceText)
+                            selectedInitialPricePerBaseUnit = parsedStandardPrice.map {
+                                created.baseUnit == .piece ? $0 : $0 / 1000.0
+                            }
                             isCreatingCustom = false
                             selectedProduct = created
                         }
@@ -193,5 +282,26 @@ struct ProductPickerSheet: View {
                 .tint(CoolinarTheme.olive)
             }
         }
+    }
+
+    private func customMacroRow(title: String, placeholder: String, text: Binding<String>, field: CustomField) -> some View {
+        HStack {
+            Text(title)
+            TextField(placeholder, text: text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .focused($focusedCustomField, equals: field)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            focusedCustomField = field
+        }
+    }
+
+    private static func parseOptionalDouble(_ raw: String) -> Double? {
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard !normalized.isEmpty, let value = Double(normalized), value >= 0 else { return nil }
+        return value
     }
 }

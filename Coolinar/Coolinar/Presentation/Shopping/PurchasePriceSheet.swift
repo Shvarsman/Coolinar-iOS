@@ -10,6 +10,7 @@ struct PurchasePriceSheet: View {
     @State private var quantityValue: Double
     @State private var selectedUnit: MeasurementUnit
     @State private var totalPriceText: String
+    @FocusState private var isPriceFocused: Bool
 
     init(
         requirement: ShoppingRequirement,
@@ -32,12 +33,20 @@ struct PurchasePriceSheet: View {
         _selectedUnit = State(initialValue: displayUnit)
 
         if let price = existingPending?.totalPrice, price > 0 {
-            _totalPriceText = State(initialValue: String(Int(price.rounded())))
+            _totalPriceText = State(initialValue: Self.formatEditableAmount(price))
         } else if let est = requirement.estimatedTotalPrice, est > 0 {
-            _totalPriceText = State(initialValue: String(Int(est.rounded())))
+            _totalPriceText = State(initialValue: Self.formatEditableAmount(est))
         } else {
             _totalPriceText = State(initialValue: "")
         }
+    }
+
+    private static func formatEditableAmount(_ value: Double) -> String {
+        let rounded = (value * 100).rounded() / 100
+        if rounded.truncatingRemainder(dividingBy: 1) == 0 {
+            return String(Int(rounded))
+        }
+        return String(format: "%.2f", rounded)
     }
 
     private var availableUnits: [MeasurementUnit] {
@@ -81,7 +90,7 @@ struct PurchasePriceSheet: View {
                             category: requirement.product.category,
                             size: 72
                         )
-                        Text(requirement.product.name)
+                        Text(requirement.displayName)
                             .font(.title3.weight(.semibold))
                     }
                     .padding(.top, 4)
@@ -139,6 +148,7 @@ struct PurchasePriceSheet: View {
                             TextField("0", text: $totalPriceText)
                                 .keyboardType(.decimalPad)
                                 .font(.title2.weight(.semibold))
+                                .focused($isPriceFocused)
                                 .accessibilityIdentifier("purchase.priceField")
                             Text(CoolinarCurrency.currentSymbol)
                                 .font(.subheadline.weight(.semibold))
@@ -162,6 +172,7 @@ struct PurchasePriceSheet: View {
                 }
                 .padding()
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(CoolinarTheme.warmBackground)
             .navigationTitle("Покупка")
             .navigationBarTitleDisplayMode(.inline)
@@ -169,8 +180,14 @@ struct PurchasePriceSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Отмена") { dismiss() }
                 }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Готово") {
+                        isPriceFocused = false
+                    }
+                }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }

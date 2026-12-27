@@ -4,41 +4,87 @@ import SwiftUI
 /// (используется и в `PantryView -> ProductDetailSheet`, и в `ProductPickerSheet`).
 struct ProductCardEditorView: View {
     let product: Product
+    let variants: [ProductVariant]
+    let stores: [Store]
+    let storePrices: [StoreProductPrice]
+    let preferredStoreID: UUID?
+    let initialVariantID: UUID?
+    let initialQuantityInBaseUnit: Double
+    let initialPricePerBaseUnit: Double?
+    let initialExpiresAt: Date?
     let primaryButtonTitle: String
     let showDeleteButton: Bool
-    let onSave: (Double, MeasurementUnit, Double?, Date?) async -> Void
+    let onSave: (UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void
     let onDelete: (() async -> Void)?
+    let onMarkSpoiled: (() async -> Void)?
+    let onCreateVariant: ((String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?)?
+    let onToggleDefaultVariant: ((ProductVariant) async -> Void)?
+    let onDeleteVariant: ((ProductVariant) async -> Void)?
+    let onContentHeightChange: ((CGFloat) -> Void)?
 
+    private enum FocusField: Hashable {
+        case quantity, price
+    }
+
+    @State private var selectedVariantID: UUID?
     @State private var quantityValue: Double
     @State private var selectedUnit: MeasurementUnit
     @State private var standardUnitPriceText: String
     @State private var hasExpiration: Bool
     @State private var expirationDate: Date
     @State private var isShowingDeleteAlert = false
+    @State private var isShowingCreateVariantSheet = false
+    @State private var isStorePricesExpanded = false
+    @State private var variantPendingDelete: ProductVariant?
+    @FocusState private var focusedField: FocusField?
 
     init(
         product: Product,
+        variants: [ProductVariant] = [],
+        stores: [Store] = [],
+        storePrices: [StoreProductPrice] = [],
+        preferredStoreID: UUID? = nil,
+        initialVariantID: UUID? = nil,
         initialQuantityInBaseUnit: Double,
         initialPricePerBaseUnit: Double?,
         initialExpiresAt: Date?,
         primaryButtonTitle: String,
         showDeleteButton: Bool = false,
-        onSave: @escaping (Double, MeasurementUnit, Double?, Date?) async -> Void,
-        onDelete: (() async -> Void)? = nil
+        onSave: @escaping (UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void,
+        onDelete: (() async -> Void)? = nil,
+        onMarkSpoiled: (() async -> Void)? = nil,
+        onCreateVariant: ((String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?)? = nil,
+        onToggleDefaultVariant: ((ProductVariant) async -> Void)? = nil,
+        onDeleteVariant: ((ProductVariant) async -> Void)? = nil,
+        onContentHeightChange: ((CGFloat) -> Void)? = nil
     ) {
         self.product = product
+        self.variants = variants
+        self.stores = stores
+        self.storePrices = storePrices
+        self.preferredStoreID = preferredStoreID
+        self.initialVariantID = initialVariantID
+        self.initialQuantityInBaseUnit = initialQuantityInBaseUnit
+        self.initialPricePerBaseUnit = initialPricePerBaseUnit
+        self.initialExpiresAt = initialExpiresAt
         self.primaryButtonTitle = primaryButtonTitle
         self.showDeleteButton = showDeleteButton
         self.onSave = onSave
         self.onDelete = onDelete
+        self.onMarkSpoiled = onMarkSpoiled
+        self.onCreateVariant = onCreateVariant
+        self.onToggleDefaultVariant = onToggleDefaultVariant
+        self.onDeleteVariant = onDeleteVariant
+        self.onContentHeightChange = onContentHeightChange
 
-        let displayUnit = product.defaultDisplayUnit
+        let displayUnit = Self.resolvedDisplayUnit(for: product)
         let convertedQty = UnitConverter.fromBaseUnit(
             quantity: initialQuantityInBaseUnit,
             baseUnit: product.baseUnit,
             to: displayUnit
         ) ?? initialQuantityInBaseUnit
 
+        _selectedVariantID = State(initialValue: initialVariantID)
         _quantityValue = State(initialValue: convertedQty)
         _selectedUnit = State(initialValue: displayUnit)
 
@@ -56,6 +102,45 @@ struct ProductCardEditorView: View {
         )
     }
 
+    private static func availableUnits(for baseUnit: BaseUnit) -> [MeasurementUnit] {
+        switch baseUnit {
+        case .gram: return [.gram, .kilogram]
+        case .milliliter: return [.milliliter, .liter]
+        case .piece: return [.piece]
+        }
+    }
+
+    private static func resolvedDisplayUnit(for product: Product) -> MeasurementUnit {
+        let allowed = availableUnits(for: product.baseUnit)
+        if allowed.contains(product.defaultDisplayUnit) {
+            return product.defaultDisplayUnit
+        }
+        return allowed.first ?? .piece
+    }
+
+    private func syncStateFromInputs() {
+        let displayUnit = Self.resolvedDisplayUnit(for: product)
+        let convertedQty = UnitConverter.fromBaseUnit(
+            quantity: initialQuantityInBaseUnit,
+            baseUnit: product.baseUnit,
+            to: displayUnit
+        ) ?? initialQuantityInBaseUnit
+
+        selectedUnit = displayUnit
+        selectedVariantID = initialVariantID
+        quantityValue = convertedQty
+
+        if let pricePerBase = initialPricePerBaseUnit, pricePerBase > 0 {
+            let standardFactor: Double = product.baseUnit == .piece ? 1 : 1000
+            standardUnitPriceText = Self.formatDecimal(pricePerBase * standardFactor)
+        } else {
+            standardUnitPriceText = ""
+        }
+
+        hasExpiration = initialExpiresAt != nil
+        expirationDate = initialExpiresAt ?? (Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date())
+    }
+
     private static func formatDecimal(_ value: Double) -> String {
         let rounded = (value * 100).rounded() / 100
         if rounded.truncatingRemainder(dividingBy: 1) == 0 {
@@ -65,11 +150,7 @@ struct ProductCardEditorView: View {
     }
 
     private var availableUnits: [MeasurementUnit] {
-        switch product.baseUnit {
-        case .gram: return [.gram, .kilogram]
-        case .milliliter: return [.milliliter, .liter]
-        case .piece: return [.piece]
-        }
+        Self.availableUnits(for: product.baseUnit)
     }
 
     private var priceUnitLabel: String {
@@ -89,7 +170,26 @@ struct ProductCardEditorView: View {
         }
     }
 
+    private var selectedVariant: ProductVariant? {
+        selectedVariantID.flatMap { id in variants.first(where: { $0.id == id }) }
+    }
+
+    private var effectiveProductForNutrition: Product {
+        selectedVariant?.effectiveProduct(over: product) ?? product
+    }
+
+    private var priceSummary: ProductStorePriceSummary {
+        StorePriceEngine.summarizePrices(
+            forProductID: product.id,
+            variantID: selectedVariantID,
+            stores: stores,
+            storePrices: storePrices,
+            preferredStoreID: preferredStoreID
+        )
+    }
+
     var body: some View {
+        ScrollViewReader { scrollProxy in
         ScrollView {
             VStack(spacing: 16) {
                 // Заголовок с большой парящей SVG-иконкой
@@ -112,6 +212,93 @@ struct ProductCardEditorView: View {
                         .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
                 }
                 .padding(.top, 8)
+
+                // Блок разновидности продукта (жирность, безлактозное, марка)
+                if !variants.isEmpty || onCreateVariant != nil {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Разновидность")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if let selectedVariant, let onToggleDefaultVariant {
+                                HStack(spacing: 10) {
+                                    Button {
+                                        Task { await onToggleDefaultVariant(selectedVariant) }
+                                    } label: {
+                                        Label(
+                                            selectedVariant.isDefaultChoice ? "Привычный" : "Обычно беру",
+                                            systemImage: selectedVariant.isDefaultChoice ? "star.fill" : "star"
+                                        )
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(selectedVariant.isDefaultChoice ? CoolinarTheme.warmAmber : .secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("productCard.defaultVariantButton")
+
+                                    if selectedVariant.householdID != nil, onDeleteVariant != nil {
+                                        Button(role: .destructive) {
+                                            variantPendingDelete = selectedVariant
+                                        } label: {
+                                            Image(systemName: "trash")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(.red)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel("Удалить вариант \(selectedVariant.name)")
+                                        .accessibilityIdentifier("productCard.deleteVariantButton")
+                                    }
+                                }
+                            }
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                variantChip(title: "Обычный", isSelected: selectedVariantID == nil) {
+                                    selectedVariantID = nil
+                                }
+                                .accessibilityIdentifier("productCard.variant.none")
+
+                                ForEach(variants) { variant in
+                                    variantChip(
+                                        title: variant.isDefaultChoice ? "★ \(variant.name)" : variant.name,
+                                        isSelected: selectedVariantID == variant.id
+                                    ) {
+                                        selectedVariantID = variant.id
+                                    }
+                                    .accessibilityIdentifier("productCard.variant.\(variant.name)")
+                                    .contextMenu {
+                                        if variant.householdID != nil, onDeleteVariant != nil {
+                                            Button(role: .destructive) {
+                                                variantPendingDelete = variant
+                                            } label: {
+                                                Label("Удалить вариант", systemImage: "trash")
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if onCreateVariant != nil {
+                                    Button {
+                                        isShowingCreateVariantSheet = true
+                                    } label: {
+                                        Label("Свой", systemImage: "plus")
+                                            .font(.caption.weight(.semibold))
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                                            .foregroundStyle(CoolinarTheme.olive)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                        }
+                        .padding(.horizontal, -16)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .coolinarCardStyle()
+                }
 
                 // Блок количества (- / + и выбор единицы)
                 VStack(spacing: 16) {
@@ -137,10 +324,13 @@ struct ProductCardEditorView: View {
                                 .font(.system(size: 34, weight: .bold))
                                 .multilineTextAlignment(.center)
                                 .keyboardType(.decimalPad)
+                                .focused($focusedField, equals: .quantity)
                                 .frame(minWidth: 90)
+                                .accessibilityIdentifier("productCard.quantityField")
                             Text(selectedUnit.localizedShortTitle)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("productCard.unitLabel")
                         }
 
                         Button {
@@ -172,33 +362,153 @@ struct ProductCardEditorView: View {
                     }
                 }
                 .coolinarCardStyle()
+                .id(FocusField.quantity)
 
                 // Блок срока годности
                 VStack(alignment: .leading, spacing: 10) {
                     Toggle("Срок годности", isOn: $hasExpiration)
                         .font(.subheadline.weight(.medium))
+                        .accessibilityIdentifier("productCard.expirationToggle")
                     if hasExpiration {
                         DatePicker("Годен до", selection: $expirationDate, displayedComponents: .date)
                     }
                 }
                 .coolinarCardStyle()
 
-                // Блок цены за 1 кг / 1 л / 1 шт
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Цена за \(priceUnitLabel)")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
+                // Единый блок цены и сравнения по магазинам
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Цена за \(priceUnitLabel)")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if !priceSummary.isEmpty, let avgPrice = priceSummary.averagePricePerBaseUnit {
+                            Text("Средняя: \(StorePriceEngine.formatStandardPrice(avgPrice, baseUnit: product.baseUnit))")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("productCard.avgStorePriceLabel")
+                        }
+                    }
 
                     HStack {
-                        TextField("Не указана", text: $standardUnitPriceText)
-                            .keyboardType(.decimalPad)
-                            .font(.title3.weight(.medium))
+                        TextField(
+                            priceSummary.averagePricePerBaseUnit.map {
+                                "~\(StorePriceEngine.formatStandardValue($0, baseUnit: product.baseUnit))"
+                            } ?? "Не указана",
+                            text: $standardUnitPriceText
+                        )
+                        .keyboardType(.decimalPad)
+                        .font(.title3.weight(.medium))
+                        .focused($focusedField, equals: .price)
+                        .accessibilityIdentifier("productCard.priceField")
                         Text(CoolinarCurrency.currentSymbol)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        focusedField = .price
+                    }
+
+                    if !priceSummary.isEmpty {
+                        Divider()
+
+                        if let selectedVariant {
+                            Text("Вариант: \(selectedVariant.displayTitle)")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        } else if priceSummary.isAggregatedFromVariants {
+                            Text("По всем разновидностям")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+
+                        DisclosureGroup(isExpanded: $isStorePricesExpanded) {
+                            VStack(spacing: 8) {
+                                ForEach(priceSummary.entries) { entry in
+                                    Button {
+                                        standardUnitPriceText = StorePriceEngine.formatStandardValue(
+                                            entry.pricePerBaseUnit,
+                                            baseUnit: product.baseUnit
+                                        )
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                HStack(spacing: 6) {
+                                                    Text(entry.store.name)
+                                                        .font(.subheadline.weight(entry.isCheapest ? .semibold : .regular))
+                                                        .foregroundStyle(.primary)
+                                                    if entry.isPreferred {
+                                                        Image(systemName: "storefront.fill")
+                                                            .font(.caption2)
+                                                            .foregroundStyle(CoolinarTheme.olive)
+                                                    }
+                                                }
+                                                if entry.isHouseholdPrice {
+                                                    Text("Из ваших чеков")
+                                                        .font(.caption2)
+                                                        .foregroundStyle(.secondary)
+                                                }
+                                            }
+
+                                            Spacer()
+
+                                            if entry.isCheapest {
+                                                Text("Выгоднее")
+                                                    .font(.caption2.weight(.semibold))
+                                                    .padding(.horizontal, 8)
+                                                    .padding(.vertical, 3)
+                                                    .background(CoolinarTheme.olive.opacity(0.16), in: Capsule())
+                                                    .foregroundStyle(CoolinarTheme.olive)
+                                                    .accessibilityIdentifier("productCard.cheapestStoreBadge")
+                                            }
+
+                                            Text(StorePriceEngine.formatStandardPrice(entry.pricePerBaseUnit, baseUnit: product.baseUnit))
+                                                .font(.subheadline.weight(entry.isCheapest ? .bold : .medium))
+                                                .foregroundStyle(entry.isCheapest ? CoolinarTheme.olive : .primary)
+                                                .monospacedDigit()
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            entry.isCheapest
+                                                ? CoolinarTheme.olive.opacity(0.08)
+                                                : Color(uiColor: .tertiarySystemFill).opacity(0.55),
+                                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("productCard.storeRow.\(entry.store.slug)")
+                                }
+                            }
+                            .padding(.top, 8)
+                        } label: {
+                            Text("Сравнение по магазинам (\(priceSummary.entries.count))")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(CoolinarTheme.olive)
+                        }
+                        .tint(CoolinarTheme.olive)
+                        .accessibilityIdentifier("productCard.storePricesDisclosure")
+                    }
                 }
                 .coolinarCardStyle()
+                .id(FocusField.price)
+
+                if effectiveProductForNutrition.hasNutrition {
+                    NutritionSummaryCard(
+                        title: product.baseUnit == .milliliter ? "КБЖУ на 100 мл" : "КБЖУ на 100 г",
+                        macros: NutritionMacros(
+                            calories: effectiveProductForNutrition.caloriesPer100 ?? 0,
+                            protein: effectiveProductForNutrition.proteinPer100 ?? 0,
+                            fat: effectiveProductForNutrition.fatPer100 ?? 0,
+                            carbs: effectiveProductForNutrition.carbsPer100 ?? 0
+                        ),
+                        footerNote: product.baseUnit == .piece
+                            ? product.gramsPerPiece.map { "Средний вес 1 шт ≈ \(Int($0.rounded())) г" }
+                            : selectedVariant.map { "Вариант: \($0.displayTitle)" },
+                        compact: true
+                    )
+                }
 
                 // Кнопки действий
                 VStack(spacing: 12) {
@@ -208,7 +518,7 @@ struct ProductCardEditorView: View {
                             product.baseUnit == .piece ? val : val / 1000.0
                         }
                         Task {
-                            await onSave(quantityValue, selectedUnit, pricePerBase, hasExpiration ? expirationDate : nil)
+                            await onSave(selectedVariantID, quantityValue, selectedUnit, pricePerBase, hasExpiration ? expirationDate : nil)
                         }
                     } label: {
                         Text(primaryButtonTitle)
@@ -221,6 +531,24 @@ struct ProductCardEditorView: View {
                     .tint(CoolinarTheme.olive)
                     .accessibilityIdentifier("productCard.saveButton")
 
+                    if showDeleteButton,
+                       let onMarkSpoiled,
+                       let expiresAt = initialExpiresAt,
+                       Calendar.current.startOfDay(for: expiresAt) < Calendar.current.startOfDay(for: Date()) {
+                        Button {
+                            Task { await onMarkSpoiled() }
+                        } label: {
+                            Label("Срок истёк — списать как испорченное", systemImage: "exclamationmark.triangle.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(CoolinarTheme.warmAmber, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("productCard.spoiledBannerButton")
+                    }
+
                     if showDeleteButton, let onDelete {
                         Button(role: .destructive) {
                             isShowingDeleteAlert = true
@@ -231,18 +559,175 @@ struct ProductCardEditorView: View {
                         .padding(.top, 4)
                         .accessibilityIdentifier("productCard.deleteButton")
                         .alert("Убрать «\(product.name)»?", isPresented: $isShowingDeleteAlert) {
-                            Button("Отмена", role: .cancel) {}
                             Button("Убрать", role: .destructive) {
                                 Task { await onDelete() }
                             }
+                            if let onMarkSpoiled {
+                                Button("Испортилось / выброшено", role: .destructive) {
+                                    Task { await onMarkSpoiled() }
+                                }
+                            }
+                            Button("Отмена", role: .cancel) {}
                         } message: {
-                            Text("Продукт останется в каталоге, но его остаток дома станет 0.")
+                            Text("Если продукт испортился, его стоимость попадёт в потери бюджета.")
                         }
                     }
                 }
             }
             .padding()
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { newHeight in
+                onContentHeightChange?(newHeight)
+            }
+        }
+        .onChange(of: focusedField) { _, newField in
+            guard let newField else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(180))
+                withAnimation(.easeOut(duration: 0.25)) {
+                    scrollProxy.scrollTo(newField, anchor: .center)
+                }
+            }
+        }
         }
         .background(CoolinarTheme.warmBackground)
+        .onChange(of: product.id) { _, _ in
+            syncStateFromInputs()
+        }
+        .alert(
+            "Удалить вариант «\(variantPendingDelete?.name ?? "")»?",
+            isPresented: Binding(
+                get: { variantPendingDelete != nil },
+                set: { if !$0 { variantPendingDelete = nil } }
+            )
+        ) {
+            Button("Удалить", role: .destructive) {
+                guard let target = variantPendingDelete else { return }
+                variantPendingDelete = nil
+                Task {
+                    await onDeleteVariant?(target)
+                    if selectedVariantID == target.id {
+                        selectedVariantID = nil
+                    }
+                }
+            }
+            Button("Отмена", role: .cancel) {
+                variantPendingDelete = nil
+            }
+        } message: {
+            Text("Пользовательская разновидность будет удалена из списка.")
+        }
+        .sheet(isPresented: $isShowingCreateVariantSheet) {
+            if let onCreateVariant {
+                CreateProductVariantSheet(productName: product.name, baseUnit: product.baseUnit) { name, brand, kcal, p, f, c in
+                    if let created = await onCreateVariant(name, brand, kcal, p, f, c) {
+                        selectedVariantID = created.id
+                    }
+                }
+            }
+        }
+    }
+
+    private func variantChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(isSelected ? .semibold : .regular))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(
+                    isSelected ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                    in: Capsule()
+                )
+                .foregroundStyle(isSelected ? .white : .primary)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct CreateProductVariantSheet: View {
+    private enum Field: Hashable {
+        case name, brand, calories, protein, fat, carbs
+    }
+
+    @Environment(\.dismiss) private var dismiss
+
+    let productName: String
+    let baseUnit: BaseUnit
+    let onCreate: (String, String?, Double?, Double?, Double?, Double?) async -> Void
+
+    @State private var name = ""
+    @State private var brand = ""
+    @State private var caloriesText = ""
+    @State private var proteinText = ""
+    @State private var fatText = ""
+    @State private var carbsText = ""
+    @FocusState private var focusedField: Field?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Вариант для «\(productName)»") {
+                    TextField("Название (например: 2.5% или Безлактозное)", text: $name)
+                        .focused($focusedField, equals: .name)
+                    TextField("Марка (необязательно)", text: $brand)
+                        .focused($focusedField, equals: .brand)
+                }
+
+                Section("КБЖУ на 100 \(baseUnit == .milliliter ? "мл" : "г") (необязательно)") {
+                    macroRow(title: "Калории", placeholder: "ккал", text: $caloriesText, field: .calories)
+                    macroRow(title: "Белки", placeholder: "г", text: $proteinText, field: .protein)
+                    macroRow(title: "Жиры", placeholder: "г", text: $fatText, field: .fat)
+                    macroRow(title: "Углеводы", placeholder: "г", text: $carbsText, field: .carbs)
+                }
+            }
+            .navigationTitle("Новый вариант")
+            .navigationBarTitleDisplayMode(.inline)
+            .coolinarKeyboardDismissable()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Создать") {
+                        Task {
+                            await onCreate(
+                                name,
+                                brand,
+                                Self.parseOptionalDouble(caloriesText),
+                                Self.parseOptionalDouble(proteinText),
+                                Self.parseOptionalDouble(fatText),
+                                Self.parseOptionalDouble(carbsText)
+                            )
+                            dismiss()
+                        }
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func macroRow(title: String, placeholder: String, text: Binding<String>, field: Field) -> some View {
+        HStack {
+            Text(title)
+            TextField(placeholder, text: text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .focused($focusedField, equals: field)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            focusedField = field
+        }
+    }
+
+    private static func parseOptionalDouble(_ raw: String) -> Double? {
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard !normalized.isEmpty, let value = Double(normalized), value >= 0 else { return nil }
+        return value
     }
 }

@@ -10,6 +10,8 @@ struct RecipesView: View {
     @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: RecipesViewModel
     @State private var isShowingCreator = false
+    @State private var isShowingImportTextSheet = false
+    @State private var pendingImportedDraft: ParsedRecipeDraft?
     @State private var selectedRecipe: Recipe?
     @AppStorage("recipesLayoutMode") private var layoutModeRaw: String = RecipesLayoutMode.list.rawValue
 
@@ -26,60 +28,59 @@ struct RecipesView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            filterBar
+        ScrollView {
+            VStack(spacing: 0) {
+                filterBar
 
-            if viewModel.filteredItems.isEmpty {
-                ContentUnavailableView(
-                    emptyTitle,
-                    systemImage: "book.closed",
-                    description: Text("Нажмите «+», чтобы добавить свой первый рецепт.")
-                )
-            } else {
-                ScrollView {
-                    if layoutMode == .grid {
-                        LazyVGrid(
-                            columns: [
-                                GridItem(.flexible(), spacing: 12),
-                                GridItem(.flexible(), spacing: 12)
-                            ],
-                            spacing: 12
-                        ) {
-                            ForEach(viewModel.filteredItems) { item in
-                                Button {
-                                    selectedRecipe = item.recipe
-                                } label: {
-                                    RecipeGridCard(item: item) {
-                                        Task { await viewModel.toggleFavorite(item.recipe) }
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    recipeContextMenu(for: item.recipe)
+                if viewModel.filteredItems.isEmpty {
+                    ContentUnavailableView(
+                        emptyTitle,
+                        systemImage: "book.closed",
+                        description: Text("Нажмите «+», чтобы добавить свой первый рецепт.")
+                    )
+                    .padding(.top, 48)
+                } else if layoutMode == .grid {
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(), spacing: 12),
+                            GridItem(.flexible(), spacing: 12)
+                        ],
+                        spacing: 12
+                    ) {
+                        ForEach(viewModel.filteredItems) { item in
+                            Button {
+                                selectedRecipe = item.recipe
+                            } label: {
+                                RecipeGridCard(item: item) {
+                                    Task { await viewModel.toggleFavorite(item.recipe) }
                                 }
                             }
-                        }
-                        .padding(.horizontal)
-                        .padding(.vertical, 8)
-                    } else {
-                        LazyVStack(spacing: 12) {
-                            ForEach(viewModel.filteredItems) { item in
-                                Button {
-                                    selectedRecipe = item.recipe
-                                } label: {
-                                    RecipeListCard(item: item) {
-                                        Task { await viewModel.toggleFavorite(item.recipe) }
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    recipeContextMenu(for: item.recipe)
-                                }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                recipeContextMenu(for: item.recipe)
                             }
                         }
-                        .padding(.horizontal)
-                        .padding(.vertical, 8)
                     }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                } else {
+                    LazyVStack(spacing: 14) {
+                        ForEach(viewModel.filteredItems) { item in
+                            Button {
+                                selectedRecipe = item.recipe
+                            } label: {
+                                RecipeListCard(item: item) {
+                                    Task { await viewModel.toggleFavorite(item.recipe) }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                recipeContextMenu(for: item.recipe)
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
                 }
             }
         }
@@ -87,7 +88,7 @@ struct RecipesView: View {
         .navigationTitle("Рецепты")
         .toolbarVisibility(isAtRoot ? .visible : .hidden, for: .tabBar)
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     withAnimation(.snappy) {
                         layoutModeRaw = (layoutMode == .list ? RecipesLayoutMode.grid : RecipesLayoutMode.list).rawValue
@@ -96,9 +97,24 @@ struct RecipesView: View {
                     Image(systemName: layoutMode == .list ? "square.grid.2x2" : "list.bullet")
                 }
                 .accessibilityLabel(layoutMode == .list ? "Вид плиткой" : "Вид списком")
+            }
 
-                Button {
-                    isShowingCreator = true
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        pendingImportedDraft = nil
+                        isShowingCreator = true
+                    } label: {
+                        Label("Создать вручную", systemImage: "square.and.pencil")
+                    }
+                    .accessibilityIdentifier("recipes.addManualButton")
+
+                    Button {
+                        isShowingImportTextSheet = true
+                    } label: {
+                        Label("Импортировать из текста", systemImage: "doc.on.clipboard")
+                    }
+                    .accessibilityIdentifier("recipes.importTextButton")
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -112,12 +128,32 @@ struct RecipesView: View {
         .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
             Task { await viewModel.load() }
         }
+        .onChange(of: isShowingCreator) { _, isPresented in
+            if !isPresented {
+                pendingImportedDraft = nil
+            }
+        }
+        .sheet(
+            isPresented: $isShowingImportTextSheet,
+            onDismiss: {
+                if pendingImportedDraft != nil {
+                    isShowingCreator = true
+                }
+            }
+        ) {
+            ImportRecipeTextSheet(products: viewModel.allProducts) { draft in
+                pendingImportedDraft = draft
+            }
+            .coolinarKeyboardDismissable()
+        }
         .navigationDestination(isPresented: $isShowingCreator) {
             RecipeEditorView(
                 householdID: viewModel.householdID,
                 existingRecipe: nil,
                 products: viewModel.allProducts,
-                fridgeProductIDs: viewModel.fridgeProductIDs
+                variantsByProductID: viewModel.variantsByProductID,
+                fridgeProductIDs: viewModel.fridgeProductIDs,
+                initialDraft: pendingImportedDraft
             ) { newRecipe in
                 await viewModel.saveRecipe(newRecipe)
             }
@@ -218,73 +254,101 @@ private struct RecipeListCard: View {
     let onToggleFavorite: () -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
-            RecipeThumbnailView(
-                imagePath: item.recipe.imagePath,
-                category: item.recipe.category,
-                width: 116,
-                height: 92,
-                cornerRadius: 14
-            )
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                if let path = item.recipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {
+                    RecipeImageView(path: path, contentMode: .fill)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 140)
+                        .clipped()
+                } else {
+                    ZStack {
+                        CoolinarTheme.olive.opacity(0.08)
+                        DishCategoryIllustration(category: item.recipe.category, isAccent: true)
+                            .scaleEffect(1.25)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 140)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 140)
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 4) {
+                    Image(systemName: item.isReadyToCook ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                        .font(.caption2.weight(.semibold))
+                    Text(item.availabilityText)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(Color(uiColor: .systemBackground).opacity(0.92), in: Capsule())
+                .padding(10)
+            }
+            .overlay(alignment: .topTrailing) {
+                Button(action: onToggleFavorite) {
+                    Image(systemName: item.recipe.isFavorite ? "heart.fill" : "heart")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.olive : .primary)
+                        .frame(width: 32, height: 32)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(10)
+            }
 
             VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .top, spacing: 8) {
-                    Text(item.recipe.title)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-
-                    Spacer(minLength: 4)
-
-                    Button(action: onToggleFavorite) {
-                        Image(systemName: item.recipe.isFavorite ? "heart.fill" : "heart")
-                            .font(.body)
-                            .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.olive : .secondary)
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                HStack(spacing: 6) {
-                    Text(item.recipe.category.localizedTitle)
-                        .lineLimit(1)
-
-                    if let time = item.recipe.prepTimeMinutes {
-                        Text("• \(time) мин")
-                    }
-
-                    Text("• \(item.recipe.difficulty.localizedTitle)")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                Text(item.recipe.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                 HStack(spacing: 8) {
-                    Text(item.availabilityText)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(
-                            (item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber).opacity(0.12),
-                            in: Capsule()
-                        )
+                    Text(metaSummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
 
-                    Spacer()
+                    Spacer(minLength: 8)
 
-                    if let cost = item.formattedCostPerServing {
-                        Text(cost)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                    if item.formattedCaloriesPerServing != nil || item.formattedCostPerServing != nil {
+                        HStack(spacing: 6) {
+                            if let kcal = item.formattedCaloriesPerServing {
+                                Text(kcal)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if let cost = item.formattedCostPerServing {
+                                Text(cost)
+                                    .foregroundStyle(.primary)
+                            }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                 }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
-        .padding(12)
-        .background(
-            CoolinarTheme.cardSurface,
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        .background(CoolinarTheme.cardSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
         )
+    }
+
+    private var metaSummary: String {
+        if let time = item.recipe.prepTimeMinutes {
+            return "\(item.recipe.category.localizedTitle) • \(time) мин"
+        }
+        return "\(item.recipe.category.localizedTitle) • \(item.recipe.difficulty.localizedTitle)"
     }
 }
 
@@ -341,6 +405,10 @@ private struct RecipeGridCard: View {
                         Text(cost)
                             .fontWeight(.medium)
                             .lineLimit(1)
+                    } else if let kcal = item.formattedCaloriesPerServing {
+                        Text(kcal)
+                            .fontWeight(.medium)
+                            .lineLimit(1)
                     }
                 }
                 .font(.caption2)
@@ -364,30 +432,5 @@ private struct RecipeGridCard: View {
             in: RoundedRectangle(cornerRadius: 18, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-    }
-}
-
-private struct RecipeThumbnailView: View {
-    let imagePath: String?
-    let category: RecipeCategory
-    let width: CGFloat
-    let height: CGFloat
-    let cornerRadius: CGFloat
-
-    var body: some View {
-        if let path = imagePath, RecipeImageStorage.loadImage(at: path) != nil {
-            RecipeImageView(path: path, contentMode: .fill)
-                .frame(width: width, height: height)
-                .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        } else {
-            ZStack {
-                CoolinarTheme.olive.opacity(0.10)
-                DishCategoryIllustration(category: category, isAccent: true)
-                    .scaleEffect(min(width, height) / 72)
-            }
-            .frame(width: width, height: height)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        }
     }
 }

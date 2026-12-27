@@ -69,6 +69,10 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
     let cookingWeekdays: [Int]
     let enabledMealTypes: [String]
     let currency: String
+    let budgetPeriod: String?
+    let weeklyBudgetLimit: Double?
+    let monthlyBudgetLimit: Double?
+    let preferredStoreID: UUID?
     let updatedAt: String
 
     enum CodingKeys: String, CodingKey {
@@ -77,6 +81,10 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
         case cookingWeekdays = "cooking_weekdays"
         case enabledMealTypes = "enabled_meal_types"
         case currency
+        case budgetPeriod = "budget_period"
+        case weeklyBudgetLimit = "weekly_budget_limit"
+        case monthlyBudgetLimit = "monthly_budget_limit"
+        case preferredStoreID = "preferred_store_id"
         case updatedAt = "updated_at"
     }
 
@@ -86,7 +94,25 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
         self.cookingWeekdays = domain.cookingWeekdays
         self.enabledMealTypes = domain.enabledMealTypes.map(\.rawValue)
         self.currency = domain.currency
+        self.budgetPeriod = domain.budgetPeriod.rawValue
+        self.weeklyBudgetLimit = domain.weeklyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
+        self.monthlyBudgetLimit = domain.monthlyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
+        self.preferredStoreID = domain.preferredStoreID
         self.updatedAt = PostgresDateCodec.formatTimestamp(domain.updatedAt)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(householdID, forKey: .householdID)
+        try container.encode(defaultServings, forKey: .defaultServings)
+        try container.encode(cookingWeekdays, forKey: .cookingWeekdays)
+        try container.encode(enabledMealTypes, forKey: .enabledMealTypes)
+        try container.encode(currency, forKey: .currency)
+        try container.encode(budgetPeriod ?? BudgetPeriod.week.rawValue, forKey: .budgetPeriod)
+        try container.encode(weeklyBudgetLimit, forKey: .weeklyBudgetLimit)
+        try container.encode(monthlyBudgetLimit, forKey: .monthlyBudgetLimit)
+        try container.encode(preferredStoreID, forKey: .preferredStoreID)
+        try container.encode(updatedAt, forKey: .updatedAt)
     }
 
     func toDomain() -> PlannerSettings {
@@ -97,6 +123,10 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
             cookingWeekdays: cookingWeekdays,
             enabledMealTypes: mealTypes.isEmpty ? [.breakfast, .lunch, .dinner] : mealTypes,
             currency: currency,
+            budgetPeriod: budgetPeriod.flatMap(BudgetPeriod.init(rawValue:)) ?? .week,
+            weeklyBudgetLimit: weeklyBudgetLimit,
+            monthlyBudgetLimit: monthlyBudgetLimit,
+            preferredStoreID: preferredStoreID,
             updatedAt: PostgresDateCodec.parseTimestamp(updatedAt) ?? Date()
         )
     }
@@ -113,6 +143,11 @@ struct RemoteProductDTO: Codable, Sendable {
     let iconName: String?
     let isDefaultToTaste: Bool
     let isAlwaysAvailable: Bool
+    let caloriesPer100: Double?
+    let proteinPer100: Double?
+    let fatPer100: Double?
+    let carbsPer100: Double?
+    let gramsPerPiece: Double?
     let updatedAt: String
     let deletedAt: String?
 
@@ -127,6 +162,11 @@ struct RemoteProductDTO: Codable, Sendable {
         case iconName = "icon_name"
         case isDefaultToTaste = "is_default_to_taste"
         case isAlwaysAvailable = "is_always_available"
+        case caloriesPer100 = "calories_per_100"
+        case proteinPer100 = "protein_per_100"
+        case fatPer100 = "fat_per_100"
+        case carbsPer100 = "carbs_per_100"
+        case gramsPerPiece = "grams_per_piece"
         case updatedAt = "updated_at"
         case deletedAt = "deleted_at"
     }
@@ -147,6 +187,11 @@ struct RemoteProductDTO: Codable, Sendable {
         self.iconName = domain.iconName
         self.isDefaultToTaste = domain.isDefaultToTaste
         self.isAlwaysAvailable = domain.isAlwaysAvailable
+        self.caloriesPer100 = domain.caloriesPer100
+        self.proteinPer100 = domain.proteinPer100
+        self.fatPer100 = domain.fatPer100
+        self.carbsPer100 = domain.carbsPer100
+        self.gramsPerPiece = domain.gramsPerPiece
         self.updatedAt = PostgresDateCodec.formatTimestamp(domain.updatedAt)
         self.deletedAt = domain.deletedAt.map(PostgresDateCodec.formatTimestamp)
     }
@@ -163,6 +208,81 @@ struct RemoteProductDTO: Codable, Sendable {
             iconName: iconName,
             isDefaultToTaste: isDefaultToTaste,
             isAlwaysAvailable: isAlwaysAvailable,
+            caloriesPer100: caloriesPer100,
+            proteinPer100: proteinPer100,
+            fatPer100: fatPer100,
+            carbsPer100: carbsPer100,
+            gramsPerPiece: gramsPerPiece,
+            updatedAt: PostgresDateCodec.parseTimestamp(updatedAt) ?? Date(),
+            deletedAt: PostgresDateCodec.parseTimestamp(deletedAt)
+        )
+    }
+}
+
+struct RemoteProductVariantDTO: Codable, Sendable {
+    let id: UUID
+    let householdID: UUID?
+    let productID: UUID
+    let name: String
+    let brand: String?
+    let packageSizeInBaseUnit: Double?
+    let caloriesPer100: Double?
+    let proteinPer100: Double?
+    let fatPer100: Double?
+    let carbsPer100: Double?
+    let isDefaultChoice: Bool
+    let aliases: [String]
+    let updatedAt: String
+    let deletedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case householdID = "household_id"
+        case productID = "product_id"
+        case name
+        case brand
+        case packageSizeInBaseUnit = "package_size_in_base_unit"
+        case caloriesPer100 = "calories_per_100"
+        case proteinPer100 = "protein_per_100"
+        case fatPer100 = "fat_per_100"
+        case carbsPer100 = "carbs_per_100"
+        case isDefaultChoice = "is_default_choice"
+        case aliases
+        case updatedAt = "updated_at"
+        case deletedAt = "deleted_at"
+    }
+
+    init(from domain: ProductVariant) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.productID = domain.productID
+        self.name = domain.name
+        self.brand = domain.brand
+        self.packageSizeInBaseUnit = domain.packageSizeInBaseUnit
+        self.caloriesPer100 = domain.caloriesPer100
+        self.proteinPer100 = domain.proteinPer100
+        self.fatPer100 = domain.fatPer100
+        self.carbsPer100 = domain.carbsPer100
+        self.isDefaultChoice = domain.isDefaultChoice
+        self.aliases = domain.aliases
+        self.updatedAt = PostgresDateCodec.formatTimestamp(domain.updatedAt)
+        self.deletedAt = domain.deletedAt.map(PostgresDateCodec.formatTimestamp)
+    }
+
+    func toDomain() -> ProductVariant {
+        ProductVariant(
+            id: id,
+            householdID: householdID,
+            productID: productID,
+            name: name,
+            brand: brand,
+            packageSizeInBaseUnit: packageSizeInBaseUnit,
+            caloriesPer100: caloriesPer100,
+            proteinPer100: proteinPer100,
+            fatPer100: fatPer100,
+            carbsPer100: carbsPer100,
+            isDefaultChoice: isDefaultChoice,
+            aliases: aliases,
             updatedAt: PostgresDateCodec.parseTimestamp(updatedAt) ?? Date(),
             deletedAt: PostgresDateCodec.parseTimestamp(deletedAt)
         )
@@ -173,6 +293,7 @@ struct RemoteFridgeItemDTO: Codable, Sendable {
     let id: UUID
     let householdID: UUID
     let productID: UUID
+    let variantID: UUID?
     let quantityInBaseUnit: Double
     let lastPricePerBaseUnit: Double?
     let expiresAt: String?
@@ -183,6 +304,7 @@ struct RemoteFridgeItemDTO: Codable, Sendable {
         case id
         case householdID = "household_id"
         case productID = "product_id"
+        case variantID = "variant_id"
         case quantityInBaseUnit = "quantity_in_base_unit"
         case lastPricePerBaseUnit = "last_price_per_base_unit"
         case expiresAt = "expires_at"
@@ -194,6 +316,7 @@ struct RemoteFridgeItemDTO: Codable, Sendable {
         self.id = domain.id
         self.householdID = domain.householdID
         self.productID = domain.productID
+        self.variantID = domain.variantID
         self.quantityInBaseUnit = max(0, domain.quantityInBaseUnit)
         self.lastPricePerBaseUnit = domain.lastPricePerBaseUnit.map { max(0, $0) }
         self.expiresAt = domain.expiresAt.map(PostgresDateCodec.formatTimestamp)
@@ -206,6 +329,7 @@ struct RemoteFridgeItemDTO: Codable, Sendable {
             id: id,
             householdID: householdID,
             productID: productID,
+            variantID: variantID,
             quantityInBaseUnit: quantityInBaseUnit,
             lastPricePerBaseUnit: lastPricePerBaseUnit,
             expiresAt: PostgresDateCodec.parseTimestamp(expiresAt),
@@ -219,6 +343,7 @@ struct RemoteRecipeIngredientDTO: Codable, Sendable {
     let id: UUID
     let recipeID: UUID
     let productID: UUID
+    let variantID: UUID?
     let quantity: Double
     let unit: String
     let isOptional: Bool
@@ -228,6 +353,7 @@ struct RemoteRecipeIngredientDTO: Codable, Sendable {
         case id
         case recipeID = "recipe_id"
         case productID = "product_id"
+        case variantID = "variant_id"
         case quantity
         case unit
         case isOptional = "is_optional"
@@ -238,6 +364,7 @@ struct RemoteRecipeIngredientDTO: Codable, Sendable {
         self.id = domain.id
         self.recipeID = recipeID
         self.productID = domain.productID
+        self.variantID = domain.variantID
         self.quantity = max(0, domain.quantity)
         self.unit = domain.unit.rawValue
         self.isOptional = domain.isOptional
@@ -248,6 +375,7 @@ struct RemoteRecipeIngredientDTO: Codable, Sendable {
         RecipeIngredient(
             id: id,
             productID: productID,
+            variantID: variantID,
             quantity: quantity,
             unit: MeasurementUnit(rawValue: unit) ?? .gram,
             isOptional: isOptional,
@@ -423,7 +551,9 @@ struct RemoteMealSlotDTO: Codable, Sendable {
     let householdID: UUID
     let date: String
     let mealType: String
-    let recipeID: UUID
+    let recipeID: UUID?
+    let productID: UUID?
+    let productQuantityInBaseUnit: Double?
     let servings: Int
     let status: String
     let preparedDishID: UUID?
@@ -436,6 +566,8 @@ struct RemoteMealSlotDTO: Codable, Sendable {
         case date
         case mealType = "meal_type"
         case recipeID = "recipe_id"
+        case productID = "product_id"
+        case productQuantityInBaseUnit = "product_quantity_in_base_unit"
         case servings
         case status
         case preparedDishID = "prepared_dish_id"
@@ -449,11 +581,29 @@ struct RemoteMealSlotDTO: Codable, Sendable {
         self.date = PostgresDateCodec.formatDateOnly(domain.date)
         self.mealType = domain.mealType.rawValue
         self.recipeID = domain.recipeID
+        self.productID = domain.productID
+        self.productQuantityInBaseUnit = domain.productQuantityInBaseUnit
         self.servings = max(1, domain.servings)
         self.status = domain.status.rawValue
         self.preparedDishID = domain.preparedDishID
         self.updatedAt = PostgresDateCodec.formatTimestamp(domain.updatedAt)
         self.deletedAt = domain.deletedAt.map(PostgresDateCodec.formatTimestamp)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(householdID, forKey: .householdID)
+        try container.encode(date, forKey: .date)
+        try container.encode(mealType, forKey: .mealType)
+        try container.encode(recipeID, forKey: .recipeID)
+        try container.encode(productID, forKey: .productID)
+        try container.encode(productQuantityInBaseUnit, forKey: .productQuantityInBaseUnit)
+        try container.encode(servings, forKey: .servings)
+        try container.encode(status, forKey: .status)
+        try container.encode(preparedDishID, forKey: .preparedDishID)
+        try container.encode(updatedAt, forKey: .updatedAt)
+        try container.encode(deletedAt, forKey: .deletedAt)
     }
 
     func toDomain() -> MealSlot {
@@ -463,6 +613,8 @@ struct RemoteMealSlotDTO: Codable, Sendable {
             date: PostgresDateCodec.parseDateOnly(date) ?? Date(),
             mealType: MealType(rawValue: mealType) ?? .dinner,
             recipeID: recipeID,
+            productID: productID,
+            productQuantityInBaseUnit: productQuantityInBaseUnit,
             servings: max(1, servings),
             status: MealSlotStatus(rawValue: status) ?? .planned,
             preparedDishID: preparedDishID,
@@ -476,6 +628,7 @@ struct RemoteShoppingItemDTO: Codable, Sendable {
     let id: UUID
     let householdID: UUID
     let productID: UUID?
+    let variantID: UUID?
     let customName: String?
     let quantityInBaseUnit: Double?
     let displayUnit: String?
@@ -490,6 +643,7 @@ struct RemoteShoppingItemDTO: Codable, Sendable {
         case id
         case householdID = "household_id"
         case productID = "product_id"
+        case variantID = "variant_id"
         case customName = "custom_name"
         case quantityInBaseUnit = "quantity_in_base_unit"
         case displayUnit = "display_unit"
@@ -510,6 +664,7 @@ struct RemoteShoppingItemDTO: Codable, Sendable {
         self.id = domain.id
         self.householdID = domain.householdID
         self.productID = domain.productID
+        self.variantID = domain.variantID
         self.customName = domain.customName
         self.quantityInBaseUnit = domain.quantityInBaseUnit.map { max(0, $0) }
         self.displayUnit = resolvedDisplay
@@ -526,6 +681,7 @@ struct RemoteShoppingItemDTO: Codable, Sendable {
             id: id,
             householdID: householdID,
             productID: productID,
+            variantID: variantID,
             customName: customName,
             quantityInBaseUnit: quantityInBaseUnit,
             displayUnit: displayUnit.flatMap(MeasurementUnit.init(rawValue:)),
@@ -543,6 +699,7 @@ struct RemotePurchaseRecordDTO: Codable, Sendable {
     let id: UUID
     let householdID: UUID
     let productID: UUID?
+    let variantID: UUID?
     let itemName: String
     let quantityInBaseUnit: Double
     let totalPrice: Double
@@ -554,6 +711,7 @@ struct RemotePurchaseRecordDTO: Codable, Sendable {
         case id
         case householdID = "household_id"
         case productID = "product_id"
+        case variantID = "variant_id"
         case itemName = "item_name"
         case quantityInBaseUnit = "quantity_in_base_unit"
         case totalPrice = "total_price"
@@ -566,6 +724,7 @@ struct RemotePurchaseRecordDTO: Codable, Sendable {
         self.id = domain.id
         self.householdID = domain.householdID
         self.productID = domain.productID
+        self.variantID = domain.variantID
         self.itemName = domain.itemName
         self.quantityInBaseUnit = max(0, domain.quantityInBaseUnit)
         self.totalPrice = max(0, domain.totalPrice)
@@ -579,12 +738,181 @@ struct RemotePurchaseRecordDTO: Codable, Sendable {
             id: id,
             householdID: householdID,
             productID: productID,
+            variantID: variantID,
             itemName: itemName,
             quantityInBaseUnit: quantityInBaseUnit,
             totalPrice: totalPrice,
             pricePerBaseUnit: pricePerBaseUnit,
             purchasedAt: PostgresDateCodec.parseTimestamp(purchasedAt) ?? Date(),
             purchasedBy: purchasedBy
+        )
+    }
+}
+
+struct RemoteWasteRecordDTO: Codable, Sendable {
+    let id: UUID
+    let householdID: UUID
+    let productID: UUID?
+    let itemName: String
+    let category: String
+    let baseUnit: String
+    let quantityInBaseUnit: Double
+    let estimatedLoss: Double
+    let reason: String
+    let wastedAt: String
+    let recordedBy: UUID?
+    let updatedAt: String
+    let deletedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case householdID = "household_id"
+        case productID = "product_id"
+        case itemName = "item_name"
+        case category
+        case baseUnit = "base_unit"
+        case quantityInBaseUnit = "quantity_in_base_unit"
+        case estimatedLoss = "estimated_loss"
+        case reason
+        case wastedAt = "wasted_at"
+        case recordedBy = "recorded_by"
+        case updatedAt = "updated_at"
+        case deletedAt = "deleted_at"
+    }
+
+    init(from domain: WasteRecord) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.productID = domain.productID
+        self.itemName = domain.itemName
+        self.category = domain.category.rawValue
+        self.baseUnit = domain.baseUnit.rawValue
+        self.quantityInBaseUnit = max(0, domain.quantityInBaseUnit)
+        self.estimatedLoss = max(0, domain.estimatedLoss)
+        self.reason = domain.reason.rawValue
+        self.wastedAt = PostgresDateCodec.formatTimestamp(domain.wastedAt)
+        self.recordedBy = domain.recordedBy
+        self.updatedAt = PostgresDateCodec.formatTimestamp(domain.updatedAt)
+        self.deletedAt = domain.deletedAt.map(PostgresDateCodec.formatTimestamp)
+    }
+
+    func toDomain() -> WasteRecord {
+        WasteRecord(
+            id: id,
+            householdID: householdID,
+            productID: productID,
+            itemName: itemName,
+            category: ProductCategory(rawValue: category) ?? .other,
+            baseUnit: BaseUnit(rawValue: baseUnit) ?? .gram,
+            quantityInBaseUnit: quantityInBaseUnit,
+            estimatedLoss: estimatedLoss,
+            reason: WasteReason(rawValue: reason) ?? .spoiled,
+            wastedAt: PostgresDateCodec.parseTimestamp(wastedAt) ?? Date(),
+            recordedBy: recordedBy,
+            updatedAt: PostgresDateCodec.parseTimestamp(updatedAt) ?? Date(),
+            deletedAt: PostgresDateCodec.parseTimestamp(deletedAt)
+        )
+    }
+}
+
+struct RemoteStoreDTO: Codable, Sendable {
+    let id: UUID
+    let slug: String
+    let name: String
+    let chain: String
+    let city: String
+    let isActive: Bool
+    let updatedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case slug
+        case name
+        case chain
+        case city
+        case isActive = "is_active"
+        case updatedAt = "updated_at"
+    }
+
+    func toDomain() -> Store {
+        Store(
+            id: id,
+            slug: slug,
+            name: name,
+            chain: chain,
+            city: city,
+            isActive: isActive,
+            updatedAt: PostgresDateCodec.parseTimestamp(updatedAt) ?? Date()
+        )
+    }
+}
+
+struct RemoteStoreProductPriceDTO: Codable, Sendable {
+    let id: UUID
+    let householdID: UUID?
+    let storeID: UUID
+    let productID: UUID
+    let variantID: UUID?
+    let pricePerBaseUnit: Double
+    let sampleSkuName: String?
+    let samplePackPrice: Double?
+    let samplePackQtyBase: Double?
+    let isPromo: Bool
+    let source: String
+    let fetchedAt: String
+    let updatedAt: String
+    let deletedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case householdID = "household_id"
+        case storeID = "store_id"
+        case productID = "product_id"
+        case variantID = "variant_id"
+        case pricePerBaseUnit = "price_per_base_unit"
+        case sampleSkuName = "sample_sku_name"
+        case samplePackPrice = "sample_pack_price"
+        case samplePackQtyBase = "sample_pack_qty_base"
+        case isPromo = "is_promo"
+        case source
+        case fetchedAt = "fetched_at"
+        case updatedAt = "updated_at"
+        case deletedAt = "deleted_at"
+    }
+
+    init(from domain: StoreProductPrice) {
+        self.id = domain.id
+        self.householdID = domain.householdID
+        self.storeID = domain.storeID
+        self.productID = domain.productID
+        self.variantID = domain.variantID
+        self.pricePerBaseUnit = max(0, domain.pricePerBaseUnit)
+        self.sampleSkuName = domain.sampleSkuName
+        self.samplePackPrice = domain.samplePackPrice.map { max(0, $0) }
+        self.samplePackQtyBase = domain.samplePackQtyBase.flatMap { $0 > 0 ? $0 : nil }
+        self.isPromo = domain.isPromo
+        self.source = domain.source.rawValue
+        self.fetchedAt = PostgresDateCodec.formatTimestamp(domain.fetchedAt)
+        self.updatedAt = PostgresDateCodec.formatTimestamp(domain.updatedAt)
+        self.deletedAt = domain.deletedAt.map(PostgresDateCodec.formatTimestamp)
+    }
+
+    func toDomain() -> StoreProductPrice {
+        StoreProductPrice(
+            id: id,
+            householdID: householdID,
+            storeID: storeID,
+            productID: productID,
+            variantID: variantID,
+            pricePerBaseUnit: pricePerBaseUnit,
+            sampleSkuName: sampleSkuName,
+            samplePackPrice: samplePackPrice,
+            samplePackQtyBase: samplePackQtyBase,
+            isPromo: isPromo,
+            source: StorePriceSource(rawValue: source) ?? .seed,
+            fetchedAt: PostgresDateCodec.parseTimestamp(fetchedAt) ?? Date(),
+            updatedAt: PostgresDateCodec.parseTimestamp(updatedAt) ?? Date(),
+            deletedAt: PostgresDateCodec.parseTimestamp(deletedAt)
         )
     }
 }

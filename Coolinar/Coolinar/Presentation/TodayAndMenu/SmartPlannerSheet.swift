@@ -134,7 +134,7 @@ struct SmartPlannerSheet: View {
             ForEach(groupedDraft, id: \.date) { group in
                 Section(group.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(ruLocale)).capitalized) {
                     ForEach(group.slots) { slot in
-                        let recipe = recipesByID[slot.recipeID]
+                        let recipe = slot.recipeID.flatMap { recipesByID[$0] }
                         HStack(spacing: 12) {
                             if let recipe {
                                 if let path = recipe.imagePath, RecipeImageStorage.loadImage(at: path) != nil {

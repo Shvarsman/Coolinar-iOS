@@ -1,0 +1,88 @@
+filters:
+  and:
+    - 'file.hasTag("qa")'
+    - 'file.ext == "md"'
+
+properties:
+  note.id:
+    displayName: "ID"
+  note.type:
+    displayName: "Тип"
+  note.layer:
+    displayName: "Слой"
+  note.feature:
+    displayName: "Функциональность"
+  note.issue:
+    displayName: "Задача"
+  note.status:
+    displayName: "Статус"
+  note.last_run:
+    displayName: "Последний прогон"
+
+views:
+  - type: table
+    name: "Все тест-кейсы"
+    order:
+      - file.name
+      - id
+      - type
+      - layer
+      - feature
+      - issue
+      - status
+      - last_run
+    sort:
+      - property: feature
+        direction: ASC
+      - property: id
+        direction: ASC
+
+  - type: table
+    name: "Автотесты [auto]"
+    filters:
+      and:
+        - 'type == "auto"'
+    order:
+      - file.name
+      - id
+      - layer
+      - feature
+      - issue
+      - status
+      - last_run
+    sort:
+      - property: id
+        direction: ASC
+
+  - type: table
+    name: "Ручные тест-кейсы"
+    filters:
+      and:
+        - 'type == "manual"'
+    order:
+      - file.name
+      - id
+      - feature
+      - issue
+      - status
+      - last_run
+    sort:
+      - property: feature
+        direction: ASC
+      - property: id
+        direction: ASC
+
+  - type: table
+    name: "На проверку"
+    filters:
+      and:
+        - 'status == "pending"'
+    order:
+      - file.name
+      - id
+      - feature
+      - issue
+      - last_run
+    sort:
+      - property: issue
+        direction: ASC

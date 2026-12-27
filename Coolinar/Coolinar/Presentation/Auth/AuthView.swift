@@ -9,37 +9,53 @@ struct AuthView: View {
     @Environment(\.dismiss) private var dismiss
     let authManager: AuthManager
 
+    private enum AuthField: Hashable {
+        case displayName, email, password
+    }
+
     @State private var mode: Mode = .signIn
     @State private var displayName = ""
     @State private var email = ""
     @State private var password = ""
+    @FocusState private var focusedField: AuthField?
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    headerCard
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                    VStack(spacing: 20) {
+                        headerCard
 
-                    Picker("Режим", selection: $mode) {
-                        ForEach(Mode.allCases, id: \.self) { item in
-                            Text(item.rawValue).tag(item)
+                        Picker("Режим", selection: $mode) {
+                            ForEach(Mode.allCases, id: \.self) { item in
+                                Text(item.rawValue).tag(item)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+
+                        formCard
+
+                        if let error = authManager.errorMessage {
+                            statusBanner(text: error, isError: true)
+                        }
+
+                        if let info = authManager.infoMessage {
+                            statusBanner(text: info, isError: false)
+                        }
+
+                        actionsSection
+                    }
+                    .padding()
+                }
+                .onChange(of: focusedField) { _, field in
+                    guard let field else { return }
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(180))
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            scrollProxy.scrollTo(field, anchor: .center)
                         }
                     }
-                    .pickerStyle(.segmented)
-
-                    formCard
-
-                    if let error = authManager.errorMessage {
-                        statusBanner(text: error, isError: true)
-                    }
-
-                    if let info = authManager.infoMessage {
-                        statusBanner(text: info, isError: false)
-                    }
-
-                    actionsSection
                 }
-                .padding()
             }
             .background(CoolinarTheme.warmBackground.ignoresSafeArea())
             .navigationTitle("Аккаунт Coolinar")
@@ -59,6 +75,7 @@ struct AuthView: View {
                 authManager.errorMessage = nil
                 authManager.infoMessage = nil
             }
+            .coolinarKeyboardDismissable()
         }
     }
 
@@ -90,9 +107,11 @@ struct AuthView: View {
                         .foregroundStyle(.secondary)
                     TextField("Например, Дидар", text: $displayName)
                         .textContentType(.name)
+                        .focused($focusedField, equals: .displayName)
                         .padding(12)
                         .background(CoolinarTheme.warmBackground, in: RoundedRectangle(cornerRadius: CoolinarTheme.cornerSmall, style: .continuous))
                 }
+                .id(AuthField.displayName)
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -104,9 +123,11 @@ struct AuthView: View {
                     .textContentType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .focused($focusedField, equals: .email)
                     .padding(12)
                     .background(CoolinarTheme.warmBackground, in: RoundedRectangle(cornerRadius: CoolinarTheme.cornerSmall, style: .continuous))
             }
+            .id(AuthField.email)
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -122,9 +143,11 @@ struct AuthView: View {
                 }
                 SecureField("••••••••", text: $password)
                     .textContentType(mode == .signUp ? .newPassword : .password)
+                    .focused($focusedField, equals: .password)
                     .padding(12)
                     .background(CoolinarTheme.warmBackground, in: RoundedRectangle(cornerRadius: CoolinarTheme.cornerSmall, style: .continuous))
             }
+            .id(AuthField.password)
 
             if mode == .signIn {
                 HStack {
