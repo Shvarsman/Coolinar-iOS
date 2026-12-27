@@ -1446,4 +1446,119 @@ struct CoolinarDomainTests {
         #expect(ReceiptTextParser.detectStore(from: "Магазин Светофор\nг. Минск", stores: extraStores)?.slug == "svetofor")
         #expect(ReceiptTextParser.detectStore(from: "ООО «ЮниСтор Групп»\n7 пятниц", stores: extraStores)?.slug == "seven_fridays")
     }
+
+    // MARK: - Sharing (CLNR-31)
+
+    @Test("Formats recipe text scaled by servings with variant/timer and round-trips through RecipeTextParser")
+    func shareFormatterRecipeRoundTrip() {
+        let milk = Product(
+            householdID: householdID,
+            name: "Молоко коровье",
+            nameEn: "Cow's milk",
+            category: .dairy,
+            baseUnit: .milliliter,
+            caloriesPer100: 54,
+            proteinPer100: 2.9,
+            fatPer100: 2.5,
+            carbsPer100: 4.8
+        )
+        let apple = Product(
+            householdID: householdID,
+            name: "Яблоко",
+            nameEn: "Apple",
+            category: .fruits,
+            baseUnit: .gram,
+            caloriesPer100: 52,
+            proteinPer100: 0.3,
+            fatPer100: 0.2,
+            carbsPer100: 13.8
+        )
+        let milk25 = ProductVariant(householdID: householdID, productID: milk.id, name: "2.5%")
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Яблочный коктейль",
+            descriptionText: "Быстрый перекус",
+            category: .drinksNonAlcohol,
+            difficulty: .easy,
+            prepTimeMinutes: 10,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: milk.id, variantID: milk25.id, quantity: 200, unit: .milliliter, sortOrder: 0),
+                RecipeIngredient(productID: apple.id, quantity: 150, unit: .gram, sortOrder: 1)
+            ],
+            steps: [
+                RecipeStep(order: 1, kind: .text, text: "Нарезать яблоки"),
+                RecipeStep(order: 2, kind: .timer, text: "", timerSeconds: 180),
+                RecipeStep(order: 3, kind: .text, text: "Взбить с молоком")
+            ]
+        )
+        let productsByID = [milk.id: milk, apple.id: apple]
+        let variantsByID = [milk25.id: milk25]
+        let nutrition = NutritionEngine.estimateRecipeNutrition(recipe: recipe, servings: 4, productsByID: productsByID)
+
+        let text = ShareFormatter.formatRecipeText(
+            recipe: recipe,
+            servings: 4,
+            productsByID: productsByID,
+            variantsByID: variantsByID,
+            nutrition: nutrition
+        )
+
+        #expect(text.contains("Яблочный коктейль"))
+        #expect(text.contains("Порций: 4"))
+        #expect(text.contains("Молоко коровье (2.5%) — 400 мл"))
+        #expect(text.contains("Яблоко — 300 г"))
+        #expect(text.contains("⏱ 3 мин"))
+        #expect(text.contains("КБЖУ на 1 порцию:"))
+
+        let parsed = RecipeTextParser.parse(text, products: [milk, apple])
+        #expect(parsed.title == "Яблочный коктейль")
+        #expect(parsed.ingredients.count == 2)
+        #expect(parsed.ingredients.contains(where: { $0.matchedProductID == milk.id }))
+        #expect(parsed.ingredients.contains(where: { $0.matchedProductID == apple.id }))
+        #expect(parsed.steps.count >= 2)
+    }
+
+    @Test("Builds grouped shopping share payload excluding checked items and toggles prices cleanly")
+    func shareFormatterShoppingGroupingAndPrices() {
+        let milk = Product(householdID: householdID, name: "Молоко коровье", category: .dairy, baseUnit: .milliliter, iconName: "cow_milk")
+        let tomato = Product(householdID: householdID, name: "Помидор", category: .vegetables, baseUnit: .gram, iconName: "tomato")
+        let salt = Product(householdID: householdID, name: "Соль", category: .spices, baseUnit: .gram, iconName: "table_salt", isDefaultToTaste: true)
+        let milk25 = ProductVariant(householdID: householdID, productID: milk.id, name: "2.5%")
+
+        let reqMilk = ShoppingRequirement(product: milk, variant: milk25, neededInBaseUnit: 1000, availableInBaseUnit: 0, deficitInBaseUnit: 1000, estimatedTotalPrice: 2.35)
+        let reqTomato = ShoppingRequirement(product: tomato, neededInBaseUnit: 500, availableInBaseUnit: 0, deficitInBaseUnit: 500, estimatedTotalPrice: 3.50)
+
+        let manualChecked = ShoppingListItem(householdID: householdID, customName: "Купленный хлеб", isManual: true, isPurchased: true)
+        let manualActive = ShoppingListItem(householdID: householdID, customName: "Салфетки", isManual: true, isPurchased: false)
+
+        let payload = ShareFormatter.buildShoppingSharePayload(
+            requirements: [reqMilk, reqTomato],
+            manualItems: [manualChecked, manualActive],
+            tasteReminders: [TasteReminder(product: salt, unit: .toTaste)],
+            checkedRequirementIDs: [reqTomato.id],
+            productsByID: [milk.id: milk, tomato.id: tomato, salt.id: salt],
+            manualEstimatedPrices: [:],
+            storeName: "Санта"
+        )
+
+        #expect(payload.storeName == "Санта")
+        #expect(payload.itemCount == 2)
+        #expect(payload.groups.map(\.category) == [.dairy, .other])
+        #expect(payload.totalEstimatedCost == 2.35)
+        #expect(payload.tasteReminders.count == 1)
+
+        let noPrices = ShareFormatter.formatShoppingText(payload: payload, includePrices: false, currencySymbol: "BYN")
+        #expect(noPrices.contains("Список покупок (Санта)"))
+        #expect(noPrices.contains("☐ Молоко коровье (2.5%) — 1 л"))
+        #expect(noPrices.contains("☐ Салфетки"))
+        #expect(!noPrices.contains("Помидор"))
+        #expect(!noPrices.contains("Купленный хлеб"))
+        #expect(!noPrices.contains("2.35"))
+        #expect(noPrices.contains("Проверить дома (по вкусу):"))
+        #expect(noPrices.contains("• Соль"))
+
+        let withPrices = ShareFormatter.formatShoppingText(payload: payload, includePrices: true, currencySymbol: "BYN")
+        #expect(withPrices.contains("2.35 BYN"))
+    }
 }

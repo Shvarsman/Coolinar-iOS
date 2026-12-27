@@ -1033,4 +1033,57 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Из ваших чеков"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["productCard.cheapestStoreBadge"].waitForExistence(timeout: 5))
     }
+
+    // MARK: - 17. Шаринг рецепта и списка покупок (CLNR-31)
+
+    func test17_ShareRecipeAndShoppingListMenuAndCopy() {
+        let app = launchApp(showOnboarding: false)
+
+        // Создаём рецепт и ставим на завтрак, чтобы появились позиции в Покупках
+        createRecipeAndAddToBreakfast(in: app, recipeTitle: "Share Berry Bowl")
+
+        // 1. Открываем рецепт и проверяем меню «Поделиться» + копирование
+        tapTab("Рецепты", in: app)
+        let recipeCard = app.staticTexts["Share Berry Bowl"]
+        XCTAssertTrue(recipeCard.waitForExistence(timeout: 5))
+        recipeCard.tap()
+
+        let shareRecipeMenu = app.buttons["recipeDetail.shareMenu"]
+        XCTAssertTrue(shareRecipeMenu.waitForExistence(timeout: 5))
+        shareRecipeMenu.tap()
+
+        XCTAssertTrue(app.buttons["Поделиться PDF"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Поделиться текстом"].exists)
+        let copyRecipeButton = app.buttons["Скопировать текст"]
+        XCTAssertTrue(copyRecipeButton.exists)
+        copyRecipeButton.tap()
+
+        let recipeToast = app.descendants(matching: .any)["share.copiedToast"]
+        XCTAssertTrue(recipeToast.waitForExistence(timeout: 5))
+
+        // Возвращаемся из просмотра рецепта (там док скрыт), чтобы переключиться на «Покупки»
+        let backButton = app.navigationBars.buttons["Рецепты"]
+        if backButton.exists {
+            backButton.tap()
+        } else {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
+
+        // 2. Переходим в «Покупки» и проверяем меню «Поделиться списком» (с ценами / без цен) + копирование
+        tapTab("Покупки", in: app)
+        let shareShoppingMenu = app.buttons["shopping.shareMenu"]
+        XCTAssertTrue(shareShoppingMenu.waitForExistence(timeout: 5))
+        shareShoppingMenu.tap()
+
+        XCTAssertTrue(app.buttons["PDF с иконками (без цен)"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["PDF с иконками (с ценами)"].exists)
+        XCTAssertTrue(app.buttons["Текст (без цен)"].exists)
+        XCTAssertTrue(app.buttons["Текст (с ценами)"].exists)
+        let copyShoppingButton = app.buttons["Скопировать (без цен)"]
+        XCTAssertTrue(copyShoppingButton.exists)
+        copyShoppingButton.tap()
+
+        let shoppingToast = app.descendants(matching: .any)["share.copiedToast"]
+        XCTAssertTrue(shoppingToast.waitForExistence(timeout: 5))
+    }
 }
