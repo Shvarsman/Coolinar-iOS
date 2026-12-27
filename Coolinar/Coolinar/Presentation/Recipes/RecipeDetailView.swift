@@ -96,7 +96,7 @@ struct RecipeDetailView: View {
         }
         .background(CoolinarTheme.warmBackground)
         .navigationTitle(currentRecipe.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .task {
             if viewModel.items.isEmpty {
                 await viewModel.load()
@@ -106,7 +106,7 @@ struct RecipeDetailView: View {
             Task { await viewModel.load() }
         }
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     Task {
                         await viewModel.toggleFavorite(currentRecipe)
@@ -116,7 +116,9 @@ struct RecipeDetailView: View {
                     Image(systemName: currentRecipe.isFavorite ? "heart.fill" : "heart")
                         .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.olive : .primary)
                 }
+            }
 
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Изменить") {
                     isShowingEditor = true
                 }

@@ -21,6 +21,7 @@ struct DiningTableCategoryPickerSheet: View {
                 .padding(.horizontal)
 
                 DiningTableFlatScene(selected: $selected)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.horizontal)
 
                 HStack(spacing: 8) {
@@ -32,8 +33,6 @@ struct DiningTableCategoryPickerSheet: View {
                     Spacer()
                 }
                 .padding(.horizontal)
-
-                Spacer(minLength: 4)
 
                 Button {
                     dismiss()
@@ -111,49 +110,70 @@ private struct DiningTableFlatScene: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.top, 20)
+            .padding(.top, 28)
 
-            Color.clear.frame(height: 14)
+            Spacer(minLength: 20)
 
             // 2. Обеденный стол
-            VStack(spacing: 14) {
-                HStack(alignment: .bottom, spacing: 10) {
-                    dishButton(.soups, label: "Супы")
-                    dishButton(.mainMeat, label: "Мясо")
-                    dishButton(.mainPoultry, label: "Птица")
-                    dishButton(.mainFishSeafood, label: "Рыба")
-                }
-                .padding(.horizontal, 12)
+            VStack(spacing: 0) {
+                VStack(spacing: 22) {
+                    HStack(alignment: .bottom, spacing: 10) {
+                        dishButton(.soups, label: "Супы")
+                        dishButton(.mainMeat, label: "Мясо")
+                        dishButton(.mainPoultry, label: "Птица")
+                        dishButton(.mainFishSeafood, label: "Рыба")
+                    }
+                    .padding(.horizontal, 12)
 
-                HStack(alignment: .bottom, spacing: 10) {
-                    dishButton(.saladsAndAppetizers, label: "Салаты")
-                    dishButton(.mainVegetarian, label: "Веган")
-                    dishButton(.sidesSauces, label: "Гарниры")
-                    dishButton(.other, label: "Другое")
+                    HStack(alignment: .bottom, spacing: 10) {
+                        dishButton(.saladsAndAppetizers, label: "Салаты")
+                        dishButton(.mainVegetarian, label: "Веган")
+                        dishButton(.sidesSauces, label: "Гарниры")
+                        dishButton(.other, label: "Другое")
+                    }
+                    .padding(.horizontal, 12)
                 }
-                .padding(.horizontal, 12)
-            }
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity)
-            .background(
-                tableColor,
-                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(borderColor, lineWidth: 1.5)
-            )
-            .padding(.horizontal, 10)
+                .padding(.vertical, 20)
+                .frame(maxWidth: .infinity)
+                .background(
+                    tableColor,
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(borderColor, lineWidth: 1.5)
+                )
+                .padding(.horizontal, 10)
 
-            HStack {
-                RoundedRectangle(cornerRadius: 3).fill(shelfColor).frame(width: 10, height: 18)
-                Spacer()
-                RoundedRectangle(cornerRadius: 3).fill(shelfColor).frame(width: 10, height: 18)
+                // Полноценная столешница и ножки стола с перекладиной
+                ZStack(alignment: .top) {
+                    HStack(spacing: 0) {
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(shelfColor)
+                            .frame(width: 12, height: 76)
+                        Spacer()
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(shelfColor)
+                            .frame(width: 12, height: 76)
+                    }
+                    .padding(.horizontal, 36)
+
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(shelfColor.opacity(0.85))
+                        .frame(height: 6)
+                        .padding(.horizontal, 46)
+                        .padding(.top, 46)
+                }
+
+                // Линия пола
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(borderColor.opacity(0.7))
+                    .frame(height: 3)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 16)
             }
-            .padding(.horizontal, 34)
-            .padding(.bottom, 12)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
             wallColor,
             in: RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -172,12 +192,12 @@ private struct DiningTableFlatScene: View {
                 selected = category
             }
         } label: {
-            VStack(spacing: 5) {
+            VStack(spacing: 6) {
                 DishCategoryIllustration(category: category, isAccent: isSelected)
-                    .frame(height: 48, alignment: .bottom)
+                    .frame(height: 54, alignment: .bottom)
 
                 Text(label)
-                    .font(.system(size: 10, weight: isSelected ? .bold : .medium))
+                    .font(.system(size: 11, weight: isSelected ? .bold : .medium))
                     .foregroundStyle(isSelected ? CoolinarTheme.olive : .secondary)
                     .lineLimit(1)
                     .padding(.horizontal, 6)

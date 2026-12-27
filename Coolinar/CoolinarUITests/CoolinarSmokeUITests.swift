@@ -36,12 +36,19 @@ final class CoolinarSmokeUITests: XCTestCase {
         }
     }
 
-    private func createRecipeAndAddToBreakfast(in app: XCUIApplication, recipeTitle: String) {
-        tapTab("Рецепты", in: app)
-
+    private func tapRecipeAddOption(_ title: String, in app: XCUIApplication) {
         let addRecipeButton = app.buttons["recipes.addButton"]
         XCTAssertTrue(addRecipeButton.waitForExistence(timeout: 5))
         addRecipeButton.tap()
+
+        let optionButton = app.buttons[title]
+        XCTAssertTrue(optionButton.waitForExistence(timeout: 5))
+        optionButton.tap()
+    }
+
+    private func createRecipeAndAddToBreakfast(in app: XCUIApplication, recipeTitle: String) {
+        tapTab("Рецепты", in: app)
+        tapRecipeAddOption("Создать вручную", in: app)
 
         let titleField = app.textFields["recipeEditor.titleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 5))
@@ -611,13 +618,7 @@ final class CoolinarSmokeUITests: XCTestCase {
         let app = launchApp(showOnboarding: false)
         tapTab("Рецепты", in: app)
 
-        let addRecipeButton = app.buttons["recipes.addButton"]
-        XCTAssertTrue(addRecipeButton.waitForExistence(timeout: 5))
-        addRecipeButton.tap()
-
-        let importButton = app.buttons["recipeEditor.importTextButton"]
-        XCTAssertTrue(importButton.waitForExistence(timeout: 5))
-        importButton.tap()
+        tapRecipeAddOption("Импортировать из текста", in: app)
 
         let textEditor = app.textViews["recipeImport.textEditor"]
         XCTAssertTrue(textEditor.waitForExistence(timeout: 5))
@@ -647,6 +648,13 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertEqual(titleField.value as? String, "Apple Smoothie")
         XCTAssertTrue(app.staticTexts["Яблоко"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Банан"].waitForExistence(timeout: 5))
+
+        let stepField = app.textViews["recipeEditor.stepField.1"].exists
+            ? app.textViews["recipeEditor.stepField.1"]
+            : app.textFields["recipeEditor.stepField.1"]
+        scrollToElement(stepField, in: app)
+        XCTAssertTrue(stepField.waitForExistence(timeout: 5))
+        XCTAssertTrue(stepField.isHittable)
 
         let saveButton = app.buttons["recipeEditor.saveButton"]
         XCTAssertTrue(saveButton.waitForExistence(timeout: 5))
@@ -842,9 +850,7 @@ final class CoolinarSmokeUITests: XCTestCase {
 
         // 2. Создаём рецепт со строгим требованием «Молоко коровье · 2.5%»
         tapTab("Рецепты", in: app)
-        let addRecipeButton = app.buttons["recipes.addButton"]
-        XCTAssertTrue(addRecipeButton.waitForExistence(timeout: 5))
-        addRecipeButton.tap()
+        tapRecipeAddOption("Создать вручную", in: app)
 
         let titleField = app.textFields["recipeEditor.titleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 5))

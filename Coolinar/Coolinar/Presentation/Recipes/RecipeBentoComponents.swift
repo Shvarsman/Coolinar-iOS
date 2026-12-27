@@ -122,6 +122,7 @@ struct PrepTimePickerSheet: View {
 
     @State private var hours: Int
     @State private var minutes: Int
+    @State private var contentHeight: CGFloat = 352
     let onConfirm: (Int?) -> Void
 
     private let presets: [(label: String, totalMinutes: Int)] = [
@@ -161,7 +162,7 @@ struct PrepTimePickerSheet: View {
                 .frame(height: 170)
                 .padding(.horizontal)
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                     ForEach(presets, id: \.totalMinutes) { preset in
                         let currentTotal = hours * 60 + minutes
                         let isSelected = currentTotal == preset.totalMinutes
@@ -183,10 +184,12 @@ struct PrepTimePickerSheet: View {
                     }
                 }
                 .padding(.horizontal)
-
-                Spacer()
             }
             .padding(.top, 8)
+            .padding(.bottom, 16)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
+                contentHeight = max(320, newHeight + 68)
+            }
             .navigationTitle("Время приготовления")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -212,6 +215,7 @@ struct PrepTimePickerSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.height(contentHeight)])
+        .presentationDragIndicator(.visible)
     }
 }
