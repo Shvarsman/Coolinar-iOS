@@ -7,7 +7,6 @@ struct ShoppingListView: View {
     @State private var isShowingAddManual = false
     @State private var isShowingReceiptScanner = false
     @State private var shareSheetPayload: SharePayloadItem?
-    @State private var copiedToastText: String?
 
     init(dependencies: AppDependencies) {
         _viewModel = State(initialValue: ShoppingListViewModel(dependencies: dependencies))
@@ -182,18 +181,6 @@ struct ShoppingListView: View {
                             Label("PDF с иконками (без цен)", systemImage: "doc.richtext")
                         }
                         .accessibilityIdentifier("shopping.sharePDFNoPricesButton")
-
-                        Button {
-                            let text = ShareFormatter.formatShoppingText(
-                                payload: currentShoppingSharePayload,
-                                includePrices: false
-                            )
-                            UIPasteboard.general.string = text
-                            showCopiedToast("Список скопирован")
-                        } label: {
-                            Label("Скопировать (без цен)", systemImage: "doc.on.doc")
-                        }
-                        .accessibilityIdentifier("shopping.copyNoPricesButton")
                     }
 
                     Section("С ценами") {
@@ -219,18 +206,6 @@ struct ShoppingListView: View {
                             Label("PDF с иконками (с ценами)", systemImage: "doc.richtext")
                         }
                         .accessibilityIdentifier("shopping.sharePDFWithPricesButton")
-
-                        Button {
-                            let text = ShareFormatter.formatShoppingText(
-                                payload: currentShoppingSharePayload,
-                                includePrices: true
-                            )
-                            UIPasteboard.general.string = text
-                            showCopiedToast("Список скопирован")
-                        } label: {
-                            Label("Скопировать (с ценами)", systemImage: "doc.on.doc")
-                        }
-                        .accessibilityIdentifier("shopping.copyWithPricesButton")
                     }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
@@ -298,25 +273,6 @@ struct ShoppingListView: View {
         .sheet(item: $shareSheetPayload) { payload in
             ActivityShareSheet(items: payload.items)
         }
-        .overlay(alignment: .bottom) {
-            if let toast = copiedToastText {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(CoolinarTheme.olive)
-                    Text(toast)
-                        .font(.subheadline.weight(.semibold))
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(.regularMaterial, in: Capsule())
-                .shadow(color: Color.black.opacity(0.12), radius: 8, y: 4)
-                .padding(.bottom, 20)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("share.copiedToast")
-            }
-        }
-        .animation(.snappy, value: copiedToastText)
     }
 
     private var currentShoppingSharePayload: ShoppingSharePayload {
@@ -335,16 +291,6 @@ struct ShoppingListView: View {
             manualEstimatedPrices: manualPrices,
             storeName: viewModel.preferredStore?.name
         )
-    }
-
-    private func showCopiedToast(_ message: String) {
-        copiedToastText = message
-        Task {
-            try? await Task.sleep(for: .seconds(3.5))
-            if copiedToastText == message {
-                copiedToastText = nil
-            }
-        }
     }
 
     private var isCompletelyEmpty: Bool {

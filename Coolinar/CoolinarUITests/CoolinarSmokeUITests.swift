@@ -1098,7 +1098,7 @@ final class CoolinarSmokeUITests: XCTestCase {
             app.navigationBars.buttons.element(boundBy: 0).tap()
         }
 
-        // 2. Переходим в «Покупки» и проверяем меню «Поделиться списком» (с ценами / без цен) + копирование
+        // 2. Переходим в «Покупки» и проверяем меню «Поделиться списком» (с ценами / без цен, без дублей «Скопировать»)
         tapTab("Покупки", in: app)
         let shareShoppingMenu = app.buttons["shopping.shareMenu"]
         XCTAssertTrue(shareShoppingMenu.waitForExistence(timeout: 5))
@@ -1106,13 +1106,14 @@ final class CoolinarSmokeUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["PDF с иконками (без цен)"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["PDF с иконками (с ценами)"].exists)
-        XCTAssertTrue(app.buttons["Текст (без цен)"].exists)
+        let shareTextNoPricesButton = app.buttons["Текст (без цен)"]
+        XCTAssertTrue(shareTextNoPricesButton.exists)
         XCTAssertTrue(app.buttons["Текст (с ценами)"].exists)
-        let copyShoppingButton = app.buttons["Скопировать (без цен)"]
-        XCTAssertTrue(copyShoppingButton.exists)
-        copyShoppingButton.tap()
+        XCTAssertFalse(app.buttons["Скопировать (без цен)"].exists)
+        XCTAssertFalse(app.buttons["Скопировать (с ценами)"].exists)
+        shareTextNoPricesButton.tap()
 
-        let shoppingToast = app.descendants(matching: .any)["share.copiedToast"]
-        XCTAssertTrue(shoppingToast.waitForExistence(timeout: 5))
+        let shoppingSheetOpened = app.collectionViews.firstMatch.waitForExistence(timeout: 8) || app.buttons["Close"].waitForExistence(timeout: 3)
+        XCTAssertTrue(shoppingSheetOpened, "Ожидалось открытие системного меню шаринга с текстом списка покупок")
     }
 }
