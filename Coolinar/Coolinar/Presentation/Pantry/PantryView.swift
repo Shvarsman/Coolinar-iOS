@@ -4,7 +4,6 @@ struct PantryView: View {
     @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: PantryViewModel
     @State private var isShowingPicker = false
-    @State private var isShowingReceiptScanner = false
     @State private var selectedItem: FridgeProductDisplayItem?
 
     init(dependencies: AppDependencies) {
@@ -23,16 +22,6 @@ struct PantryView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        isShowingReceiptScanner = true
-                    } label: {
-                        Image(systemName: "doc.text.viewfinder")
-                    }
-                    .accessibilityLabel("Сканировать чек")
-                    .accessibilityIdentifier("pantry.scanReceiptButton")
-                }
-
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
                         isShowingPicker = true
                     } label: {
                         Image(systemName: "plus")
@@ -47,11 +36,6 @@ struct PantryView: View {
             .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
                 Task { await viewModel.load() }
             }
-        .sheet(isPresented: $isShowingReceiptScanner) {
-            ReceiptScannerSheet(dependencies: dependencies) {
-                await viewModel.load()
-            }
-        }
         .sheet(isPresented: $isShowingPicker) {
             ProductPickerSheet(
                 products: viewModel.allProducts,
