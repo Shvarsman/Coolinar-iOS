@@ -209,12 +209,15 @@ public enum ShareFormatter {
         var bucket: [ProductCategory: [ShoppingShareItem]] = [:]
         var runningTotal: Double = 0
         var hasAnyPrice = false
+        var hasMissingPrice = false
 
         for req in requirements where !checkedRequirementIDs.contains(req.id) {
             let cost = req.estimatedTotalPrice.flatMap { $0 > 0 ? $0 : nil }
             if let cost {
                 runningTotal += cost
                 hasAnyPrice = true
+            } else {
+                hasMissingPrice = true
             }
             let item = ShoppingShareItem(
                 id: req.id,
@@ -252,6 +255,8 @@ public enum ShareFormatter {
             if let cost {
                 runningTotal += cost
                 hasAnyPrice = true
+            } else {
+                hasMissingPrice = true
             }
 
             let item = ShoppingShareItem(
@@ -284,7 +289,7 @@ public enum ShareFormatter {
             groups: groups,
             tasteReminders: reminders,
             storeName: storeName,
-            totalEstimatedCost: hasAnyPrice ? runningTotal : nil
+            totalEstimatedCost: (hasAnyPrice && !hasMissingPrice) ? runningTotal : nil
         )
     }
 

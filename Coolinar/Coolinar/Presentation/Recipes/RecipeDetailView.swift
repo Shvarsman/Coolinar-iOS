@@ -36,7 +36,9 @@ struct RecipeDetailView: View {
             servings: selectedServings,
             productsByID: viewModel.productsByID,
             fridgeItems: viewModel.fridgeItems,
-            variantsByID: viewModel.variantsByID
+            variantsByID: viewModel.variantsByID,
+            storePrices: viewModel.storePrices,
+            preferredStoreID: viewModel.preferredStoreID
         )
     }
 
@@ -81,7 +83,7 @@ struct RecipeDetailView: View {
                         .clipShape(RoundedRectangle(cornerRadius: CoolinarTheme.cornerMedium, style: .continuous))
                 }
 
-                if !currentRecipe.descriptionText.isEmpty || (estimate.totalCost ?? 0) > 0 {
+                if !currentRecipe.descriptionText.isEmpty || (estimate.totalCost ?? 0) > 0 || estimate.hasMissingPrices {
                     summaryCard
                 }
 
@@ -275,6 +277,16 @@ struct RecipeDetailView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                }
+            } else if estimate.hasMissingPrices {
+                HStack {
+                    Text("Примерная стоимость")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("Нет цены у части продуктов")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
         }

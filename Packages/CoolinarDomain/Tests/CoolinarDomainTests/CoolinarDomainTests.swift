@@ -1304,7 +1304,7 @@ struct CoolinarDomainTests {
             preferredStoreID: edostavka.id
         )
         #expect(shopping.requirements.count == 1)
-        #expect(abs(shopping.estimatedTotalCost - 2.25) < 0.01)
+        #expect(abs((shopping.estimatedTotalCost ?? 0) - 2.25) < 0.01)
     }
 
     // MARK: - ReceiptTextParser (TC-A39)
@@ -1506,8 +1506,20 @@ struct CoolinarDomainTests {
         #expect(payload.storeName == "Санта")
         #expect(payload.itemCount == 2)
         #expect(payload.groups.map(\.category) == [.dairy, .other])
-        #expect(payload.totalEstimatedCost == 2.35)
+        #expect(payload.totalEstimatedCost == nil)
+        #expect(payload.groups.first?.items.first?.estimatedCost == 2.35)
         #expect(payload.tasteReminders.count == 1)
+
+        let allPricedPayload = ShareFormatter.buildShoppingSharePayload(
+            requirements: [reqMilk, reqTomato],
+            manualItems: [manualChecked],
+            tasteReminders: [],
+            checkedRequirementIDs: [reqTomato.id],
+            productsByID: [milk.id: milk, tomato.id: tomato],
+            manualEstimatedPrices: [:],
+            storeName: "Санта"
+        )
+        #expect(allPricedPayload.totalEstimatedCost == 2.35)
 
         let noPrices = ShareFormatter.formatShoppingText(payload: payload, includePrices: false, currencySymbol: "BYN")
         #expect(noPrices.contains("Список покупок (Санта)"))
@@ -2007,5 +2019,89 @@ struct CoolinarDomainTests {
             preferredStoreID: korona.id
         )
         #expect(abs((legacyPrice ?? 0) - 0.0015) < 0.000001)
+    }
+
+    @Test("Never treats unpriced items as free in recipe cost or shopping list totals")
+    func honestPricingReturnsNilWhenAnyItemLacksPrice() {
+        let chicken = Product(householdID: householdID, name: "Курица", category: .meat, baseUnit: .gram)
+        let exoticSpice = Product(householdID: householdID, name: "Специя без цены", category: .spices, baseUnit: .gram)
+        let salt = Product(householdID: householdID, name: "Соль", category: .spices, baseUnit: .gram)
+        let productsByID = [chicken.id: chicken, exoticSpice.id: exoticSpice, salt.id: salt]
+
+        let fridgeOnlyChickenPriced = [
+            FridgeItem(householdID: householdID, productID: chicken.id, quantityInBaseUnit: 0, lastPricePerBaseUnit: 0.02)
+        ]
+
+        // 1. Обязательный ингредиент без цены -> totalCost и costPerServing == nil, hasMissingPrices == true
+        let recipeMissingPrice = Recipe(
+            householdID: householdID,
+            title: "Курица со специей",
+            category: .mainPoultry,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: chicken.id, quantity: 300, unit: .gram),
+                RecipeIngredient(productID: exoticSpice.id, quantity: 10, unit: .gram)
+            ]
+        )
+        let missingEstimate = CostAndDeductionEngine.estimateRecipeCost(
+            recipe: recipeMissingPrice,
+            servings: 2,
+            productsByID: productsByID,
+            fridgeItems: fridgeOnlyChickenPriced
+        )
+        #expect(missingEstimate.hasMissingPrices == true)
+        #expect(missingEstimate.totalCost == nil)
+        #expect(missingEstimate.costPerServing == nil)
+
+        // 2. Если товар без цены опциональный или «по вкусу» -> стоимость считается честно
+        let recipeOptionalAndToTaste = Recipe(
+            householdID: householdID,
+            title: "Курица простая",
+            category: .mainPoultry,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: chicken.id, quantity: 300, unit: .gram),
+                RecipeIngredient(productID: exoticSpice.id, quantity: 10, unit: .gram, isOptional: true),
+                RecipeIngredient(productID: salt.id, quantity: 1, unit: .toTaste)
+            ]
+        )
+        let honestEstimate = CostAndDeductionEngine.estimateRecipeCost(
+            recipe: recipeOptionalAndToTaste,
+            servings: 2,
+            productsByID: productsByID,
+            fridgeItems: fridgeOnlyChickenPriced
+        )
+        #expect(honestEstimate.hasMissingPrices == false)
+        #expect(abs((honestEstimate.totalCost ?? 0) - 6.0) < 0.001)
+        #expect(abs((honestEstimate.costPerServing ?? 0) - 3.0) < 0.001)
+
+        // 3. Список покупок: 1 товар с ценой + 1 без цены -> estimatedTotalCost == nil
+        let slot = MealSlot(householdID: householdID, date: Date(), mealType: .dinner, recipeID: recipeMissingPrice.id, servings: 2)
+        let partialShopping = ShoppingListCalculator.calculate(
+            mealSlots: [slot],
+            recipesByID: [recipeMissingPrice.id: recipeMissingPrice],
+            productsByID: productsByID,
+            fridgeItems: fridgeOnlyChickenPriced,
+            preparedDishes: [],
+            manualItems: []
+        )
+        #expect(partialShopping.requirements.count == 2)
+        #expect(partialShopping.hasMissingRequirementPrices == true)
+        #expect(partialShopping.estimatedTotalCost == nil)
+
+        // 4. Когда оба товара имеют цену -> точная сумма
+        let bothPricedFridge = fridgeOnlyChickenPriced + [
+            FridgeItem(householdID: householdID, productID: exoticSpice.id, quantityInBaseUnit: 0, lastPricePerBaseUnit: 0.1)
+        ]
+        let fullShopping = ShoppingListCalculator.calculate(
+            mealSlots: [slot],
+            recipesByID: [recipeMissingPrice.id: recipeMissingPrice],
+            productsByID: productsByID,
+            fridgeItems: bothPricedFridge,
+            preparedDishes: [],
+            manualItems: []
+        )
+        #expect(fullShopping.hasMissingRequirementPrices == false)
+        #expect(abs((fullShopping.estimatedTotalCost ?? 0) - 7.0) < 0.001)
     }
 }

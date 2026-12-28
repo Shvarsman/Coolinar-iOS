@@ -73,11 +73,38 @@ final class ShoppingListViewModel {
         calculation.requirements.count + calculation.manualItems.filter { !$0.isPurchased }.count
     }
 
-    var manualEstimatedTotalCost: Double {
+    var uncheckedRequirementsHaveMissingPrices: Bool {
+        calculation.requirements
+            .filter { checkedRequirements[$0.id] == nil }
+            .contains { ($0.estimatedTotalPrice ?? 0) <= 0 }
+    }
+
+    var uncheckedRequirementsEstimatedTotal: Double? {
+        let unchecked = calculation.requirements.filter { checkedRequirements[$0.id] == nil }
+        guard !unchecked.isEmpty else { return nil }
+        var total: Double = 0
+        for req in unchecked {
+            guard let price = req.estimatedTotalPrice, price > 0 else { return nil }
+            total += price
+        }
+        return total
+    }
+
+    var manualHasMissingPrices: Bool {
         calculation.manualItems
             .filter { !$0.isPurchased }
-            .compactMap { estimatedPrice(for: $0) }
-            .reduce(0, +)
+            .contains { (estimatedPrice(for: $0) ?? 0) <= 0 }
+    }
+
+    var manualEstimatedTotalCost: Double? {
+        let unchecked = calculation.manualItems.filter { !$0.isPurchased }
+        guard !unchecked.isEmpty else { return nil }
+        var total: Double = 0
+        for item in unchecked {
+            guard let price = estimatedPrice(for: item), price > 0 else { return nil }
+            total += price
+        }
+        return total
     }
 
     func estimatedPrice(for manualItem: ShoppingListItem) -> Double? {

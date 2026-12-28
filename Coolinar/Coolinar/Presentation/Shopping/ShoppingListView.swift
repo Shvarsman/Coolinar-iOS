@@ -31,11 +31,16 @@ struct ShoppingListView: View {
                             HStack {
                                 Text("Нужно купить")
                                 Spacer()
-                                if viewModel.calculation.estimatedTotalCost > 0 {
-                                    Text("План: ~\(StorePriceEngine.formatAmount(viewModel.calculation.estimatedTotalCost))")
+                                if let total = viewModel.uncheckedRequirementsEstimatedTotal, total > 0 {
+                                    Text("План: ~\(StorePriceEngine.formatAmount(total))")
                                         .font(.caption.weight(.medium))
                                         .foregroundStyle(.secondary)
                                         .accessibilityIdentifier("shopping.estimatedTotalLabel")
+                                } else if viewModel.uncheckedRequirementsHaveMissingPrices {
+                                    Text("Нет цены у части товаров")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityIdentifier("shopping.missingPricesLabel")
                                 }
                             }
                         }
@@ -50,9 +55,13 @@ struct ShoppingListView: View {
                             HStack {
                                 Text("Добавлено вручную")
                                 Spacer()
-                                if viewModel.manualEstimatedTotalCost > 0 {
-                                    Text("План: ~\(StorePriceEngine.formatAmount(viewModel.manualEstimatedTotalCost))")
+                                if let total = viewModel.manualEstimatedTotalCost, total > 0 {
+                                    Text("План: ~\(StorePriceEngine.formatAmount(total))")
                                         .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                } else if viewModel.manualHasMissingPrices {
+                                    Text("Нет цены")
+                                        .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                             }
