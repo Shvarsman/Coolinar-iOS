@@ -420,7 +420,7 @@ private struct ProductDetailSheet: View {
             return [.large]
         }
         if measuredContentHeight > 0 {
-            return [.height(min(measuredContentHeight + 76, 560)), .large]
+            return [.height(min(measuredContentHeight + 156, 620)), .large]
         }
         return [.medium, .large]
     }

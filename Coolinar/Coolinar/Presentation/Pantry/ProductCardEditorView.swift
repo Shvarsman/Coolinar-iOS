@@ -242,27 +242,51 @@ struct ProductCardEditorView: View {
     var body: some View {
         ScrollViewReader { scrollProxy in
         ScrollView {
-            VStack(spacing: 16) {
-                // Заголовок с большой парящей SVG-иконкой
-                VStack(spacing: 12) {
+            VStack(spacing: 14) {
+                // Компактная горизонтальная шапка
+                HStack(spacing: 14) {
                     ProductIconView(
                         iconName: product.iconName,
                         category: product.category,
-                        size: 96
+                        size: 56
                     )
 
-                    Text(product.name)
-                        .font(.title2.weight(.semibold))
-                        .multilineTextAlignment(.center)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(product.name)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                    Text(product.category.localizedTitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .background(CoolinarTheme.neutralSoft, in: Capsule())
+                        Text(product.category.localizedTitle)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 3)
+                            .background(CoolinarTheme.neutralSoft, in: Capsule())
+                    }
+
+                    Spacer(minLength: 0)
                 }
-                .padding(.top, 8)
+                .padding(.top, 4)
+
+                if showDeleteButton,
+                   let onMarkSpoiled,
+                   let expiresAt = initialExpiresAt,
+                   Calendar.current.startOfDay(for: expiresAt) < Calendar.current.startOfDay(for: Date()) {
+                    Button {
+                        Task { await onMarkSpoiled() }
+                    } label: {
+                        Label("Срок истёк — списать как испорченное", systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(CoolinarTheme.destructive, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("productCard.spoiledBannerButton")
+                }
 
                 // Блок разновидности продукта (жирность, безлактозное, марка)
                 if !variants.isEmpty || onCreateVariant != nil {
@@ -372,7 +396,7 @@ struct ProductCardEditorView: View {
 
                         VStack(spacing: 2) {
                             TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
-                                .font(.system(size: 34, weight: .bold))
+                                .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
                                 .multilineTextAlignment(.center)
                                 .keyboardType(.decimalPad)
                                 .focused($focusedField, equals: .quantity)
@@ -427,151 +451,153 @@ struct ProductCardEditorView: View {
                 .coolinarCardStyle()
                 .id(FocusField.quantity)
 
-                // Блок срока годности
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle("Срок годности", isOn: $hasExpiration)
-                        .font(.subheadline.weight(.medium))
-                        .accessibilityIdentifier("productCard.expirationToggle")
-                    if hasExpiration {
-                        DatePicker("Годен до", selection: $expirationDate, displayedComponents: .date)
-                    }
-                }
-                .coolinarCardStyle()
-
-                // Единый блок цены и сравнения по магазинам
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Цена за \(priceUnitLabel)")
+                // Объединённый блок: срок годности и цены по магазинам
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle("Срок годности", isOn: $hasExpiration)
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        if !priceSummary.isEmpty, let avgPrice = priceSummary.averagePricePerBaseUnit {
-                            Text("Средняя: \(StorePriceEngine.formatStandardPrice(avgPrice, baseUnit: product.baseUnit))")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .accessibilityIdentifier("productCard.avgStorePriceLabel")
+                            .accessibilityIdentifier("productCard.expirationToggle")
+                        if hasExpiration {
+                            DatePicker("Годен до", selection: $expirationDate, displayedComponents: .date)
                         }
                     }
 
-                    if !stores.isEmpty {
-                        Picker("Магазин", selection: $selectedPriceStoreID) {
-                            Text("Не указывать").tag(UUID?.none)
-                            ForEach(stores.filter(\.isActive)) { store in
-                                Text(store.name).tag(UUID?.some(store.id))
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Цена за \(priceUnitLabel)")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if !priceSummary.isEmpty, let avgPrice = priceSummary.averagePricePerBaseUnit {
+                                Text("Средняя: \(StorePriceEngine.formatStandardPrice(avgPrice, baseUnit: product.baseUnit))")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("productCard.avgStorePriceLabel")
                             }
                         }
-                        .font(.subheadline)
-                        .tint(.primary)
-                        .accessibilityIdentifier("productCard.priceStorePicker")
-                        .onChange(of: selectedPriceStoreID) { _, newStoreID in
-                            refreshPriceFieldForSelectedStore(storeID: newStoreID, variantID: selectedVariantID)
-                        }
-                    }
 
-                    HStack {
-                        TextField(
-                            priceSummary.averagePricePerBaseUnit.map {
-                                "~\(StorePriceEngine.formatStandardValue($0, baseUnit: product.baseUnit))"
-                            } ?? "Не указана",
-                            text: $standardUnitPriceText
-                        )
-                        .keyboardType(.decimalPad)
-                        .font(.title3.weight(.medium))
-                        .focused($focusedField, equals: .price)
-                        .accessibilityIdentifier("productCard.priceField")
-                        Text(CoolinarCurrency.currentSymbol)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        focusedField = .price
-                    }
-
-                    if !priceSummary.isEmpty {
-                        Divider()
-
-                        if let selectedVariant {
-                            Text("Вариант: \(selectedVariant.displayTitle)")
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                        } else if priceSummary.isAggregatedFromVariants {
-                            Text("По всем разновидностям")
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
+                        if !stores.isEmpty {
+                            Picker("Магазин", selection: $selectedPriceStoreID) {
+                                Text("Не указывать").tag(UUID?.none)
+                                ForEach(stores.filter(\.isActive)) { store in
+                                    Text(store.name).tag(UUID?.some(store.id))
+                                }
+                            }
+                            .font(.subheadline)
+                            .tint(.primary)
+                            .accessibilityIdentifier("productCard.priceStorePicker")
+                            .onChange(of: selectedPriceStoreID) { _, newStoreID in
+                                refreshPriceFieldForSelectedStore(storeID: newStoreID, variantID: selectedVariantID)
+                            }
                         }
 
-                        DisclosureGroup(isExpanded: $isStorePricesExpanded) {
-                            VStack(spacing: 8) {
-                                ForEach(priceSummary.entries) { entry in
-                                    Button {
-                                        selectedPriceStoreID = entry.store.id
-                                        standardUnitPriceText = StorePriceEngine.formatStandardValue(
-                                            entry.pricePerBaseUnit,
-                                            baseUnit: product.baseUnit
-                                        )
-                                    } label: {
-                                        HStack(spacing: 8) {
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                HStack(spacing: 6) {
-                                                    Text(entry.store.name)
-                                                        .font(.subheadline.weight(entry.isCheapest ? .semibold : .regular))
-                                                        .foregroundStyle(.primary)
-                                                    if entry.isPreferred {
-                                                        Image(systemName: "storefront.fill")
+                        HStack {
+                            TextField(
+                                priceSummary.averagePricePerBaseUnit.map {
+                                    "~\(StorePriceEngine.formatStandardValue($0, baseUnit: product.baseUnit))"
+                                } ?? "Не указана",
+                                text: $standardUnitPriceText
+                            )
+                            .keyboardType(.decimalPad)
+                            .font(.title3.weight(.medium).monospacedDigit())
+                            .focused($focusedField, equals: .price)
+                            .accessibilityIdentifier("productCard.priceField")
+                            Text(CoolinarCurrency.currentSymbol)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            focusedField = .price
+                        }
+
+                        if !priceSummary.isEmpty {
+                            Divider()
+
+                            if let selectedVariant {
+                                Text("Вариант: \(selectedVariant.displayTitle)")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                            } else if priceSummary.isAggregatedFromVariants {
+                                Text("По всем разновидностям")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                            }
+
+                            DisclosureGroup(isExpanded: $isStorePricesExpanded) {
+                                VStack(spacing: 8) {
+                                    ForEach(priceSummary.entries) { entry in
+                                        Button {
+                                            selectedPriceStoreID = entry.store.id
+                                            standardUnitPriceText = StorePriceEngine.formatStandardValue(
+                                                entry.pricePerBaseUnit,
+                                                baseUnit: product.baseUnit
+                                            )
+                                        } label: {
+                                            HStack(spacing: 8) {
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    HStack(spacing: 6) {
+                                                        Text(entry.store.name)
+                                                            .font(.subheadline.weight(entry.isCheapest ? .semibold : .regular))
+                                                            .foregroundStyle(.primary)
+                                                        if entry.isPreferred {
+                                                            Image(systemName: "storefront.fill")
+                                                                .font(.caption2)
+                                                                .foregroundStyle(.secondary)
+                                                        }
+                                                    }
+                                                    if entry.isHouseholdPrice {
+                                                        Text("Из ваших чеков")
                                                             .font(.caption2)
                                                             .foregroundStyle(.secondary)
                                                     }
                                                 }
-                                                if entry.isHouseholdPrice {
-                                                    Text("Из ваших чеков")
-                                                        .font(.caption2)
-                                                        .foregroundStyle(.secondary)
+
+                                                Spacer()
+
+                                                if entry.isCheapest {
+                                                    Text("Выгоднее")
+                                                        .font(.caption2.weight(.semibold))
+                                                        .padding(.horizontal, 8)
+                                                        .padding(.vertical, 3)
+                                                        .background(CoolinarTheme.positive.opacity(0.14), in: Capsule())
+                                                        .foregroundStyle(CoolinarTheme.positive)
+                                                        .accessibilityIdentifier("productCard.cheapestStoreBadge")
                                                 }
+
+                                                Text(StorePriceEngine.formatStandardPrice(entry.pricePerBaseUnit, baseUnit: product.baseUnit))
+                                                    .font(.subheadline.weight(entry.isCheapest ? .bold : .medium))
+                                                    .foregroundStyle(entry.isCheapest ? CoolinarTheme.positive : .primary)
+                                                    .monospacedDigit()
                                             }
-
-                                            Spacer()
-
-                                            if entry.isCheapest {
-                                                Text("Выгоднее")
-                                                    .font(.caption2.weight(.semibold))
-                                                    .padding(.horizontal, 8)
-                                                    .padding(.vertical, 3)
-                                                    .background(CoolinarTheme.positive.opacity(0.14), in: Capsule())
-                                                    .foregroundStyle(CoolinarTheme.positive)
-                                                    .accessibilityIdentifier("productCard.cheapestStoreBadge")
-                                            }
-
-                                            Text(StorePriceEngine.formatStandardPrice(entry.pricePerBaseUnit, baseUnit: product.baseUnit))
-                                                .font(.subheadline.weight(entry.isCheapest ? .bold : .medium))
-                                                .foregroundStyle(entry.isCheapest ? CoolinarTheme.positive : .primary)
-                                                .monospacedDigit()
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 8)
+                                            .background(
+                                                entry.isCheapest
+                                                    ? CoolinarTheme.positive.opacity(0.08)
+                                                    : Color(uiColor: .tertiarySystemFill).opacity(0.55),
+                                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            )
                                         }
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 8)
-                                        .background(
-                                            entry.isCheapest
-                                                ? CoolinarTheme.positive.opacity(0.08)
-                                                : Color(uiColor: .tertiarySystemFill).opacity(0.55),
-                                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        )
+                                        .buttonStyle(.plain)
+                                        .accessibilityIdentifier("productCard.storeRow.\(entry.store.slug)")
                                     }
-                                    .buttonStyle(.plain)
-                                    .accessibilityIdentifier("productCard.storeRow.\(entry.store.slug)")
                                 }
+                                .padding(.top, 8)
+                            } label: {
+                                Text("Сравнение по магазинам (\(priceSummary.entries.count))")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.primary)
                             }
-                            .padding(.top, 8)
-                        } label: {
-                            Text("Сравнение по магазинам (\(priceSummary.entries.count))")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.primary)
+                            .tint(CoolinarTheme.accent)
+                            .accessibilityIdentifier("productCard.storePricesDisclosure")
                         }
-                        .tint(CoolinarTheme.accent)
-                        .accessibilityIdentifier("productCard.storePricesDisclosure")
                     }
+                    .id(FocusField.price)
                 }
                 .coolinarCardStyle()
-                .id(FocusField.price)
 
                 if effectiveProductForNutrition.hasNutrition {
                     NutritionSummaryCard(
@@ -587,77 +613,6 @@ struct ProductCardEditorView: View {
                             : selectedVariant.map { "Вариант: \($0.displayTitle)" },
                         compact: true
                     )
-                }
-
-                // Кнопки действий
-                VStack(spacing: 12) {
-                    Button {
-                        let pricePerStandard = Double(standardUnitPriceText.replacingOccurrences(of: ",", with: "."))
-                        let pricePerBase: Double? = pricePerStandard.map { val in
-                            product.baseUnit == .piece ? val : val / 1000.0
-                        }
-                        Task {
-                            await onSave(
-                                selectedVariantID,
-                                quantityValue,
-                                selectedUnit,
-                                pricePerBase,
-                                selectedPriceStoreID,
-                                hasExpiration ? expirationDate : nil
-                            )
-                        }
-                    } label: {
-                        Text(primaryButtonTitle)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.accentForeground)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.accent)
-                    .accessibilityIdentifier("productCard.saveButton")
-
-                    if showDeleteButton,
-                       let onMarkSpoiled,
-                       let expiresAt = initialExpiresAt,
-                       Calendar.current.startOfDay(for: expiresAt) < Calendar.current.startOfDay(for: Date()) {
-                        Button {
-                            Task { await onMarkSpoiled() }
-                        } label: {
-                            Label("Срок истёк — списать как испорченное", systemImage: "exclamationmark.triangle.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(CoolinarTheme.destructive, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("productCard.spoiledBannerButton")
-                    }
-
-                    if showDeleteButton, let onDelete {
-                        Button(role: .destructive) {
-                            isShowingDeleteAlert = true
-                        } label: {
-                            Text("Убрать из запасов")
-                                .font(.subheadline.weight(.medium))
-                        }
-                        .padding(.top, 4)
-                        .accessibilityIdentifier("productCard.deleteButton")
-                        .alert("Убрать «\(product.name)»?", isPresented: $isShowingDeleteAlert) {
-                            Button("Убрать", role: .destructive) {
-                                Task { await onDelete() }
-                            }
-                            if let onMarkSpoiled {
-                                Button("Испортилось / выброшено", role: .destructive) {
-                                    Task { await onMarkSpoiled() }
-                                }
-                            }
-                            Button("Отмена", role: .cancel) {}
-                        } message: {
-                            Text("Если продукт испортился, его стоимость попадёт в потери бюджета.")
-                        }
-                    }
                 }
             }
             .padding()
@@ -678,6 +633,67 @@ struct ProductCardEditorView: View {
         }
         }
         .background(CoolinarTheme.warmBackground)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                Divider()
+                Button {
+                    let pricePerStandard = Double(standardUnitPriceText.replacingOccurrences(of: ",", with: "."))
+                    let pricePerBase: Double? = pricePerStandard.map { val in
+                        product.baseUnit == .piece ? val : val / 1000.0
+                    }
+                    Task {
+                        await onSave(
+                            selectedVariantID,
+                            quantityValue,
+                            selectedUnit,
+                            pricePerBase,
+                            selectedPriceStoreID,
+                            hasExpiration ? expirationDate : nil
+                        )
+                    }
+                } label: {
+                    Text(primaryButtonTitle)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(CoolinarTheme.accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("productCard.saveButton")
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 10)
+            }
+            .background(CoolinarTheme.warmBackground)
+        }
+        .toolbar {
+            if showDeleteButton, onDelete != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .destructive) {
+                        isShowingDeleteAlert = true
+                    } label: {
+                        Image(systemName: "trash")
+                            .foregroundStyle(CoolinarTheme.destructive)
+                    }
+                    .accessibilityLabel("Убрать из запасов")
+                    .accessibilityIdentifier("productCard.deleteButton")
+                }
+            }
+        }
+        .alert("Убрать «\(product.name)»?", isPresented: $isShowingDeleteAlert) {
+            Button("Убрать", role: .destructive) {
+                Task { await onDelete?() }
+            }
+            if let onMarkSpoiled {
+                Button("Испортилось / выброшено", role: .destructive) {
+                    Task { await onMarkSpoiled() }
+                }
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Если продукт испортился, его стоимость попадёт в потери бюджета.")
+        }
         .onChange(of: product.id) { _, _ in
             syncStateFromInputs()
         }
