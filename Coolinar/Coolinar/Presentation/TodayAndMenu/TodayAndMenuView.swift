@@ -48,7 +48,7 @@ struct TodayAndMenuView: View {
     }
 
     private var isAtRoot: Bool {
-        selectedDetailSlot == nil && !isShowingCookingSetup
+        selectedDetailSlot == nil && !isShowingCookingSetup && !isShowingProfile
     }
 
     var body: some View {
@@ -189,7 +189,7 @@ struct TodayAndMenuView: View {
                 isShowingCookingSetup = false
             }
         }
-        .sheet(isPresented: $isShowingProfile) {
+        .navigationDestination(isPresented: $isShowingProfile) {
             ProfileSettingsView(dependencies: dependencies) {
                 await viewModel.load()
             }

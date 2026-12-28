@@ -30,6 +30,15 @@ struct ProfileSettingsView: View {
     private var authManager: AuthManager { dependencies.authManager }
     private var notificationManager: ExpirationNotificationManager { dependencies.notificationManager }
 
+    private var appVersionText: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+        if let build, !build.isEmpty {
+            return "Coolinar · Версия \(version) (\(build))"
+        }
+        return "Coolinar · Версия \(version)"
+    }
+
     private var reminderTimeBinding: Binding<Date> {
         Binding(
             get: {
@@ -58,239 +67,241 @@ struct ProfileSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                accountSection
+        Form {
+            accountSection
 
-                Section("Финансы") {
-                    NavigationLink {
-                        BudgetAnalyticsView(viewModel: viewModel)
-                    } label: {
-                        HStack {
-                            Label("Бюджет и статистика", systemImage: "chart.bar.fill")
-                            Spacer()
-                            if let limit = viewModel.budgetSummary.limit {
-                                Text("\(Int(viewModel.budgetSummary.actualSpent.rounded())) / \(Int(limit.rounded())) \(viewModel.currencySymbol)")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(budgetSummaryTint(viewModel.budgetSummary.healthState))
-                            } else if viewModel.actualMonthlySpent > 0 {
-                                Text("\(Int(viewModel.actualMonthlySpent.rounded())) \(viewModel.currencySymbol)")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
+            Section("Финансы") {
+                NavigationLink {
+                    BudgetAnalyticsView(viewModel: viewModel)
+                } label: {
+                    HStack {
+                        Label("Бюджет и статистика", systemImage: "chart.bar.fill")
+                        Spacer()
+                        if let limit = viewModel.budgetSummary.limit {
+                            Text("\(Int(viewModel.budgetSummary.actualSpent.rounded())) / \(Int(limit.rounded())) \(viewModel.currencySymbol)")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(budgetSummaryTint(viewModel.budgetSummary.healthState))
+                        } else if viewModel.actualMonthlySpent > 0 {
+                            Text("\(Int(viewModel.actualMonthlySpent.rounded())) \(viewModel.currencySymbol)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
                     }
-                    .accessibilityIdentifier("profile.budgetLink")
                 }
+                .accessibilityIdentifier("profile.budgetLink")
+            }
 
-                notificationsSection
+            notificationsSection
 
-                Section("Настройки планировщика") {
-                    Stepper(
-                        "Порций по умолчанию: \(viewModel.settings.defaultServings)",
-                        value: Binding(
-                            get: { viewModel.settings.defaultServings },
-                            set: { newValue in
-                                viewModel.settings.defaultServings = newValue
-                                Task {
-                                    await viewModel.saveSettings()
-                                    await onDidUpdateSettings?()
-                                }
-                            }
-                        ),
-                        in: 1...12
-                    )
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Дни готовки")
-                            .font(.subheadline)
-                        HStack(spacing: 6) {
-                            ForEach(weekdays, id: \.id) { day in
-                                let active = viewModel.settings.cookingWeekdays.contains(day.id)
-                                Button {
-                                    Task {
-                                        await viewModel.toggleCookingWeekday(day.id)
-                                        await onDidUpdateSettings?()
-                                    }
-                                } label: {
-                                    Text(day.short)
-                                        .font(.caption.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 8)
-                                        .background(
-                                            active ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
-                                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        )
-                                        .foregroundStyle(active ? CoolinarTheme.accentForeground : .primary)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 4)
-
-                    Picker("Валюта", selection: Binding(
-                        get: { viewModel.settings.currency },
+            Section("Настройки планировщика") {
+                Stepper(
+                    "Порций по умолчанию: \(viewModel.settings.defaultServings)",
+                    value: Binding(
+                        get: { viewModel.settings.defaultServings },
                         set: { newValue in
-                            viewModel.settings.currency = newValue
+                            viewModel.settings.defaultServings = newValue
                             Task {
                                 await viewModel.saveSettings()
                                 await onDidUpdateSettings?()
                             }
                         }
-                    )) {
-                        Text("BYN").tag("BYN")
-                        Text("₽ (RUB)").tag("RUB")
-                        Text("$ (USD)").tag("USD")
-                        Text("€ (EUR)").tag("EUR")
-                    }
+                    ),
+                    in: 1...12
+                )
 
-                    Picker("Магазин для цен", selection: Binding(
-                        get: { viewModel.settings.preferredStoreID },
-                        set: { newValue in
-                            Task {
-                                await viewModel.setPreferredStore(newValue)
-                                await onDidUpdateSettings?()
-                            }
-                        }
-                    )) {
-                        Text("Средняя по всем").tag(UUID?.none)
-                        ForEach(viewModel.stores) { store in
-                            Text(store.name).tag(UUID?.some(store.id))
-                        }
-                    }
-                    .accessibilityIdentifier("profile.preferredStorePicker")
-
-                    Button {
-                        isShowingCalorieLimitEditor = true
-                    } label: {
-                        HStack {
-                            Text("Лимит калорий на день")
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            if let limit = viewModel.settings.dailyCalorieLimit {
-                                Text("\(NutritionFormatter.kcal(limit)) ккал")
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                            } else {
-                                Text("Не задан")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .accessibilityIdentifier("profile.calorieLimitButton")
-                }
-
-                Section("Приёмы пищи") {
-                    ForEach(MealType.allCases, id: \.self) { type in
-                        Toggle(
-                            type.localizedTitle,
-                            isOn: Binding(
-                                get: { viewModel.settings.enabledMealTypes.contains(type) },
-                                set: { _ in
-                                    Task {
-                                        await viewModel.toggleMealType(type)
-                                        await onDidUpdateSettings?()
-                                    }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Дни готовки")
+                        .font(.subheadline)
+                    HStack(spacing: 6) {
+                        ForEach(weekdays, id: \.id) { day in
+                            let active = viewModel.settings.cookingWeekdays.contains(day.id)
+                            Button {
+                                Task {
+                                    await viewModel.toggleCookingWeekday(day.id)
+                                    await onDidUpdateSettings?()
                                 }
-                            )
-                        )
+                            } label: {
+                                Text(day.short)
+                                    .font(.caption.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        active ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
+                                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    )
+                                    .foregroundStyle(active ? CoolinarTheme.accentForeground : .primary)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
+                .padding(.vertical, 4)
 
-                Section {
-                    Button {
-                        hasCompletedOnboarding = false
-                        dismiss()
-                    } label: {
-                        Label("Пройти онбординг заново", systemImage: "sparkles.rectangle.stack")
-                            .foregroundStyle(.primary)
-                    }
-                }
-            }
-            .navigationTitle("Профиль")
-            .navigationBarTitleDisplayMode(.inline)
-            .coolinarKeyboardDismissable()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Готово") {
-                        Task { await onDidUpdateSettings?() }
-                        dismiss()
-                    }
-                }
-            }
-            .sheet(isPresented: $showAuthSheet) {
-                AuthView(authManager: authManager)
-            }
-            .sheet(isPresented: $isShowingCalorieLimitEditor) {
-                DailyCalorieLimitEditorSheet(currentLimit: viewModel.settings.dailyCalorieLimit) { newLimit in
-                    Task {
-                        await viewModel.setDailyCalorieLimit(newLimit)
-                        await onDidUpdateSettings?()
-                    }
-                }
-            }
-            .alert("Название дома", isPresented: $showRenameHouseholdAlert) {
-                TextField("Например, Дом на Немиге", text: $householdNameDraft)
-                Button("Сохранить") {
-                    let targetName = householdNameDraft
-                    Task {
-                        _ = await authManager.updateHouseholdName(targetName)
-                    }
-                }
-                Button("Отмена", role: .cancel) {}
-            } message: {
-                Text("Название видят все участники этого дома.")
-            }
-            .alert("Присоединиться к дому", isPresented: $showJoinHouseholdAlert) {
-                TextField("Код приглашения (8 символов)", text: $inviteCodeDraft)
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                Button("Присоединиться") {
-                    let code = inviteCodeDraft
-                    Task {
-                        if await authManager.joinHousehold(code: code) {
-                            await viewModel.load()
+                Picker("Валюта", selection: Binding(
+                    get: { viewModel.settings.currency },
+                    set: { newValue in
+                        viewModel.settings.currency = newValue
+                        Task {
+                            await viewModel.saveSettings()
                             await onDidUpdateSettings?()
                         }
                     }
+                )) {
+                    Text("BYN").tag("BYN")
+                    Text("₽ (RUB)").tag("RUB")
+                    Text("$ (USD)").tag("USD")
+                    Text("€ (EUR)").tag("EUR")
                 }
-                Button("Отмена", role: .cancel) {}
-            } message: {
-                Text("Введите код приглашения, который создал владелец дома.")
+
+                Picker("Магазин для цен", selection: Binding(
+                    get: { viewModel.settings.preferredStoreID },
+                    set: { newValue in
+                        Task {
+                            await viewModel.setPreferredStore(newValue)
+                            await onDidUpdateSettings?()
+                        }
+                    }
+                )) {
+                    Text("Средняя по всем").tag(UUID?.none)
+                    ForEach(viewModel.stores) { store in
+                        Text(store.name).tag(UUID?.some(store.id))
+                    }
+                }
+                .accessibilityIdentifier("profile.preferredStorePicker")
+
+                Button {
+                    isShowingCalorieLimitEditor = true
+                } label: {
+                    HStack {
+                        Text("Лимит калорий на день")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        if let limit = viewModel.settings.dailyCalorieLimit {
+                            Text("\(NutritionFormatter.kcal(limit)) ккал")
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        } else {
+                            Text("Не задан")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("profile.calorieLimitButton")
             }
-            .confirmationDialog(
-                "Выйти в офлайн-режим?",
-                isPresented: $showSignOutConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("Выйти из аккаунта", role: .destructive) {
-                    Task {
-                        await authManager.signOut()
+
+            Section("Приёмы пищи") {
+                ForEach(MealType.allCases, id: \.self) { type in
+                    Toggle(
+                        type.localizedTitle,
+                        isOn: Binding(
+                            get: { viewModel.settings.enabledMealTypes.contains(type) },
+                            set: { _ in
+                                Task {
+                                    await viewModel.toggleMealType(type)
+                                    await onDidUpdateSettings?()
+                                }
+                            }
+                        )
+                    )
+                }
+            }
+
+            Section {
+                Button {
+                    hasCompletedOnboarding = false
+                    dismiss()
+                } label: {
+                    Label("Пройти онбординг заново", systemImage: "sparkles.rectangle.stack")
+                        .foregroundStyle(.primary)
+                }
+            } footer: {
+                Text(appVersionText)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, 12)
+                    .padding(.bottom, 8)
+                    .accessibilityIdentifier("profile.appVersionLabel")
+            }
+        }
+        .navigationTitle("Профиль")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .coolinarKeyboardDismissable()
+        .onDisappear {
+            Task { await onDidUpdateSettings?() }
+        }
+        .sheet(isPresented: $showAuthSheet) {
+            AuthView(authManager: authManager)
+        }
+        .sheet(isPresented: $isShowingCalorieLimitEditor) {
+            DailyCalorieLimitEditorSheet(currentLimit: viewModel.settings.dailyCalorieLimit) { newLimit in
+                Task {
+                    await viewModel.setDailyCalorieLimit(newLimit)
+                    await onDidUpdateSettings?()
+                }
+            }
+        }
+        .alert("Название дома", isPresented: $showRenameHouseholdAlert) {
+            TextField("Например, Дом на Немиге", text: $householdNameDraft)
+            Button("Сохранить") {
+                let targetName = householdNameDraft
+                Task {
+                    _ = await authManager.updateHouseholdName(targetName)
+                }
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Название видят все участники этого дома.")
+        }
+        .alert("Присоединиться к дому", isPresented: $showJoinHouseholdAlert) {
+            TextField("Код приглашения (8 символов)", text: $inviteCodeDraft)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+            Button("Присоединиться") {
+                let code = inviteCodeDraft
+                Task {
+                    if await authManager.joinHousehold(code: code) {
                         await viewModel.load()
                         await onDidUpdateSettings?()
                     }
                 }
-                Button("Отмена", role: .cancel) {}
-            } message: {
-                Text("Локальные данные останутся на этом устройстве. Вы всегда сможете войти снова.")
             }
-            .task {
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Введите код приглашения, который создал владелец дома.")
+        }
+        .confirmationDialog(
+            "Выйти в офлайн-режим?",
+            isPresented: $showSignOutConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Выйти из аккаунта", role: .destructive) {
+                Task {
+                    await authManager.signOut()
+                    await viewModel.load()
+                    await onDidUpdateSettings?()
+                }
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Локальные данные останутся на этом устройстве. Вы всегда сможете войти снова.")
+        }
+        .task {
+            await viewModel.load()
+            await notificationManager.refreshAuthorizationStatus()
+            await dependencies.rescheduleExpirationNotifications()
+        }
+        .onChange(of: authManager.state) { _, _ in
+            Task {
                 await viewModel.load()
-                await notificationManager.refreshAuthorizationStatus()
-                await dependencies.rescheduleExpirationNotifications()
+                await onDidUpdateSettings?()
             }
-            .onChange(of: authManager.state) { _, _ in
-                Task {
-                    await viewModel.load()
-                    await onDidUpdateSettings?()
-                }
-            }
-            .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
-                Task {
-                    await viewModel.load()
-                    await onDidUpdateSettings?()
-                }
+        }
+        .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
+            Task {
+                await viewModel.load()
+                await onDidUpdateSettings?()
             }
         }
     }

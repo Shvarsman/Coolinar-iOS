@@ -926,16 +926,17 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertTrue(greenOption.waitForExistence(timeout: 5))
         greenOption.tap()
 
-        let doneButton = app.navigationBars["Профиль"].buttons["Готово"]
-        XCTAssertTrue(doneButton.waitForExistence(timeout: 5))
-        doneButton.tap()
+        let backButton = app.navigationBars["Профиль"].buttons.element(boundBy: 0)
+        XCTAssertTrue(backButton.waitForExistence(timeout: 5))
+        backButton.tap()
 
         XCTAssertTrue(profileButton.waitForExistence(timeout: 5))
         profileButton.tap()
         scrollToElement(storePickerControl, in: app)
         XCTAssertTrue(storePickerControl.waitForExistence(timeout: 5))
         XCTAssertTrue(storePickerControl.label.contains("Green") || (storePickerControl.value as? String)?.contains("Green") == true)
-        doneButton.tap()
+        XCTAssertTrue(backButton.waitForExistence(timeout: 5))
+        backButton.tap()
 
         // 2. В Запасах открываем карточку «Молоко коровье» и проверяем среднюю цену и сравнение по магазинам
         tapTab("Запасы", in: app)
