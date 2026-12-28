@@ -699,9 +699,9 @@ private struct CreateProductVariantSheet: View {
 
                 Section("КБЖУ на 100 \(baseUnit == .milliliter ? "мл" : "г") (необязательно)") {
                     macroRow(title: "Калории", placeholder: "ккал", text: $caloriesText, field: .calories)
-                    macroRow(title: "Белки", placeholder: "г", text: $proteinText, field: .protein)
-                    macroRow(title: "Жиры", placeholder: "г", text: $fatText, field: .fat)
-                    macroRow(title: "Углеводы", placeholder: "г", text: $carbsText, field: .carbs)
+                    macroRow(title: "Белки", placeholder: "г", text: $proteinText, field: .protein, labelColor: CoolinarTheme.macroProtein)
+                    macroRow(title: "Жиры", placeholder: "г", text: $fatText, field: .fat, labelColor: CoolinarTheme.macroFat)
+                    macroRow(title: "Углеводы", placeholder: "г", text: $carbsText, field: .carbs, labelColor: CoolinarTheme.macroCarbs)
                 }
             }
             .navigationTitle("Новый вариант")
@@ -733,9 +733,10 @@ private struct CreateProductVariantSheet: View {
         .presentationDetents([.medium, .large])
     }
 
-    private func macroRow(title: String, placeholder: String, text: Binding<String>, field: Field) -> some View {
+    private func macroRow(title: String, placeholder: String, text: Binding<String>, field: Field, labelColor: Color = .primary) -> some View {
         HStack {
             Text(title)
+                .foregroundStyle(labelColor)
             TextField(placeholder, text: text)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)

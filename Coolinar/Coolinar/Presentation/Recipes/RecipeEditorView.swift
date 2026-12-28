@@ -471,12 +471,10 @@ struct RecipeEditorView: View {
             }
 
             if previewNutrition.hasData {
-                Text("≈ \(NutritionFormatter.compactSummary(previewNutrition.perServing)) / порц.")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(CoolinarTheme.neutralSoft, in: Capsule())
+                NutritionCompactBadge(
+                    macros: previewNutrition.perServing,
+                    suffix: "/ порц."
+                )
             }
 
             if ingredients.isEmpty {
@@ -1148,12 +1146,7 @@ private struct IngredientPickerSheet: View {
                         }
 
                         if let macros = previewIngredientNutrition(for: product) {
-                            Text("≈ \(NutritionFormatter.compactSummary(macros))")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.primary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(CoolinarTheme.neutralSoft, in: Capsule())
+                            NutritionCompactBadge(macros: macros)
                         }
                     } else {
                         Text(selectedUnit.localizedShortTitle)

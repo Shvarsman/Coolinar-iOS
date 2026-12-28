@@ -250,9 +250,9 @@ struct ProductPickerSheet: View {
 
             Section("КБЖУ на 100 \(customBaseUnit == .milliliter ? "мл" : "г") (необязательно)") {
                 customMacroRow(title: "Калории", placeholder: "ккал", text: $customCaloriesText, field: .calories)
-                customMacroRow(title: "Белки", placeholder: "г", text: $customProteinText, field: .protein)
-                customMacroRow(title: "Жиры", placeholder: "г", text: $customFatText, field: .fat)
-                customMacroRow(title: "Углеводы", placeholder: "г", text: $customCarbsText, field: .carbs)
+                customMacroRow(title: "Белки", placeholder: "г", text: $customProteinText, field: .protein, labelColor: CoolinarTheme.macroProtein)
+                customMacroRow(title: "Жиры", placeholder: "г", text: $customFatText, field: .fat, labelColor: CoolinarTheme.macroFat)
+                customMacroRow(title: "Углеводы", placeholder: "г", text: $customCarbsText, field: .carbs, labelColor: CoolinarTheme.macroCarbs)
             }
 
             Section {
@@ -289,9 +289,10 @@ struct ProductPickerSheet: View {
         }
     }
 
-    private func customMacroRow(title: String, placeholder: String, text: Binding<String>, field: CustomField) -> some View {
+    private func customMacroRow(title: String, placeholder: String, text: Binding<String>, field: CustomField, labelColor: Color = .primary) -> some View {
         HStack {
             Text(title)
+                .foregroundStyle(labelColor)
             TextField(placeholder, text: text)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
