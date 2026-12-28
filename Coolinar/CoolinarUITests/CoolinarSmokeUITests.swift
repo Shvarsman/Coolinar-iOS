@@ -1033,4 +1033,156 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Из ваших чеков"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["productCard.cheapestStoreBadge"].waitForExistence(timeout: 5))
     }
+
+    // MARK: - 17. Шаринг рецепта и списка покупок (CLNR-31)
+
+    func test17_ShareRecipeAndShoppingListMenuAndCopy() {
+        let app = launchApp(showOnboarding: false)
+
+        // Создаём рецепт и ставим на завтрак, чтобы появились позиции в Покупках
+        createRecipeAndAddToBreakfast(in: app, recipeTitle: "Share Berry Bowl")
+
+        // 1. Открываем рецепт и проверяем меню «Поделиться» + копирование
+        tapTab("Рецепты", in: app)
+        let recipeCard = app.staticTexts["Share Berry Bowl"]
+        XCTAssertTrue(recipeCard.waitForExistence(timeout: 5))
+        recipeCard.tap()
+
+        let shareRecipeMenu = app.buttons["recipeDetail.shareMenu"]
+        XCTAssertTrue(shareRecipeMenu.waitForExistence(timeout: 5))
+        shareRecipeMenu.tap()
+
+        XCTAssertTrue(app.buttons["Поделиться PDF"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Поделиться текстом"].exists)
+        let copyRecipeButton = app.buttons["Скопировать текст"]
+        XCTAssertTrue(copyRecipeButton.exists)
+        copyRecipeButton.tap()
+
+        let recipeToast = app.descendants(matching: .any)["share.copiedToast"]
+        XCTAssertTrue(recipeToast.waitForExistence(timeout: 5))
+
+        // Проверяем реальную генерацию PDF и открытие системного Share Sheet
+        shareRecipeMenu.tap()
+        let sharePDFButton = app.buttons["Поделиться PDF"]
+        XCTAssertTrue(sharePDFButton.waitForExistence(timeout: 5))
+        sharePDFButton.tap()
+
+        let activityCloseButton = app.buttons["Close"]
+        let activityShareList = app.collectionViews.firstMatch
+        let sheetOpened = activityShareList.waitForExistence(timeout: 8) || activityCloseButton.waitForExistence(timeout: 3)
+        XCTAssertTrue(sheetOpened, "Ожидалось открытие системного меню шаринга с PDF")
+
+        // Закрываем системный Share Sheet
+        let closeLabels = ["Close", "Закрыть", "Отмена", "Cancel"]
+        var closedByButton = false
+        for label in closeLabels {
+            let btn = app.buttons[label]
+            if btn.exists && btn.isHittable {
+                btn.tap()
+                closedByButton = true
+                break
+            }
+        }
+        if !closedByButton {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
+            start.press(forDuration: 0.1, thenDragTo: end)
+        }
+        sleep(1)
+
+        // Возвращаемся из просмотра рецепта (там док скрыт), чтобы переключиться на «Покупки»
+        let backButton = app.navigationBars.buttons["Рецепты"]
+        if backButton.exists {
+            backButton.tap()
+        } else {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
+
+        // 2. Переходим в «Покупки» и проверяем меню «Поделиться списком» (с ценами / без цен, без дублей «Скопировать»)
+        tapTab("Покупки", in: app)
+        let shareShoppingMenu = app.buttons["shopping.shareMenu"]
+        XCTAssertTrue(shareShoppingMenu.waitForExistence(timeout: 5))
+        shareShoppingMenu.tap()
+
+        XCTAssertTrue(app.buttons["PDF с иконками (без цен)"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["PDF с иконками (с ценами)"].exists)
+        let shareTextNoPricesButton = app.buttons["Текст (без цен)"]
+        XCTAssertTrue(shareTextNoPricesButton.exists)
+        XCTAssertTrue(app.buttons["Текст (с ценами)"].exists)
+        XCTAssertFalse(app.buttons["Скопировать (без цен)"].exists)
+        XCTAssertFalse(app.buttons["Скопировать (с ценами)"].exists)
+        shareTextNoPricesButton.tap()
+
+        let shoppingSheetOpened = app.collectionViews.firstMatch.waitForExistence(timeout: 8) || app.buttons["Close"].waitForExistence(timeout: 3)
+        XCTAssertTrue(shoppingSheetOpened, "Ожидалось открытие системного меню шаринга с текстом списка покупок")
+    }
+
+    func test18_EditIngredientAndSpoonUnitsInRecipeEditor() {
+        let app = launchApp(showOnboarding: false)
+
+        tapTab("Рецепты", in: app)
+        tapRecipeAddOption("Создать вручную", in: app)
+
+        let titleField = app.textFields["recipeEditor.titleField"]
+        XCTAssertTrue(titleField.waitForExistence(timeout: 5))
+        titleField.tap()
+        titleField.typeText("Ложки и правка")
+
+        let navTitle = app.navigationBars["Новый рецепт"].staticTexts["Новый рецепт"]
+        if navTitle.exists {
+            navTitle.tap()
+        }
+
+        let addIngredientButton = app.buttons["recipeEditor.addIngredientButton"]
+        scrollToElement(addIngredientButton, in: app)
+        XCTAssertTrue(addIngredientButton.waitForExistence(timeout: 5))
+        addIngredientButton.tap()
+
+        let apricotRow = app.buttons["ingredientPicker.product.Абрикос"]
+        XCTAssertTrue(apricotRow.waitForExistence(timeout: 5))
+        apricotRow.tap()
+
+        // Выбираем «ст. л.» и задаём количество (переход из 100 г -> 6.5 ст. л., жмём «+» -> 7 ст. л. / 105 г)
+        let tbspUnit = app.buttons["ingredientPicker.unit.tbsp"]
+        XCTAssertTrue(tbspUnit.waitForExistence(timeout: 5))
+        tbspUnit.tap()
+
+        let quantityField = app.textFields["ingredientPicker.quantityField"]
+        XCTAssertTrue(quantityField.waitForExistence(timeout: 5))
+
+        let incrementButton = app.buttons["ingredientPicker.incrementButton"]
+        XCTAssertTrue(incrementButton.exists)
+        incrementButton.tap()
+
+        let confirmAdd = app.buttons["ingredientPicker.addButton"]
+        scrollToElement(confirmAdd, in: app)
+        XCTAssertTrue(confirmAdd.waitForExistence(timeout: 5))
+        confirmAdd.tap()
+
+        // Проверяем строку с «ст. л.» и эквивалентом в граммах
+        let addedRow = app.buttons["recipeEditor.ingredientRow.Абрикос"]
+        XCTAssertTrue(addedRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["7 ст. л. (105 г)"].waitForExistence(timeout: 5))
+
+        // Нажимаем на уже добавленный ингредиент, меняем количество и сохраняем
+        addedRow.tap()
+        XCTAssertTrue(app.buttons["ingredientPicker.saveButton"].waitForExistence(timeout: 5))
+        app.buttons["ingredientPicker.incrementButton"].tap() // 7.5 ст. л. (112.5 г)
+
+        let saveIngredientButton = app.buttons["ingredientPicker.saveButton"]
+        scrollToElement(saveIngredientButton, in: app)
+        saveIngredientButton.tap()
+
+        XCTAssertTrue(app.staticTexts["7.5 ст. л. (112.5 г)"].waitForExistence(timeout: 5))
+
+        // Сохраняем рецепт и проверяем на экране просмотра
+        let saveRecipeButton = app.buttons["recipeEditor.saveButton"]
+        XCTAssertTrue(saveRecipeButton.waitForExistence(timeout: 5))
+        saveRecipeButton.tap()
+
+        let card = app.staticTexts["Ложки и правка"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        XCTAssertTrue(app.staticTexts["7.5 ст. л. (112.5 г)"].waitForExistence(timeout: 5))
+    }
 }

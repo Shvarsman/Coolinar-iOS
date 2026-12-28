@@ -1446,4 +1446,504 @@ struct CoolinarDomainTests {
         #expect(ReceiptTextParser.detectStore(from: "Магазин Светофор\nг. Минск", stores: extraStores)?.slug == "svetofor")
         #expect(ReceiptTextParser.detectStore(from: "ООО «ЮниСтор Групп»\n7 пятниц", stores: extraStores)?.slug == "seven_fridays")
     }
+
+    // MARK: - Sharing (CLNR-31)
+
+    @Test("Formats recipe text scaled by servings with variant/timer and round-trips through RecipeTextParser")
+    func shareFormatterRecipeRoundTrip() {
+        let milk = Product(
+            householdID: householdID,
+            name: "Молоко коровье",
+            nameEn: "Cow's milk",
+            category: .dairy,
+            baseUnit: .milliliter,
+            caloriesPer100: 54,
+            proteinPer100: 2.9,
+            fatPer100: 2.5,
+            carbsPer100: 4.8
+        )
+        let apple = Product(
+            householdID: householdID,
+            name: "Яблоко",
+            nameEn: "Apple",
+            category: .fruits,
+            baseUnit: .gram,
+            caloriesPer100: 52,
+            proteinPer100: 0.3,
+            fatPer100: 0.2,
+            carbsPer100: 13.8
+        )
+        let milk25 = ProductVariant(householdID: householdID, productID: milk.id, name: "2.5%")
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Яблочный коктейль",
+            descriptionText: "Быстрый перекус",
+            category: .drinksNonAlcohol,
+            difficulty: .easy,
+            prepTimeMinutes: 10,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: milk.id, variantID: milk25.id, quantity: 200, unit: .milliliter, sortOrder: 0),
+                RecipeIngredient(productID: apple.id, quantity: 150, unit: .gram, sortOrder: 1)
+            ],
+            steps: [
+                RecipeStep(order: 1, kind: .text, text: "Нарезать яблоки"),
+                RecipeStep(order: 2, kind: .timer, text: "", timerSeconds: 180),
+                RecipeStep(order: 3, kind: .text, text: "Взбить с молоком")
+            ]
+        )
+        let productsByID = [milk.id: milk, apple.id: apple]
+        let variantsByID = [milk25.id: milk25]
+        let nutrition = NutritionEngine.estimateRecipeNutrition(recipe: recipe, servings: 4, productsByID: productsByID)
+
+        let text = ShareFormatter.formatRecipeText(
+            recipe: recipe,
+            servings: 4,
+            productsByID: productsByID,
+            variantsByID: variantsByID,
+            nutrition: nutrition
+        )
+
+        #expect(text.contains("Яблочный коктейль"))
+        #expect(text.contains("Порций: 4"))
+        #expect(text.contains("Молоко коровье (2.5%) — 400 мл"))
+        #expect(text.contains("Яблоко — 300 г"))
+        #expect(text.contains("⏱ 3 мин"))
+        #expect(text.contains("КБЖУ на 1 порцию:"))
+
+        let parsed = RecipeTextParser.parse(text, products: [milk, apple])
+        #expect(parsed.title == "Яблочный коктейль")
+        #expect(parsed.ingredients.count == 2)
+        #expect(parsed.ingredients.contains(where: { $0.matchedProductID == milk.id }))
+        #expect(parsed.ingredients.contains(where: { $0.matchedProductID == apple.id }))
+        #expect(parsed.steps.count >= 2)
+    }
+
+    @Test("Builds grouped shopping share payload excluding checked items and toggles prices cleanly")
+    func shareFormatterShoppingGroupingAndPrices() {
+        let milk = Product(householdID: householdID, name: "Молоко коровье", category: .dairy, baseUnit: .milliliter, iconName: "cow_milk")
+        let tomato = Product(householdID: householdID, name: "Помидор", category: .vegetables, baseUnit: .gram, iconName: "tomato")
+        let salt = Product(householdID: householdID, name: "Соль", category: .spices, baseUnit: .gram, iconName: "table_salt", isDefaultToTaste: true)
+        let milk25 = ProductVariant(householdID: householdID, productID: milk.id, name: "2.5%")
+
+        let reqMilk = ShoppingRequirement(product: milk, variant: milk25, neededInBaseUnit: 1000, availableInBaseUnit: 0, deficitInBaseUnit: 1000, estimatedTotalPrice: 2.35)
+        let reqTomato = ShoppingRequirement(product: tomato, neededInBaseUnit: 500, availableInBaseUnit: 0, deficitInBaseUnit: 500, estimatedTotalPrice: 3.50)
+
+        let manualChecked = ShoppingListItem(householdID: householdID, customName: "Купленный хлеб", isManual: true, isPurchased: true)
+        let manualActive = ShoppingListItem(householdID: householdID, customName: "Салфетки", isManual: true, isPurchased: false)
+
+        let payload = ShareFormatter.buildShoppingSharePayload(
+            requirements: [reqMilk, reqTomato],
+            manualItems: [manualChecked, manualActive],
+            tasteReminders: [TasteReminder(product: salt, unit: .toTaste)],
+            checkedRequirementIDs: [reqTomato.id],
+            productsByID: [milk.id: milk, tomato.id: tomato, salt.id: salt],
+            manualEstimatedPrices: [:],
+            storeName: "Санта"
+        )
+
+        #expect(payload.storeName == "Санта")
+        #expect(payload.itemCount == 2)
+        #expect(payload.groups.map(\.category) == [.dairy, .other])
+        #expect(payload.totalEstimatedCost == 2.35)
+        #expect(payload.tasteReminders.count == 1)
+
+        let noPrices = ShareFormatter.formatShoppingText(payload: payload, includePrices: false, currencySymbol: "BYN")
+        #expect(noPrices.contains("Список покупок (Санта)"))
+        #expect(noPrices.contains("☐ Молоко коровье (2.5%) — 1 л"))
+        #expect(noPrices.contains("☐ Салфетки"))
+        #expect(!noPrices.contains("Помидор"))
+        #expect(!noPrices.contains("Купленный хлеб"))
+        #expect(!noPrices.contains("2.35"))
+        #expect(noPrices.contains("Проверить дома (по вкусу):"))
+        #expect(noPrices.contains("• Соль"))
+
+        let withPrices = ShareFormatter.formatShoppingText(payload: payload, includePrices: true, currencySymbol: "BYN")
+        #expect(withPrices.contains("2.35 BYN"))
+    }
+
+    @Test("Converts tbsp/tsp to grams/ml across UnitConverter, NutritionEngine, CostAndDeductionEngine, ShoppingListCalculator, and ShareFormatter")
+    func spoonUnitsEndToEnd() {
+        #expect(MeasurementUnit.tablespoon.isExact)
+        #expect(MeasurementUnit.teaspoon.isExact)
+        #expect(MeasurementUnit.tablespoon.isSpoon)
+        #expect(MeasurementUnit.teaspoon.isSpoon)
+        #expect(!MeasurementUnit.pinch.isExact)
+        #expect(!MeasurementUnit.toTaste.isExact)
+
+        #expect(UnitConverter.toBaseUnit(quantity: 2, from: .tablespoon, expectedBaseUnit: .gram) == 30)
+        #expect(UnitConverter.toBaseUnit(quantity: 1.5, from: .tablespoon, expectedBaseUnit: .milliliter) == 22.5)
+        #expect(UnitConverter.toBaseUnit(quantity: 3, from: .teaspoon, expectedBaseUnit: .gram) == 15)
+        #expect(UnitConverter.toBaseUnit(quantity: 2, from: .teaspoon, expectedBaseUnit: .milliliter) == 10)
+        #expect(UnitConverter.toBaseUnit(quantity: 1, from: .tablespoon, expectedBaseUnit: .piece) == nil)
+        #expect(UnitConverter.toBaseUnit(quantity: 1, from: .teaspoon, expectedBaseUnit: .piece) == nil)
+
+        #expect(UnitConverter.fromBaseUnit(quantity: 30, baseUnit: .gram, to: .tablespoon) == 2)
+        #expect(UnitConverter.fromBaseUnit(quantity: 15, baseUnit: .milliliter, to: .teaspoon) == 3)
+        #expect(UnitConverter.fromBaseUnit(quantity: 15, baseUnit: .piece, to: .tablespoon) == nil)
+
+        #expect(UnitConverter.formatNumber(22.5) == "22.5")
+        #expect(UnitConverter.formatNumber(105.5) == "105.5")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 1.5, unit: .tablespoon, baseUnit: .gram) == "1.5 ст. л. (22.5 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 2, unit: .teaspoon, baseUnit: .milliliter) == "2 ч. л. (10 мл)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 1, unit: .pinch, baseUnit: .gram) == "щеп.")
+
+        let oil = Product(
+            householdID: householdID,
+            name: "Масло подсолнечное",
+            category: .grocery,
+            baseUnit: .milliliter,
+            caloriesPer100: 900,
+            proteinPer100: 0,
+            fatPer100: 100,
+            carbsPer100: 0
+        )
+        let sugar = Product(
+            householdID: householdID,
+            name: "Сахар",
+            category: .grocery,
+            baseUnit: .gram,
+            caloriesPer100: 400,
+            proteinPer100: 0,
+            fatPer100: 0,
+            carbsPer100: 100
+        )
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Заправка",
+            category: .sidesSauces,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: oil.id, quantity: 2, unit: .tablespoon, sortOrder: 0), // 30 мл
+                RecipeIngredient(productID: sugar.id, quantity: 3, unit: .teaspoon, sortOrder: 1)  // 15 г
+            ]
+        )
+        let productsByID = [oil.id: oil, sugar.id: sugar]
+
+        // 1. КБЖУ: масло 30 мл = 270 ккал, сахар 15 г = 60 ккал -> всего 330, на 1 порцию 165
+        let nutrition = NutritionEngine.estimateRecipeNutrition(recipe: recipe, servings: 2, productsByID: productsByID)
+        #expect(nutrition.hasData)
+        #expect(!nutrition.hasMissingNutrition)
+        #expect(abs(nutrition.total.calories - 330) < 0.01)
+        #expect(abs(nutrition.perServing.calories - 165) < 0.01)
+
+        let scaledNutrition = NutritionEngine.estimateRecipeNutrition(recipe: recipe, servings: 4, productsByID: productsByID)
+        #expect(abs(scaledNutrition.total.calories - 660) < 0.01)
+        #expect(abs(scaledNutrition.perServing.calories - 165) < 0.01)
+
+        // 2. Себестоимость и списание из запасов
+        let fridge = [
+            FridgeItem(householdID: householdID, productID: oil.id, quantityInBaseUnit: 100, lastPricePerBaseUnit: 0.01), // 10 BYN/л
+            FridgeItem(householdID: householdID, productID: sugar.id, quantityInBaseUnit: 50, lastPricePerBaseUnit: 0.02) // 20 BYN/кг
+        ]
+        let cost = CostAndDeductionEngine.estimateRecipeCost(
+            recipe: recipe,
+            servings: 2,
+            productsByID: productsByID,
+            fridgeItems: fridge
+        )
+        #expect(cost.availability == .readyToCook)
+        #expect(abs((cost.totalCost ?? 0) - 0.6) < 0.001)
+
+        let cooked = CostAndDeductionEngine.cookBatch(
+            recipe: recipe,
+            cookedServings: 2,
+            productsByID: productsByID,
+            fridgeItems: fridge
+        )
+        let oilLeft = cooked.updatedFridgeItems.first { $0.productID == oil.id }?.quantityInBaseUnit
+        let sugarLeft = cooked.updatedFridgeItems.first { $0.productID == sugar.id }?.quantityInBaseUnit
+        #expect(oilLeft == 70)
+        #expect(sugarLeft == 35)
+
+        // 3. Список покупок: точный дефицит в г/мл, не в tasteReminders
+        let slot = MealSlot(householdID: householdID, date: Date(), mealType: .lunch, recipeID: recipe.id, servings: 4) // нужно 60 мл и 30 г
+        let partialFridge = [
+            FridgeItem(householdID: householdID, productID: oil.id, quantityInBaseUnit: 20)
+        ]
+        let shopping = ShoppingListCalculator.calculate(
+            mealSlots: [slot],
+            recipesByID: [recipe.id: recipe],
+            productsByID: productsByID,
+            fridgeItems: partialFridge,
+            preparedDishes: [],
+            manualItems: []
+        )
+        #expect(shopping.tasteReminders.isEmpty)
+        #expect(shopping.requirements.count == 2)
+        #expect(shopping.requirements.first { $0.product.id == oil.id }?.deficitInBaseUnit == 40)
+        #expect(shopping.requirements.first { $0.product.id == sugar.id }?.deficitInBaseUnit == 30)
+
+        // 4. Шаринг текста рецепта с масштабированием по порциям
+        let text = ShareFormatter.formatRecipeText(
+            recipe: recipe,
+            servings: 4,
+            productsByID: productsByID,
+            nutrition: scaledNutrition
+        )
+        #expect(text.contains("Масло подсолнечное — 4 ст. л."))
+        #expect(text.contains("Сахар — 6 ч. л."))
+    }
+
+    @Test("Converts piece to grams via gramsPerPiece across RecipeTextParser, UnitConverter, NutritionEngine, CostAndDeductionEngine, and ShoppingListCalculator")
+    func pieceToGramConversionEndToEnd() {
+        let potato = Product(
+            householdID: householdID,
+            name: "Картофель",
+            nameEn: "Potato",
+            category: .vegetables,
+            baseUnit: .gram,
+            caloriesPer100: 77,
+            proteinPer100: 2,
+            fatPer100: 0.4,
+            carbsPer100: 16.3,
+            gramsPerPiece: 150
+        )
+        let garlic = Product(
+            householdID: householdID,
+            name: "Чеснок",
+            nameEn: "Garlic",
+            category: .vegetables,
+            baseUnit: .gram,
+            caloriesPer100: 149,
+            proteinPer100: 6.5,
+            fatPer100: 0.5,
+            carbsPer100: 29.9,
+            gramsPerPiece: 5
+        )
+        let catalog = [potato, garlic]
+
+        // 1. Парсер сохраняет штуки и зубчики как `.piece`
+        let draft = RecipeTextParser.parse(
+            """
+            Печёный картофель
+            Ингредиенты:
+            - Картофель — 5 шт
+            - 2 зубчика чеснока
+            Приготовление:
+            1. Запечь до готовности.
+            """,
+            products: catalog
+        )
+        #expect(draft.ingredients.count == 2)
+        let parsedPotato = draft.ingredients.first { $0.matchedProductID == potato.id }
+        let parsedGarlic = draft.ingredients.first { $0.matchedProductID == garlic.id }
+        #expect(parsedPotato?.unit == .piece)
+        #expect(parsedPotato?.quantity == 5)
+        #expect(parsedGarlic?.unit == .piece)
+        #expect(parsedGarlic?.quantity == 2)
+
+        // 2. UnitConverter + форматирование
+        #expect(UnitConverter.toBaseUnit(quantity: 5, from: .piece, expectedBaseUnit: .gram, gramsPerPiece: 150) == 750)
+        #expect(UnitConverter.fromBaseUnit(quantity: 750, baseUnit: .gram, to: .piece, gramsPerPiece: 150) == 5)
+        #expect(UnitConverter.toBaseUnit(quantity: 5, from: .piece, expectedBaseUnit: .gram, gramsPerPiece: nil) == nil)
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 5, unit: .piece, baseUnit: .gram, gramsPerPiece: 150) == "5 шт (750 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 5, unit: .piece, baseUnit: .gram, gramsPerPiece: nil) == "5 шт")
+
+        // 3. КБЖУ, стоимость, списание и покупки
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Печёный картофель",
+            category: .sidesSauces,
+            baseServings: 3,
+            ingredients: [
+                RecipeIngredient(productID: potato.id, quantity: 5, unit: .piece, sortOrder: 0), // 750 г
+                RecipeIngredient(productID: garlic.id, quantity: 2, unit: .piece, sortOrder: 1)  // 10 г
+            ]
+        )
+        let productsByID = [potato.id: potato, garlic.id: garlic]
+
+        let nutrition = NutritionEngine.estimateRecipeNutrition(recipe: recipe, servings: 3, productsByID: productsByID)
+        #expect(nutrition.hasData)
+        #expect(!nutrition.hasMissingNutrition)
+        // 750 * 0.77 + 10 * 1.49 = 577.5 + 14.9 = 592.4
+        #expect(abs(nutrition.total.calories - 592.4) < 0.1)
+
+        let fridge = [
+            FridgeItem(householdID: householdID, productID: potato.id, quantityInBaseUnit: 1000, lastPricePerBaseUnit: 0.002),
+            FridgeItem(householdID: householdID, productID: garlic.id, quantityInBaseUnit: 50, lastPricePerBaseUnit: 0.01)
+        ]
+        let cost = CostAndDeductionEngine.estimateRecipeCost(
+            recipe: recipe,
+            servings: 3,
+            productsByID: productsByID,
+            fridgeItems: fridge
+        )
+        #expect(cost.availability == .readyToCook)
+        #expect(abs((cost.totalCost ?? 0) - 1.6) < 0.001)
+
+        let cooked = CostAndDeductionEngine.cookBatch(
+            recipe: recipe,
+            cookedServings: 3,
+            productsByID: productsByID,
+            fridgeItems: fridge
+        )
+        #expect(cooked.updatedFridgeItems.first { $0.productID == potato.id }?.quantityInBaseUnit == 250)
+        #expect(cooked.updatedFridgeItems.first { $0.productID == garlic.id }?.quantityInBaseUnit == 40)
+
+        let slot = MealSlot(householdID: householdID, date: Date(), mealType: .dinner, recipeID: recipe.id, servings: 3)
+        let partialFridge = [FridgeItem(householdID: householdID, productID: potato.id, quantityInBaseUnit: 300)]
+        let shopping = ShoppingListCalculator.calculate(
+            mealSlots: [slot],
+            recipesByID: [recipe.id: recipe],
+            productsByID: productsByID,
+            fridgeItems: partialFridge,
+            preparedDishes: [],
+            manualItems: []
+        )
+        #expect(shopping.tasteReminders.isEmpty)
+        #expect(shopping.requirements.first { $0.product.id == potato.id }?.deficitInBaseUnit == 450)
+        #expect(shopping.requirements.first { $0.product.id == garlic.id }?.deficitInBaseUnit == 10)
+    }
+
+    @Test("Separates package units (can/pack/bunch) from inner pieces for sprats, pickles, sausages, and herbs")
+    func packageUnitsVsInnerPiecesEndToEnd() {
+        let sprats = Product(
+            householdID: householdID,
+            name: "Шпроты",
+            nameEn: "Sprats",
+            category: .fish,
+            baseUnit: .gram,
+            defaultDisplayUnit: .can,
+            caloriesPer100: 363,
+            proteinPer100: 17.4,
+            fatPer100: 32.4,
+            carbsPer100: 0.4,
+            gramsPerPiece: 12,
+            gramsPerPackage: 160,
+            packageUnit: .can
+        )
+        let pickles = Product(
+            householdID: householdID,
+            name: "Огурцы маринованные",
+            nameEn: "Pickled cucumbers",
+            category: .canned,
+            baseUnit: .gram,
+            defaultDisplayUnit: .can,
+            caloriesPer100: 16,
+            proteinPer100: 0.8,
+            fatPer100: 0.1,
+            carbsPer100: 2.5,
+            gramsPerPiece: 45,
+            gramsPerPackage: 500,
+            packageUnit: .can
+        )
+        let sausages = Product(
+            householdID: householdID,
+            name: "Сосиски",
+            nameEn: "Sausages",
+            category: .meat,
+            baseUnit: .gram,
+            defaultDisplayUnit: .pack,
+            caloriesPer100: 257,
+            proteinPer100: 11,
+            fatPer100: 23,
+            carbsPer100: 1.5,
+            gramsPerPiece: 50,
+            gramsPerPackage: 450,
+            packageUnit: .pack
+        )
+        let dill = Product(
+            householdID: householdID,
+            name: "Укроп",
+            nameEn: "Dill",
+            category: .greens,
+            baseUnit: .gram,
+            defaultDisplayUnit: .bunch,
+            caloriesPer100: 40,
+            proteinPer100: 2.5,
+            fatPer100: 0.5,
+            carbsPer100: 6.3,
+            gramsPerPiece: 5,
+            gramsPerPackage: 30,
+            packageUnit: .bunch
+        )
+        let catalog = [sprats, pickles, sausages, dill]
+        let productsByID = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0) })
+
+        // 1. Форматирование и конвертация
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 9, unit: .piece, baseUnit: .gram, gramsPerPiece: 12, gramsPerPackage: 160) == "9 шт (108 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 1, unit: .can, baseUnit: .gram, gramsPerPiece: 12, gramsPerPackage: 160) == "1 бан. (160 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 3, unit: .piece, baseUnit: .gram, gramsPerPiece: 45, gramsPerPackage: 500) == "3 шт (135 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 1, unit: .bunch, baseUnit: .gram, gramsPerPiece: 5, gramsPerPackage: 30) == "1 пуч. (30 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 3, unit: .piece, baseUnit: .gram, gramsPerPiece: 5, gramsPerPackage: 30) == "3 шт (15 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 2, unit: .piece, baseUnit: .gram, gramsPerPiece: 50, gramsPerPackage: 450) == "2 шт (100 г)")
+        #expect(UnitConverter.formatIngredientQuantity(quantity: 1, unit: .pack, baseUnit: .gram, gramsPerPiece: 50, gramsPerPackage: 450) == "1 уп. (450 г)")
+
+        // 2. Парсер различает «шт» / «веточки» и «банка» / «пучок» / «уп.»
+        let draft = RecipeTextParser.parse(
+            """
+            Бутерброды со шпротами
+            Ингредиенты:
+            - Шпроты — 9 шт
+            - Огурцы маринованные — 3 шт
+            - Укроп — 3 веточки
+            - Сосиски — 1 уп.
+            Приготовление:
+            1. Подать на стол.
+            """,
+            products: catalog
+        )
+        #expect(draft.ingredients.count == 4)
+        #expect(draft.ingredients.first { $0.matchedProductID == sprats.id }?.unit == .piece)
+        #expect(draft.ingredients.first { $0.matchedProductID == sprats.id }?.quantity == 9)
+        #expect(draft.ingredients.first { $0.matchedProductID == pickles.id }?.unit == .piece)
+        #expect(draft.ingredients.first { $0.matchedProductID == dill.id }?.unit == .piece)
+        #expect(draft.ingredients.first { $0.matchedProductID == dill.id }?.quantity == 3)
+        #expect(draft.ingredients.first { $0.matchedProductID == sausages.id }?.unit == .pack)
+
+        let draftPkg = RecipeTextParser.parse(
+            """
+            Салат
+            Ингредиенты:
+            - Шпроты — 1 банка
+            - Укроп — 1 пучок
+            """,
+            products: catalog
+        )
+        #expect(draftPkg.ingredients.first { $0.matchedProductID == sprats.id }?.unit == .can)
+        #expect(draftPkg.ingredients.first { $0.matchedProductID == dill.id }?.unit == .bunch)
+
+        // 3. КБЖУ и списание: 9 шпрот = 108 г (НЕ 9 банок = 1440 г!); из 1 банки (160 г) остаётся 52 г
+        let sandwiches = Recipe(
+            householdID: householdID,
+            title: "Бутерброды со шпротами",
+            category: .saladsAndAppetizers,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: sprats.id, quantity: 9, unit: .piece, sortOrder: 0), // 108 г
+                RecipeIngredient(productID: dill.id, quantity: 1, unit: .bunch, sortOrder: 1)   // 30 г
+            ]
+        )
+        let nutrition = NutritionEngine.estimateRecipeNutrition(recipe: sandwiches, servings: 2, productsByID: productsByID)
+        let expectedKcal = 108 * 3.63 + 30 * 0.40
+        #expect(abs(nutrition.total.calories - expectedKcal) < 0.2)
+
+        let fridge = [
+            FridgeItem(householdID: householdID, productID: sprats.id, quantityInBaseUnit: 160), // 1 банка
+            FridgeItem(householdID: householdID, productID: dill.id, quantityInBaseUnit: 30)     // 1 пучок
+        ]
+        let cooked = CostAndDeductionEngine.cookBatch(
+            recipe: sandwiches,
+            cookedServings: 2,
+            productsByID: productsByID,
+            fridgeItems: fridge
+        )
+        #expect(cooked.updatedFridgeItems.first { $0.productID == sprats.id }?.quantityInBaseUnit == 52)
+        #expect(cooked.updatedFridgeItems.first { $0.productID == dill.id }?.quantityInBaseUnit == 0)
+
+        // 4. Список покупок учитывает точный дефицит в граммах (для 9 шпрот + 30 г укропа)
+        let slot = MealSlot(householdID: householdID, date: Date(), mealType: .lunch, recipeID: sandwiches.id, servings: 2)
+        let shopping = ShoppingListCalculator.calculate(
+            mealSlots: [slot],
+            recipesByID: [sandwiches.id: sandwiches],
+            productsByID: productsByID,
+            fridgeItems: [FridgeItem(householdID: householdID, productID: sprats.id, quantityInBaseUnit: 50)],
+            preparedDishes: [],
+            manualItems: []
+        )
+        #expect(shopping.tasteReminders.isEmpty)
+        #expect(shopping.requirements.first { $0.product.id == sprats.id }?.deficitInBaseUnit == 58)
+        #expect(shopping.requirements.first { $0.product.id == dill.id }?.deficitInBaseUnit == 30)
+    }
 }

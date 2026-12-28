@@ -138,6 +138,7 @@ struct TodayAndMenuView: View {
                     isShowingSmartPlanner = true
                 } label: {
                     Image(systemName: "sparkles")
+                        .foregroundStyle(CoolinarTheme.plum)
                 }
 
                 Menu {
@@ -558,6 +559,10 @@ struct TodayAndMenuView: View {
             slotSheetRequest = .add(mealType)
         } label: {
             HStack(spacing: 10) {
+                Circle()
+                    .fill(mealType.accentColor)
+                    .frame(width: 8, height: 8)
+
                 Text(mealType.localizedTitle)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -570,7 +575,7 @@ struct TodayAndMenuView: View {
 
                 Image(systemName: "plus.circle.fill")
                     .font(.body)
-                    .foregroundStyle(CoolinarTheme.olive.opacity(0.85))
+                    .foregroundStyle(mealType.accentColor.opacity(0.85))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
@@ -582,10 +587,14 @@ struct TodayAndMenuView: View {
 
     private func filledMealGroup(mealType: MealType, slots: [MealSlotDisplayItem]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(mealType.accentColor)
+                    .frame(width: 7, height: 7)
+
                 Text(mealType.localizedTitle.uppercased())
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(mealType.accentColor)
                     .tracking(0.4)
 
                 Spacer()
@@ -595,7 +604,7 @@ struct TodayAndMenuView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(mealType.accentColor)
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.plain)
@@ -626,7 +635,7 @@ struct TodayAndMenuView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         } else {
                             ZStack {
-                                CoolinarTheme.olive.opacity(0.10)
+                                recipe.category.accentColor.opacity(0.12)
                                 DishCategoryIllustration(category: recipe.category, isAccent: true)
                                     .scaleEffect(0.55)
                             }
@@ -831,7 +840,7 @@ struct TodayAndMenuView: View {
 
                             Text(expiryBadgeText(daysLeft: item.daysLeft))
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(item.isExpired ? .red : CoolinarTheme.warmAmber)
+                                .foregroundStyle(item.isExpired ? CoolinarTheme.crimson : CoolinarTheme.warmAmber)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
@@ -918,7 +927,7 @@ private struct AddMealSlotSheet: View {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return recipes
             .filter { $0.deletedAt == nil }
-            .filter { q.isEmpty || $0.title.localizedCaseInsensitiveContains(q) }
+            .filter { q.isEmpty || $0.title.matchesCoolinarSearch(q) }
             .filter { !onlyFavorites || $0.isFavorite }
             .map { recipe in
                 let estimate = CostAndDeductionEngine.estimateRecipeCost(
@@ -936,7 +945,11 @@ private struct AddMealSlotSheet: View {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return allProducts
             .filter { $0.deletedAt == nil }
-            .filter { q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) }
+            .filter {
+                q.isEmpty ||
+                $0.name.matchesCoolinarSearch(q) ||
+                ($0.nameEn?.matchesCoolinarSearch(q) == true)
+            }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
@@ -1165,8 +1178,13 @@ private struct AddMealSlotSheet: View {
     private func selectProduct(_ product: Product, isInFridge: Bool) {
         switch product.baseUnit {
         case .gram:
-            productUnit = .gram
-            productQuantity = 100
+            if let pkg = product.packageUnit, (product.gramsPerPackage ?? 0) > 0 {
+                productUnit = pkg
+                productQuantity = 1
+            } else {
+                productUnit = .gram
+                productQuantity = 100
+            }
         case .milliliter:
             productUnit = .milliliter
             productQuantity = 200
@@ -1178,11 +1196,17 @@ private struct AddMealSlotSheet: View {
         selectedProduct = product
     }
 
-    private func availableUnits(for baseUnit: BaseUnit) -> [MeasurementUnit] {
-        switch baseUnit {
-        case .gram: return [.gram, .kilogram]
-        case .milliliter: return [.milliliter, .liter]
-        case .piece: return [.piece]
+    private func availableUnits(for product: Product) -> [MeasurementUnit] {
+        switch product.baseUnit {
+        case .gram:
+            if let pkg = product.packageUnit, (product.gramsPerPackage ?? 0) > 0 {
+                return [pkg, .gram, .kilogram]
+            }
+            return [.gram, .kilogram]
+        case .milliliter:
+            return [.milliliter, .liter]
+        case .piece:
+            return [.piece]
         }
     }
 
@@ -1190,6 +1214,7 @@ private struct AddMealSlotSheet: View {
         switch unit {
         case .gram, .milliliter: return 50
         case .kilogram, .liter: return 0.1
+        case .can, .pack, .bunch: return 0.5
         case .piece: return 1
         default: return 1
         }
@@ -1197,12 +1222,14 @@ private struct AddMealSlotSheet: View {
 
     private func productQuantityStep(for product: Product) -> some View {
         let fridgeItem = activeFridgeByProduct[product.id]
-        let units = availableUnits(for: product.baseUnit)
+        let units = availableUnits(for: product)
         let step = stepAmount(for: productUnit)
         let qtyInBase = UnitConverter.toBaseUnit(
             quantity: productQuantity,
             from: productUnit,
-            expectedBaseUnit: product.baseUnit
+            expectedBaseUnit: product.baseUnit,
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ) ?? 0
         let previewMacros = NutritionEngine.estimateProductNutrition(
             product: product,
@@ -1284,9 +1311,21 @@ private struct AddMealSlotSheet: View {
                         }
                         .pickerStyle(.segmented)
                         .onChange(of: productUnit) { oldUnit, newUnit in
-                            if let inBase = UnitConverter.toBaseUnit(quantity: productQuantity, from: oldUnit, expectedBaseUnit: product.baseUnit),
-                               let converted = UnitConverter.fromBaseUnit(quantity: inBase, baseUnit: product.baseUnit, to: newUnit) {
-                                productQuantity = converted
+                            if let inBase = UnitConverter.toBaseUnit(
+                                quantity: productQuantity,
+                                from: oldUnit,
+                                expectedBaseUnit: product.baseUnit,
+                                gramsPerPiece: product.gramsPerPiece,
+                                gramsPerPackage: product.gramsPerPackage
+                            ),
+                               let converted = UnitConverter.fromBaseUnit(
+                                quantity: inBase,
+                                baseUnit: product.baseUnit,
+                                to: newUnit,
+                                gramsPerPiece: product.gramsPerPiece,
+                                gramsPerPackage: product.gramsPerPackage
+                               ) {
+                                productQuantity = (converted * 100).rounded() / 100
                             }
                         }
                     }
@@ -1387,14 +1426,21 @@ private struct EditProductSlotSheet: View {
         self.product = product
         self.onSave = onSave
         let initialUnit: MeasurementUnit = switch product.baseUnit {
-        case .gram: initialQuantityInBaseUnit >= 1000 ? .kilogram : .gram
+        case .gram:
+            if let pkg = product.packageUnit, (product.gramsPerPackage ?? 0) > 0 {
+                pkg
+            } else {
+                initialQuantityInBaseUnit >= 1000 ? .kilogram : .gram
+            }
         case .milliliter: initialQuantityInBaseUnit >= 1000 ? .liter : .milliliter
         case .piece: .piece
         }
         let converted = UnitConverter.fromBaseUnit(
             quantity: initialQuantityInBaseUnit,
             baseUnit: product.baseUnit,
-            to: initialUnit
+            to: initialUnit,
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ) ?? initialQuantityInBaseUnit
         _selectedUnit = State(initialValue: initialUnit)
         _quantityValue = State(initialValue: converted)
@@ -1402,9 +1448,15 @@ private struct EditProductSlotSheet: View {
 
     private var availableUnits: [MeasurementUnit] {
         switch product.baseUnit {
-        case .gram: return [.gram, .kilogram]
-        case .milliliter: return [.milliliter, .liter]
-        case .piece: return [.piece]
+        case .gram:
+            if let pkg = product.packageUnit, (product.gramsPerPackage ?? 0) > 0 {
+                return [pkg, .gram, .kilogram]
+            }
+            return [.gram, .kilogram]
+        case .milliliter:
+            return [.milliliter, .liter]
+        case .piece:
+            return [.piece]
         }
     }
 
@@ -1412,6 +1464,7 @@ private struct EditProductSlotSheet: View {
         switch selectedUnit {
         case .gram, .milliliter: return 50
         case .kilogram, .liter: return 0.1
+        case .can, .pack, .bunch: return 0.5
         case .piece: return 1
         default: return 1
         }
@@ -1421,7 +1474,9 @@ private struct EditProductSlotSheet: View {
         let qtyInBase = UnitConverter.toBaseUnit(
             quantity: quantityValue,
             from: selectedUnit,
-            expectedBaseUnit: product.baseUnit
+            expectedBaseUnit: product.baseUnit,
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ) ?? 0
         let previewMacros = NutritionEngine.estimateProductNutrition(
             product: product,
@@ -1482,9 +1537,21 @@ private struct EditProductSlotSheet: View {
                             }
                             .pickerStyle(.segmented)
                             .onChange(of: selectedUnit) { oldUnit, newUnit in
-                                if let inBase = UnitConverter.toBaseUnit(quantity: quantityValue, from: oldUnit, expectedBaseUnit: product.baseUnit),
-                                   let converted = UnitConverter.fromBaseUnit(quantity: inBase, baseUnit: product.baseUnit, to: newUnit) {
-                                    quantityValue = converted
+                                if let inBase = UnitConverter.toBaseUnit(
+                                    quantity: quantityValue,
+                                    from: oldUnit,
+                                    expectedBaseUnit: product.baseUnit,
+                                    gramsPerPiece: product.gramsPerPiece,
+                                    gramsPerPackage: product.gramsPerPackage
+                                ),
+                                   let converted = UnitConverter.fromBaseUnit(
+                                    quantity: inBase,
+                                    baseUnit: product.baseUnit,
+                                    to: newUnit,
+                                    gramsPerPiece: product.gramsPerPiece,
+                                    gramsPerPackage: product.gramsPerPackage
+                                   ) {
+                                    quantityValue = (converted * 100).rounded() / 100
                                 }
                             }
                         }

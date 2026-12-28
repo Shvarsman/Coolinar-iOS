@@ -11,6 +11,8 @@ struct RecipeDetailView: View {
     @State private var isShowingEditor = false
     @State private var titleHeight: CGFloat = 44
     @State private var isTitleCollapsed = false
+    @State private var shareSheetPayload: SharePayloadItem?
+    @State private var copiedToastText: String?
 
     init(
         recipe: Recipe,
@@ -33,7 +35,8 @@ struct RecipeDetailView: View {
             recipe: currentRecipe,
             servings: selectedServings,
             productsByID: viewModel.productsByID,
-            fridgeItems: viewModel.fridgeItems
+            fridgeItems: viewModel.fridgeItems,
+            variantsByID: viewModel.variantsByID
         )
     }
 
@@ -41,7 +44,8 @@ struct RecipeDetailView: View {
         NutritionEngine.estimateRecipeNutrition(
             recipe: currentRecipe,
             servings: selectedServings,
-            productsByID: viewModel.productsByID
+            productsByID: viewModel.productsByID,
+            variantsByID: viewModel.variantsByID
         )
     }
 
@@ -134,6 +138,58 @@ struct RecipeDetailView: View {
             }
 
             ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        if let url = SharePDFRenderer.renderRecipePDF(
+                            recipe: currentRecipe,
+                            servings: selectedServings,
+                            productsByID: viewModel.productsByID,
+                            variantsByID: viewModel.variantsByID,
+                            nutrition: nutrition
+                        ) {
+                            shareSheetPayload = SharePayloadItem(items: [url])
+                        }
+                    } label: {
+                        Label("Поделиться PDF", systemImage: "doc.richtext")
+                    }
+                    .accessibilityIdentifier("recipeDetail.sharePDFButton")
+
+                    Button {
+                        let text = ShareFormatter.formatRecipeText(
+                            recipe: currentRecipe,
+                            servings: selectedServings,
+                            productsByID: viewModel.productsByID,
+                            variantsByID: viewModel.variantsByID,
+                            nutrition: nutrition
+                        )
+                        shareSheetPayload = SharePayloadItem(items: [text])
+                    } label: {
+                        Label("Поделиться текстом", systemImage: "text.alignleft")
+                    }
+                    .accessibilityIdentifier("recipeDetail.shareTextButton")
+
+                    Button {
+                        let text = ShareFormatter.formatRecipeText(
+                            recipe: currentRecipe,
+                            servings: selectedServings,
+                            productsByID: viewModel.productsByID,
+                            variantsByID: viewModel.variantsByID,
+                            nutrition: nutrition
+                        )
+                        UIPasteboard.general.string = text
+                        showCopiedToast("Рецепт скопирован")
+                    } label: {
+                        Label("Скопировать текст", systemImage: "doc.on.doc")
+                    }
+                    .accessibilityIdentifier("recipeDetail.copyTextButton")
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Поделиться")
+                .accessibilityIdentifier("recipeDetail.shareMenu")
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     Task {
                         await viewModel.toggleFavorite(currentRecipe)
@@ -141,7 +197,7 @@ struct RecipeDetailView: View {
                     }
                 } label: {
                     Image(systemName: currentRecipe.isFavorite ? "heart.fill" : "heart")
-                        .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.olive : .primary)
+                        .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.coral : .primary)
                 }
             }
 
@@ -151,6 +207,28 @@ struct RecipeDetailView: View {
                 }
             }
         }
+        .sheet(item: $shareSheetPayload) { payload in
+            ActivityShareSheet(items: payload.items)
+        }
+        .overlay(alignment: .bottom) {
+            if let toast = copiedToastText {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(CoolinarTheme.olive)
+                    Text(toast)
+                        .font(.subheadline.weight(.semibold))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.regularMaterial, in: Capsule())
+                .shadow(color: Color.black.opacity(0.12), radius: 8, y: 4)
+                .padding(.bottom, 20)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("share.copiedToast")
+            }
+        }
+        .animation(.snappy, value: copiedToastText)
         .navigationDestination(isPresented: $isShowingEditor) {
             RecipeEditorView(
                 householdID: viewModel.householdID,
@@ -161,6 +239,16 @@ struct RecipeDetailView: View {
             ) { updated in
                 await viewModel.saveRecipe(updated)
                 await onDidMutate?()
+            }
+        }
+    }
+
+    private func showCopiedToast(_ message: String) {
+        copiedToastText = message
+        Task {
+            try? await Task.sleep(for: .seconds(3.5))
+            if copiedToastText == message {
+                copiedToastText = nil
             }
         }
     }
@@ -230,11 +318,11 @@ struct RecipeDetailView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(timeParts.main)
                         .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(currentRecipe.prepTimeMinutes == nil ? .secondary : .primary)
+                        .foregroundStyle(currentRecipe.prepTimeMinutes == nil ? .secondary : CoolinarTheme.ocean)
                     if currentRecipe.prepTimeMinutes != nil {
                         Text(timeParts.unit)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(CoolinarTheme.ocean.opacity(0.85))
                     }
                 }
             }
@@ -286,7 +374,9 @@ struct RecipeDetailView: View {
                         let exactNeeded = UnitConverter.toBaseUnit(
                             quantity: ing.quantity * scale,
                             from: ing.unit,
-                            expectedBaseUnit: product.baseUnit
+                            expectedBaseUnit: product.baseUnit,
+                            gramsPerPiece: product.gramsPerPiece,
+                            gramsPerPackage: product.gramsPerPackage
                         )
                         let available: Double = {
                             if let variantID = ing.variantID {
@@ -314,15 +404,17 @@ struct RecipeDetailView: View {
                                 }
                             }
                             Spacer()
-                            if let exactNeeded {
-                                Text(UnitConverter.formatBaseQuantity(exactNeeded, baseUnit: product.baseUnit))
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(enough ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
-                            } else {
-                                Text(ing.unit.localizedShortTitle)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
+                            Text(
+                                UnitConverter.formatIngredientQuantity(
+                                    quantity: ing.quantity * scale,
+                                    unit: ing.unit,
+                                    baseUnit: product.baseUnit,
+                                    gramsPerPiece: product.gramsPerPiece,
+                                    gramsPerPackage: product.gramsPerPackage
+                                )
+                            )
+                            .font(exactNeeded != nil ? .subheadline.weight(.medium) : .subheadline)
+                            .foregroundStyle(exactNeeded != nil ? (enough ? CoolinarTheme.olive : CoolinarTheme.warmAmber) : .secondary)
                         }
                     }
                 }

@@ -18,6 +18,8 @@ final class ProductEntity {
     var fatPer100: Double?
     var carbsPer100: Double?
     var gramsPerPiece: Double?
+    var gramsPerPackage: Double?
+    var packageUnitRaw: String?
     var updatedAt: Date
     var deletedAt: Date?
 
@@ -37,6 +39,8 @@ final class ProductEntity {
         self.fatPer100 = domain.fatPer100
         self.carbsPer100 = domain.carbsPer100
         self.gramsPerPiece = domain.gramsPerPiece
+        self.gramsPerPackage = domain.gramsPerPackage
+        self.packageUnitRaw = domain.packageUnit?.rawValue
         self.updatedAt = domain.updatedAt
         self.deletedAt = domain.deletedAt
     }
@@ -56,6 +60,8 @@ final class ProductEntity {
         fatPer100 = domain.fatPer100
         carbsPer100 = domain.carbsPer100
         gramsPerPiece = domain.gramsPerPiece
+        gramsPerPackage = domain.gramsPerPackage
+        packageUnitRaw = domain.packageUnit?.rawValue
         updatedAt = domain.updatedAt
         deletedAt = domain.deletedAt
     }
@@ -77,6 +83,8 @@ final class ProductEntity {
             fatPer100: fatPer100,
             carbsPer100: carbsPer100,
             gramsPerPiece: gramsPerPiece,
+            gramsPerPackage: gramsPerPackage,
+            packageUnit: packageUnitRaw.flatMap(MeasurementUnit.init(rawValue:)),
             updatedAt: updatedAt,
             deletedAt: deletedAt
         )

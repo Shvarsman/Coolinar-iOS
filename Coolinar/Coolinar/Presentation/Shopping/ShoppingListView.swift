@@ -6,6 +6,7 @@ struct ShoppingListView: View {
     @State private var activeRequirement: ShoppingRequirement?
     @State private var isShowingAddManual = false
     @State private var isShowingReceiptScanner = false
+    @State private var shareSheetPayload: SharePayloadItem?
 
     init(dependencies: AppDependencies) {
         _viewModel = State(initialValue: ShoppingListViewModel(dependencies: dependencies))
@@ -156,10 +157,70 @@ struct ShoppingListView: View {
             }
 
             ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Section("Без цен") {
+                        Button {
+                            let text = ShareFormatter.formatShoppingText(
+                                payload: currentShoppingSharePayload,
+                                includePrices: false
+                            )
+                            shareSheetPayload = SharePayloadItem(items: [text])
+                        } label: {
+                            Label("Текст (без цен)", systemImage: "text.alignleft")
+                        }
+                        .accessibilityIdentifier("shopping.shareTextNoPricesButton")
+
+                        Button {
+                            if let url = SharePDFRenderer.renderShoppingListPDF(
+                                payload: currentShoppingSharePayload,
+                                includePrices: false
+                            ) {
+                                shareSheetPayload = SharePayloadItem(items: [url])
+                            }
+                        } label: {
+                            Label("PDF с иконками (без цен)", systemImage: "doc.richtext")
+                        }
+                        .accessibilityIdentifier("shopping.sharePDFNoPricesButton")
+                    }
+
+                    Section("С ценами") {
+                        Button {
+                            let text = ShareFormatter.formatShoppingText(
+                                payload: currentShoppingSharePayload,
+                                includePrices: true
+                            )
+                            shareSheetPayload = SharePayloadItem(items: [text])
+                        } label: {
+                            Label("Текст (с ценами)", systemImage: "text.alignleft")
+                        }
+                        .accessibilityIdentifier("shopping.shareTextWithPricesButton")
+
+                        Button {
+                            if let url = SharePDFRenderer.renderShoppingListPDF(
+                                payload: currentShoppingSharePayload,
+                                includePrices: true
+                            ) {
+                                shareSheetPayload = SharePayloadItem(items: [url])
+                            }
+                        } label: {
+                            Label("PDF с иконками (с ценами)", systemImage: "doc.richtext")
+                        }
+                        .accessibilityIdentifier("shopping.sharePDFWithPricesButton")
+                    }
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .disabled(currentShoppingSharePayload.isEmpty)
+                .accessibilityLabel("Поделиться списком")
+                .accessibilityIdentifier("shopping.shareMenu")
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     isShowingReceiptScanner = true
                 } label: {
                     Image(systemName: "doc.text.viewfinder")
+                        .foregroundStyle(CoolinarTheme.ocean)
                 }
                 .accessibilityLabel("Сканировать чек")
                 .accessibilityIdentifier("shopping.scanReceiptButton")
@@ -209,6 +270,27 @@ struct ShoppingListView: View {
                 await viewModel.load()
             }
         }
+        .sheet(item: $shareSheetPayload) { payload in
+            ActivityShareSheet(items: payload.items)
+        }
+    }
+
+    private var currentShoppingSharePayload: ShoppingSharePayload {
+        var manualPrices: [UUID: Double] = [:]
+        for item in viewModel.calculation.manualItems where !item.isPurchased {
+            if let price = viewModel.estimatedPrice(for: item) {
+                manualPrices[item.id] = price
+            }
+        }
+        return ShareFormatter.buildShoppingSharePayload(
+            requirements: viewModel.calculation.requirements,
+            manualItems: viewModel.calculation.manualItems,
+            tasteReminders: viewModel.calculation.tasteReminders,
+            checkedRequirementIDs: Set(viewModel.checkedRequirements.keys),
+            productsByID: viewModel.productsByID,
+            manualEstimatedPrices: manualPrices,
+            storeName: viewModel.preferredStore?.name
+        )
     }
 
     private var isCompletelyEmpty: Bool {
@@ -375,7 +457,9 @@ private struct ShoppingProductPickerSheet: View {
         products.filter { product in
             let matchesCat = selectedCategory == nil || product.category == selectedCategory
             let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = q.isEmpty || product.name.localizedCaseInsensitiveContains(q)
+            let matchesSearch = q.isEmpty ||
+                product.name.matchesCoolinarSearch(q) ||
+                (product.nameEn?.matchesCoolinarSearch(q) == true)
             return matchesCat && matchesSearch
         }
     }
@@ -384,6 +468,7 @@ private struct ShoppingProductPickerSheet: View {
         switch selectedUnit {
         case .gram, .milliliter: return 50
         case .kilogram, .liter: return 0.25
+        case .can, .pack, .bunch: return 0.5
         case .piece: return 1
         default: return 1
         }
@@ -461,7 +546,13 @@ private struct ShoppingProductPickerSheet: View {
                 ForEach(filteredProducts) { product in
                     Button {
                         selectedUnit = product.defaultDisplayUnit
-                        quantityValue = product.baseUnit == .piece ? 1 : (selectedUnit == .kilogram || selectedUnit == .liter ? 0.5 : 500)
+                        if selectedUnit.isPackage || product.baseUnit == .piece {
+                            quantityValue = 1
+                        } else if selectedUnit == .kilogram || selectedUnit == .liter {
+                            quantityValue = 0.5
+                        } else {
+                            quantityValue = 500
+                        }
                         selectedProduct = product
                     } label: {
                         HStack(spacing: 12) {
@@ -510,11 +601,19 @@ private struct ShoppingProductPickerSheet: View {
     }
 
     private func productQuantityCard(for product: Product) -> some View {
-        let availableUnits: [MeasurementUnit] = switch product.baseUnit {
-        case .gram: [.gram, .kilogram]
-        case .milliliter: [.milliliter, .liter]
-        case .piece: [.piece]
-        }
+        let availableUnits: [MeasurementUnit] = {
+            switch product.baseUnit {
+            case .gram:
+                if let pkg = product.packageUnit, (product.gramsPerPackage ?? 0) > 0 {
+                    return [pkg, .gram, .kilogram]
+                }
+                return [.gram, .kilogram]
+            case .milliliter:
+                return [.milliliter, .liter]
+            case .piece:
+                return [.piece]
+            }
+        }()
 
         return ScrollView {
             VStack(spacing: 16) {
@@ -582,10 +681,21 @@ private struct ShoppingProductPickerSheet: View {
                         }
                         .pickerStyle(.segmented)
                         .onChange(of: selectedUnit) { oldUnit, newUnit in
-                            if (oldUnit == .gram && newUnit == .kilogram) || (oldUnit == .milliliter && newUnit == .liter) {
-                                quantityValue = quantityValue / 1000
-                            } else if (oldUnit == .kilogram && newUnit == .gram) || (oldUnit == .liter && newUnit == .milliliter) {
-                                quantityValue = quantityValue * 1000
+                            if let inBase = UnitConverter.toBaseUnit(
+                                quantity: quantityValue,
+                                from: oldUnit,
+                                expectedBaseUnit: product.baseUnit,
+                                gramsPerPiece: product.gramsPerPiece,
+                                gramsPerPackage: product.gramsPerPackage
+                            ),
+                               let converted = UnitConverter.fromBaseUnit(
+                                quantity: inBase,
+                                baseUnit: product.baseUnit,
+                                to: newUnit,
+                                gramsPerPiece: product.gramsPerPiece,
+                                gramsPerPackage: product.gramsPerPackage
+                               ) {
+                                quantityValue = (converted * 100).rounded() / 100
                             }
                         }
                     }

@@ -24,6 +24,7 @@ struct RecipeEditorView: View {
     @State private var coverImagePath: String?
 
     @State private var isShowingIngredientPicker = false
+    @State private var editingIngredient: RecipeIngredient?
     @State private var isShowingCategoryPicker = false
     @State private var isShowingCookingMethodPicker = false
     @State private var isShowingPrepTimePicker = false
@@ -185,6 +186,28 @@ struct RecipeEditorView: View {
                             sortOrder: order
                         )
                     )
+                }
+            }
+            .sheet(item: $editingIngredient) { ing in
+                if let product = productsByID[ing.productID] {
+                    IngredientPickerSheet(
+                        products: products,
+                        variantsByProductID: variantsByProductID,
+                        fridgeProductIDs: fridgeProductIDs,
+                        initialProduct: product,
+                        initialIngredient: ing
+                    ) { updatedProduct, variantID, qty, unit, isOptional in
+                        guard let idx = ingredients.firstIndex(where: { $0.id == ing.id }) else { return }
+                        ingredients[idx] = RecipeIngredient(
+                            id: ing.id,
+                            productID: updatedProduct.id,
+                            variantID: variantID,
+                            quantity: qty,
+                            unit: unit,
+                            isOptional: isOptional,
+                            sortOrder: ing.sortOrder
+                        )
+                    }
                 }
             }
             .sheet(isPresented: $isShowingTimerPicker) {
@@ -465,13 +488,41 @@ struct RecipeEditorView: View {
                     if let product = productsByID[ing.productID] {
                         let variant = ing.variantID.flatMap { variantsByID[$0] }
                         HStack(spacing: 10) {
-                            ProductIconView(iconName: product.iconName, category: product.category, size: 30)
-                            Text(variant.map { "\(product.name) · \($0.name)" } ?? product.name)
-                                .font(.body)
-                            Spacer()
-                            Text(ing.unit.isExact ? "\(formatNum(ing.quantity)) \(ing.unit.localizedShortTitle)" : ing.unit.localizedShortTitle)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                            Button {
+                                editingIngredient = ing
+                            } label: {
+                                HStack(spacing: 10) {
+                                    ProductIconView(iconName: product.iconName, category: product.category, size: 30)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(variant.map { "\(product.name) · \($0.name)" } ?? product.name)
+                                            .font(.body)
+                                            .foregroundStyle(.primary)
+                                            .multilineTextAlignment(.leading)
+                                        if ing.isOptional {
+                                            Text("Опционально")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer(minLength: 8)
+                                    Text(
+                                        UnitConverter.formatIngredientQuantity(
+                                            quantity: ing.quantity,
+                                            unit: ing.unit,
+                                            baseUnit: product.baseUnit,
+                                            gramsPerPiece: product.gramsPerPiece,
+                                            gramsPerPackage: product.gramsPerPackage
+                                        )
+                                    )
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.trailing)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("recipeEditor.ingredientRow.\(product.name)")
+
                             Button {
                                 ingredients.removeAll { $0.id == ing.id }
                             } label: {
@@ -531,13 +582,13 @@ struct RecipeEditorView: View {
                             } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: "timer")
-                                        .foregroundStyle(CoolinarTheme.olive)
+                                        .foregroundStyle(CoolinarTheme.ocean)
                                     Text("Таймер")
                                         .foregroundStyle(.primary)
                                     Spacer()
                                     Text(String(format: "%02d:00", minutes))
                                         .font(.title3.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(CoolinarTheme.olive)
+                                        .foregroundStyle(CoolinarTheme.ocean)
                                 }
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 10)
@@ -628,10 +679,10 @@ struct RecipeEditorView: View {
                 } label: {
                     Label("Таймер", systemImage: "timer")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.ocean)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
-                        .background(CoolinarTheme.olive.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(CoolinarTheme.ocean.opacity(0.11), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
 
@@ -822,6 +873,7 @@ private struct IngredientPickerSheet: View {
     let products: [Product]
     let variantsByProductID: [UUID: [ProductVariant]]
     let fridgeProductIDs: Set<UUID>
+    private let isEditingExisting: Bool
     let onAdd: (Product, UUID?, Double, MeasurementUnit, Bool) -> Void
 
     @State private var searchText = ""
@@ -829,9 +881,33 @@ private struct IngredientPickerSheet: View {
     @State private var onlyInFridge = false
     @State private var selectedProduct: Product?
     @State private var selectedVariantID: UUID?
-    @State private var quantityValue: Double = 100
-    @State private var selectedUnit: MeasurementUnit = .gram
-    @State private var isOptional = false
+    @State private var quantityValue: Double
+    @State private var selectedUnit: MeasurementUnit
+    @State private var isOptional: Bool
+
+    init(
+        products: [Product],
+        variantsByProductID: [UUID: [ProductVariant]],
+        fridgeProductIDs: Set<UUID>,
+        initialProduct: Product? = nil,
+        initialIngredient: RecipeIngredient? = nil,
+        onAdd: @escaping (Product, UUID?, Double, MeasurementUnit, Bool) -> Void
+    ) {
+        self.products = products
+        self.variantsByProductID = variantsByProductID
+        self.fridgeProductIDs = fridgeProductIDs
+        self.isEditingExisting = initialProduct != nil && initialIngredient != nil
+        self.onAdd = onAdd
+        _selectedProduct = State(initialValue: initialProduct)
+        _selectedVariantID = State(initialValue: initialIngredient?.variantID)
+        _quantityValue = State(initialValue: initialIngredient?.quantity ?? 100)
+        _selectedUnit = State(initialValue: initialIngredient?.unit ?? .gram)
+        _isOptional = State(initialValue: initialIngredient?.isOptional ?? false)
+    }
+
+    private var variantsByID: [UUID: ProductVariant] {
+        Dictionary(uniqueKeysWithValues: variantsByProductID.values.flatMap { $0 }.map { ($0.id, $0) })
+    }
 
     private var filtered: [Product] {
         products.filter { product in
@@ -839,8 +915,8 @@ private struct IngredientPickerSheet: View {
             let matchesCat = selectedCategory == nil || product.category == selectedCategory
             let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             let matchesSearch = q.isEmpty ||
-                product.name.localizedCaseInsensitiveContains(q) ||
-                (product.nameEn?.localizedCaseInsensitiveContains(q) == true)
+                product.name.matchesCoolinarSearch(q) ||
+                (product.nameEn?.matchesCoolinarSearch(q) == true)
             return matchesFridge && matchesCat && matchesSearch
         }
     }
@@ -849,6 +925,7 @@ private struct IngredientPickerSheet: View {
         switch selectedUnit {
         case .gram, .milliliter: return 50
         case .kilogram, .liter: return 0.25
+        case .tablespoon, .teaspoon, .can, .pack, .bunch: return 0.5
         case .piece: return 1
         default: return 1
         }
@@ -867,8 +944,8 @@ private struct IngredientPickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(selectedProduct == nil ? "Закрыть" : "Назад") {
-                        if selectedProduct != nil {
+                    Button(selectedProduct == nil || isEditingExisting ? "Закрыть" : "Назад") {
+                        if selectedProduct != nil && !isEditingExisting {
                             selectedProduct = nil
                         } else {
                             dismiss()
@@ -925,7 +1002,13 @@ private struct IngredientPickerSheet: View {
                 ForEach(filtered) { product in
                     Button {
                         selectedUnit = product.isDefaultToTaste ? .toTaste : product.defaultDisplayUnit
-                        quantityValue = product.baseUnit == .piece ? 1 : (selectedUnit == .kilogram || selectedUnit == .liter ? 0.5 : 100)
+                        if selectedUnit.isPackage || product.baseUnit == .piece {
+                            quantityValue = 1
+                        } else if selectedUnit == .kilogram || selectedUnit == .liter {
+                            quantityValue = 0.5
+                        } else {
+                            quantityValue = 100
+                        }
                         selectedVariantID = nil
                         isOptional = false
                         selectedProduct = product
@@ -1015,7 +1098,7 @@ private struct IngredientPickerSheet: View {
                     if selectedUnit.isExact {
                         HStack(spacing: 20) {
                             Button {
-                                quantityValue = max(0, quantityValue - stepAmount)
+                                quantityValue = max(0, ((quantityValue - stepAmount) * 100).rounded() / 100)
                             } label: {
                                 Image(systemName: "minus")
                                     .font(.title3.weight(.semibold))
@@ -1024,6 +1107,7 @@ private struct IngredientPickerSheet: View {
                                     .foregroundStyle(CoolinarTheme.olive)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("ingredientPicker.decrementButton")
 
                             VStack(spacing: 2) {
                                 TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
@@ -1031,13 +1115,14 @@ private struct IngredientPickerSheet: View {
                                     .multilineTextAlignment(.center)
                                     .keyboardType(.decimalPad)
                                     .frame(minWidth: 90)
+                                    .accessibilityIdentifier("ingredientPicker.quantityField")
                                 Text(selectedUnit.localizedShortTitle)
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
 
                             Button {
-                                quantityValue += stepAmount
+                                quantityValue = ((quantityValue + stepAmount) * 100).rounded() / 100
                             } label: {
                                 Image(systemName: "plus")
                                     .font(.title3.weight(.semibold))
@@ -1046,6 +1131,29 @@ private struct IngredientPickerSheet: View {
                                     .foregroundStyle(.white)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("ingredientPicker.incrementButton")
+                        }
+
+                        if (selectedUnit.isSpoon || selectedUnit.isPackage || (selectedUnit == .piece && product.baseUnit == .gram)),
+                           let baseQty = UnitConverter.toBaseUnit(
+                               quantity: quantityValue,
+                               from: selectedUnit,
+                               expectedBaseUnit: product.baseUnit,
+                               gramsPerPiece: product.gramsPerPiece,
+                               gramsPerPackage: product.gramsPerPackage
+                           ) {
+                            Text("≈ \(UnitConverter.formatBaseQuantity(baseQty, baseUnit: product.baseUnit))")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(CoolinarTheme.olive)
+                        }
+
+                        if let macros = previewIngredientNutrition(for: product) {
+                            Text("≈ \(NutritionFormatter.compactSummary(macros))")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(CoolinarTheme.olive)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(CoolinarTheme.olive.opacity(0.10), in: Capsule())
                         }
                     } else {
                         Text(selectedUnit.localizedShortTitle)
@@ -1059,12 +1167,7 @@ private struct IngredientPickerSheet: View {
                             ForEach(unitsForProduct(product), id: \.self) { unit in
                                 let isSelected = unit == selectedUnit
                                 Button {
-                                    selectedUnit = unit
-                                    if unit == .kilogram || unit == .liter {
-                                        if quantityValue >= 10 { quantityValue = (quantityValue / 1000).rounded() == 0 ? 0.5 : quantityValue / 1000 }
-                                    } else if unit == .gram || unit == .milliliter {
-                                        if quantityValue < 10 { quantityValue = max(50, quantityValue * 1000) }
-                                    }
+                                    convertSelectedUnit(to: unit, product: product)
                                 } label: {
                                     Text(unit.localizedShortTitle)
                                         .font(.subheadline.weight(isSelected ? .semibold : .regular))
@@ -1077,6 +1180,7 @@ private struct IngredientPickerSheet: View {
                                         .foregroundStyle(isSelected ? .white : .primary)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("ingredientPicker.unit.\(unit.rawValue)")
                             }
                         }
                     }
@@ -1119,7 +1223,7 @@ private struct IngredientPickerSheet: View {
                     onAdd(product, selectedVariantID, qty, selectedUnit, isOptional)
                     dismiss()
                 } label: {
-                    Text("Добавить в рецепт")
+                    Text(isEditingExisting ? "Сохранить" : "Добавить в рецепт")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
@@ -1127,20 +1231,116 @@ private struct IngredientPickerSheet: View {
                         .background(CoolinarTheme.olive, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("ingredientPicker.addButton")
+                .accessibilityIdentifier(isEditingExisting ? "ingredientPicker.saveButton" : "ingredientPicker.addButton")
             }
             .padding()
         }
         .background(CoolinarTheme.warmBackground)
+        .coolinarKeyboardDismissable()
+    }
+
+    private func convertSelectedUnit(to unit: MeasurementUnit, product: Product) {
+        let previousUnit = selectedUnit
+        guard unit != previousUnit else { return }
+        selectedUnit = unit
+
+        guard unit.isExact else { return }
+
+        if let baseQty = UnitConverter.toBaseUnit(
+            quantity: quantityValue,
+            from: previousUnit,
+            expectedBaseUnit: product.baseUnit,
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
+        ),
+           let converted = UnitConverter.fromBaseUnit(
+               quantity: baseQty,
+               baseUnit: product.baseUnit,
+               to: unit,
+               gramsPerPiece: product.gramsPerPiece,
+               gramsPerPackage: product.gramsPerPackage
+           ) {
+            if (unit.isSpoon && !previousUnit.isSpoon)
+                || (unit.isPackage && !previousUnit.isPackage)
+                || (unit == .piece && previousUnit != .piece && product.baseUnit == .gram) {
+                let halfStep = (converted * 2).rounded() / 2
+                quantityValue = max(0.5, halfStep)
+            } else {
+                quantityValue = max(0.01, (converted * 100).rounded() / 100)
+            }
+            return
+        }
+
+        // Переход из неточных единиц (щеп. / по вкусу) или несовместимой размерности
+        switch unit {
+        case .can, .pack, .bunch:
+            quantityValue = 1
+        case .tablespoon, .teaspoon:
+            if previousUnit.isSpoon {
+                let factor = previousUnit == .tablespoon
+                    ? (UnitConverter.baseUnitsPerTablespoon / UnitConverter.baseUnitsPerTeaspoon)
+                    : (UnitConverter.baseUnitsPerTeaspoon / UnitConverter.baseUnitsPerTablespoon)
+                quantityValue = max(0.5, ((quantityValue * factor) * 100).rounded() / 100)
+            } else {
+                quantityValue = 1
+            }
+        case .gram, .milliliter:
+            if quantityValue <= 1 { quantityValue = 100 }
+        case .kilogram, .liter:
+            quantityValue = 0.5
+        case .piece:
+            quantityValue = max(1, quantityValue.rounded())
+        case .pinch, .toTaste:
+            break
+        }
+    }
+
+    private func previewIngredientNutrition(for product: Product) -> NutritionMacros? {
+        guard selectedUnit.isExact, quantityValue > 0 else { return nil }
+        let tempRecipe = Recipe(
+            householdID: product.householdID ?? UUID(),
+            title: "",
+            category: .other,
+            baseServings: 1,
+            ingredients: [
+                RecipeIngredient(
+                    productID: product.id,
+                    variantID: selectedVariantID,
+                    quantity: quantityValue,
+                    unit: selectedUnit
+                )
+            ]
+        )
+        let estimate = NutritionEngine.estimateRecipeNutrition(
+            recipe: tempRecipe,
+            servings: 1,
+            productsByID: [product.id: product],
+            variantsByID: variantsByID
+        )
+        return estimate.hasData ? estimate.perServing : nil
     }
 
     private func unitsForProduct(_ product: Product) -> [MeasurementUnit] {
-        let exact: [MeasurementUnit] = switch product.baseUnit {
-        case .gram: [.gram, .kilogram]
-        case .milliliter: [.milliliter, .liter]
-        case .piece: [.piece]
+        var exact: [MeasurementUnit] = []
+        switch product.baseUnit {
+        case .gram:
+            if let pkg = product.packageUnit, (product.gramsPerPackage ?? 0) > 0 {
+                exact.append(pkg)
+            }
+            if (product.gramsPerPiece ?? 0) > 0 {
+                exact.append(.piece)
+            }
+            exact.append(contentsOf: [.gram, .kilogram])
+        case .milliliter:
+            exact = [.milliliter, .liter]
+        case .piece:
+            exact = (product.gramsPerPiece ?? 0) > 0 ? [.piece, .gram] : [.piece]
         }
-        return exact + [.tablespoon, .teaspoon, .pinch, .toTaste]
+        var result = exact + [.tablespoon, .teaspoon, .pinch, .toTaste]
+        if !result.contains(selectedUnit) {
+            result.insert(selectedUnit, at: 0)
+        }
+        return result
     }
 
     private func variantChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {

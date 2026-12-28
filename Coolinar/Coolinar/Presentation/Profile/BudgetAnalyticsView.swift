@@ -115,7 +115,7 @@ struct BudgetAnalyticsView: View {
                             title: remaining >= 0 ? "Осталось" : "Перерасход",
                             value: "\(formatAmount(abs(remaining))) \(viewModel.currencySymbol)",
                             subtitle: nil,
-                            color: remaining >= 0 ? .primary : .red,
+                            color: remaining >= 0 ? CoolinarTheme.teal : CoolinarTheme.crimson,
                             accessibilityID: "budget.remainingValue"
                         )
                     }
@@ -199,7 +199,7 @@ struct BudgetAnalyticsView: View {
         case .noLimit: return .secondary
         case .onTrack: return CoolinarTheme.olive
         case .warning: return CoolinarTheme.warmAmber
-        case .exceeded: return .red
+        case .exceeded: return CoolinarTheme.crimson
         }
     }
 
@@ -254,10 +254,10 @@ struct BudgetAnalyticsView: View {
                 if waste.itemCount > 0 {
                     Text("\(waste.itemCount) поз.")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.warmAmber)
+                        .foregroundStyle(CoolinarTheme.crimson)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(CoolinarTheme.warmAmber.opacity(0.14), in: Capsule())
+                        .background(CoolinarTheme.crimson.opacity(0.14), in: Capsule())
                 }
             }
 
@@ -269,7 +269,7 @@ struct BudgetAnalyticsView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text("\(formatAmount(waste.totalLoss)) \(viewModel.currencySymbol)")
                         .font(.title2.weight(.bold).monospacedDigit())
-                        .foregroundStyle(waste.totalLoss > 0 ? CoolinarTheme.warmAmber : .primary)
+                        .foregroundStyle(waste.totalLoss > 0 ? CoolinarTheme.crimson : .primary)
                         .accessibilityIdentifier("budget.wasteLossValue")
 
                     if let share = waste.shareOfSpent {
@@ -302,7 +302,7 @@ struct BudgetAnalyticsView: View {
                         if record.estimatedLoss > 0 {
                             Text("−\(formatAmount(record.estimatedLoss)) \(viewModel.currencySymbol)")
                                 .font(.subheadline.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(CoolinarTheme.warmAmber)
+                                .foregroundStyle(CoolinarTheme.crimson)
                         }
                     }
 

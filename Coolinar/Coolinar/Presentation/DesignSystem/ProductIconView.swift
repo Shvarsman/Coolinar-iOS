@@ -10,12 +10,8 @@ struct ProductIconView: View {
 
     var body: some View {
         Group {
-            if let iconName, !iconName.isEmpty, let uiImage = UIImage(named: iconName) {
+            if let uiImage = Self.uiImage(iconName: iconName, category: category) {
                 Image(uiImage: uiImage)
-                    .resizable()
-                    .scaledToFit()
-            } else if let catImage = UIImage(named: categoryAssetName) {
-                Image(uiImage: catImage)
                     .resizable()
                     .scaledToFit()
             } else {
@@ -29,7 +25,14 @@ struct ProductIconView: View {
         .frame(width: size, height: size)
     }
 
-    private var categoryAssetName: String {
+    static func uiImage(iconName: String?, category: ProductCategory) -> UIImage? {
+        if let iconName, !iconName.isEmpty, let image = UIImage(named: iconName) {
+            return image
+        }
+        return UIImage(named: categoryAssetName(for: category))
+    }
+
+    static func categoryAssetName(for category: ProductCategory) -> String {
         switch category {
         case .fruits: return "cat_fruits"
         case .berries: return "cat_berries"

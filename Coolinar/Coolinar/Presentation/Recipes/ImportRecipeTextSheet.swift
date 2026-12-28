@@ -255,9 +255,20 @@ struct ImportRecipeTextSheet: View {
 
     private func ingredientPreviewRow(_ ing: ParsedRecipeIngredient) -> some View {
         let matchedProduct = ing.matchedProductID.flatMap { productsByID[$0] }
-        let qtyText = ing.unit.isExact
-            ? "\(formatNum(ing.quantity)) \(ing.unit.localizedShortTitle)"
-            : ing.unit.localizedShortTitle
+        let qtyText: String = {
+            if let matchedProduct {
+                return UnitConverter.formatIngredientQuantity(
+                    quantity: ing.quantity,
+                    unit: ing.unit,
+                    baseUnit: matchedProduct.baseUnit,
+                    gramsPerPiece: matchedProduct.gramsPerPiece,
+                    gramsPerPackage: matchedProduct.gramsPerPackage
+                )
+            }
+            return ing.unit.isExact
+                ? "\(formatNum(ing.quantity)) \(ing.unit.localizedShortTitle)"
+                : ing.unit.localizedShortTitle
+        }()
 
         return HStack(spacing: 10) {
             if let matchedProduct {
@@ -348,8 +359,8 @@ private struct ImportProductMatchPickerSheet: View {
             .filter { $0.deletedAt == nil }
             .filter {
                 q.isEmpty ||
-                $0.name.localizedCaseInsensitiveContains(q) ||
-                ($0.nameEn?.localizedCaseInsensitiveContains(q) == true)
+                $0.name.matchesCoolinarSearch(q) ||
+                ($0.nameEn?.matchesCoolinarSearch(q) == true)
             }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }

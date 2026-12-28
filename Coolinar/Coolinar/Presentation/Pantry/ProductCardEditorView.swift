@@ -81,7 +81,9 @@ struct ProductCardEditorView: View {
         let convertedQty = UnitConverter.fromBaseUnit(
             quantity: initialQuantityInBaseUnit,
             baseUnit: product.baseUnit,
-            to: displayUnit
+            to: displayUnit,
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ) ?? initialQuantityInBaseUnit
 
         _selectedVariantID = State(initialValue: initialVariantID)
@@ -102,16 +104,22 @@ struct ProductCardEditorView: View {
         )
     }
 
-    private static func availableUnits(for baseUnit: BaseUnit) -> [MeasurementUnit] {
-        switch baseUnit {
-        case .gram: return [.gram, .kilogram]
-        case .milliliter: return [.milliliter, .liter]
-        case .piece: return [.piece]
+    private static func availableUnits(for product: Product) -> [MeasurementUnit] {
+        switch product.baseUnit {
+        case .gram:
+            if let pkg = product.packageUnit, (product.gramsPerPackage ?? 0) > 0 {
+                return [pkg, .gram, .kilogram]
+            }
+            return [.gram, .kilogram]
+        case .milliliter:
+            return [.milliliter, .liter]
+        case .piece:
+            return [.piece]
         }
     }
 
     private static func resolvedDisplayUnit(for product: Product) -> MeasurementUnit {
-        let allowed = availableUnits(for: product.baseUnit)
+        let allowed = availableUnits(for: product)
         if allowed.contains(product.defaultDisplayUnit) {
             return product.defaultDisplayUnit
         }
@@ -123,7 +131,9 @@ struct ProductCardEditorView: View {
         let convertedQty = UnitConverter.fromBaseUnit(
             quantity: initialQuantityInBaseUnit,
             baseUnit: product.baseUnit,
-            to: displayUnit
+            to: displayUnit,
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ) ?? initialQuantityInBaseUnit
 
         selectedUnit = displayUnit
@@ -150,7 +160,7 @@ struct ProductCardEditorView: View {
     }
 
     private var availableUnits: [MeasurementUnit] {
-        Self.availableUnits(for: product.baseUnit)
+        Self.availableUnits(for: product)
     }
 
     private var priceUnitLabel: String {
@@ -165,6 +175,7 @@ struct ProductCardEditorView: View {
         switch selectedUnit {
         case .gram, .milliliter: return 50
         case .kilogram, .liter: return 0.25
+        case .can, .pack, .bunch: return 0.5
         case .piece: return 1
         default: return 1
         }
@@ -354,9 +365,21 @@ struct ProductCardEditorView: View {
                         }
                         .pickerStyle(.segmented)
                         .onChange(of: selectedUnit) { oldUnit, newUnit in
-                            if let inBase = UnitConverter.toBaseUnit(quantity: quantityValue, from: oldUnit, expectedBaseUnit: product.baseUnit),
-                               let converted = UnitConverter.fromBaseUnit(quantity: inBase, baseUnit: product.baseUnit, to: newUnit) {
-                                quantityValue = converted
+                            if let inBase = UnitConverter.toBaseUnit(
+                                quantity: quantityValue,
+                                from: oldUnit,
+                                expectedBaseUnit: product.baseUnit,
+                                gramsPerPiece: product.gramsPerPiece,
+                                gramsPerPackage: product.gramsPerPackage
+                            ),
+                               let converted = UnitConverter.fromBaseUnit(
+                                quantity: inBase,
+                                baseUnit: product.baseUnit,
+                                to: newUnit,
+                                gramsPerPiece: product.gramsPerPiece,
+                                gramsPerPackage: product.gramsPerPackage
+                               ) {
+                                quantityValue = (converted * 100).rounded() / 100
                             }
                         }
                     }
@@ -458,14 +481,14 @@ struct ProductCardEditorView: View {
                                                     .font(.caption2.weight(.semibold))
                                                     .padding(.horizontal, 8)
                                                     .padding(.vertical, 3)
-                                                    .background(CoolinarTheme.olive.opacity(0.16), in: Capsule())
-                                                    .foregroundStyle(CoolinarTheme.olive)
+                                                    .background(CoolinarTheme.teal.opacity(0.16), in: Capsule())
+                                                    .foregroundStyle(CoolinarTheme.teal)
                                                     .accessibilityIdentifier("productCard.cheapestStoreBadge")
                                             }
 
                                             Text(StorePriceEngine.formatStandardPrice(entry.pricePerBaseUnit, baseUnit: product.baseUnit))
                                                 .font(.subheadline.weight(entry.isCheapest ? .bold : .medium))
-                                                .foregroundStyle(entry.isCheapest ? CoolinarTheme.olive : .primary)
+                                                .foregroundStyle(entry.isCheapest ? CoolinarTheme.teal : .primary)
                                                 .monospacedDigit()
                                         }
                                         .padding(.horizontal, 10)
@@ -543,7 +566,7 @@ struct ProductCardEditorView: View {
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
-                                .background(CoolinarTheme.warmAmber, in: Capsule())
+                                .background(CoolinarTheme.crimson, in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("productCard.spoiledBannerButton")

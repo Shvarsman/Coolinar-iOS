@@ -148,6 +148,8 @@ struct RemoteProductDTO: Codable, Sendable {
     let fatPer100: Double?
     let carbsPer100: Double?
     let gramsPerPiece: Double?
+    let gramsPerPackage: Double?
+    let packageUnit: String?
     let updatedAt: String
     let deletedAt: String?
 
@@ -167,12 +169,14 @@ struct RemoteProductDTO: Codable, Sendable {
         case fatPer100 = "fat_per_100"
         case carbsPer100 = "carbs_per_100"
         case gramsPerPiece = "grams_per_piece"
+        case gramsPerPackage = "grams_per_package"
+        case packageUnit = "package_unit"
         case updatedAt = "updated_at"
         case deletedAt = "deleted_at"
     }
 
     init(from domain: Product) {
-        let validDisplay: Set<String> = ["g", "kg", "ml", "l", "pcs"]
+        let validDisplay: Set<String> = ["g", "kg", "ml", "l", "pcs", "can", "pack", "bunch"]
         let resolvedDisplay = validDisplay.contains(domain.defaultDisplayUnit.rawValue)
             ? domain.defaultDisplayUnit.rawValue
             : domain.baseUnit.rawValue
@@ -192,6 +196,8 @@ struct RemoteProductDTO: Codable, Sendable {
         self.fatPer100 = domain.fatPer100
         self.carbsPer100 = domain.carbsPer100
         self.gramsPerPiece = domain.gramsPerPiece
+        self.gramsPerPackage = domain.gramsPerPackage
+        self.packageUnit = domain.packageUnit.flatMap { ["can", "pack", "bunch"].contains($0.rawValue) ? $0.rawValue : nil }
         self.updatedAt = PostgresDateCodec.formatTimestamp(domain.updatedAt)
         self.deletedAt = domain.deletedAt.map(PostgresDateCodec.formatTimestamp)
     }
@@ -213,6 +219,8 @@ struct RemoteProductDTO: Codable, Sendable {
             fatPer100: fatPer100,
             carbsPer100: carbsPer100,
             gramsPerPiece: gramsPerPiece,
+            gramsPerPackage: gramsPerPackage,
+            packageUnit: packageUnit.flatMap(MeasurementUnit.init(rawValue:)),
             updatedAt: PostgresDateCodec.parseTimestamp(updatedAt) ?? Date(),
             deletedAt: PostgresDateCodec.parseTimestamp(deletedAt)
         )
@@ -656,7 +664,7 @@ struct RemoteShoppingItemDTO: Codable, Sendable {
     }
 
     init(from domain: ShoppingListItem) {
-        let validDisplay: Set<String> = ["g", "kg", "ml", "l", "pcs"]
+        let validDisplay: Set<String> = ["g", "kg", "ml", "l", "pcs", "can", "pack", "bunch"]
         let resolvedDisplay = domain.displayUnit.flatMap { unit in
             validDisplay.contains(unit.rawValue) ? unit.rawValue : nil
         }

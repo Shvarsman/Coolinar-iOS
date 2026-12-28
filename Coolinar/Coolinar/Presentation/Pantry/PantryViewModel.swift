@@ -142,7 +142,10 @@ final class PantryViewModel {
             let matchesCategory = selectedCategory == nil || item.product.category == selectedCategory
             let matchesExpiring = !onlyExpiringSoon || item.isExpired || item.isExpiringSoon
             let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = query.isEmpty || item.product.name.localizedCaseInsensitiveContains(query)
+            let matchesSearch = query.isEmpty ||
+                item.product.name.matchesCoolinarSearch(query) ||
+                (item.variant?.name.matchesCoolinarSearch(query) == true) ||
+                (item.product.nameEn?.matchesCoolinarSearch(query) == true)
             return matchesCategory && matchesExpiring && matchesSearch
         }
     }
@@ -208,7 +211,9 @@ final class PantryViewModel {
         guard let qtyInBase = UnitConverter.toBaseUnit(
             quantity: quantity,
             from: unit,
-            expectedBaseUnit: product.baseUnit
+            expectedBaseUnit: product.baseUnit,
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ), qtyInBase > 0 else {
             return
         }
@@ -258,7 +263,9 @@ final class PantryViewModel {
         guard let qtyInBase = UnitConverter.toBaseUnit(
             quantity: newQuantity,
             from: unit,
-            expectedBaseUnit: item.product.baseUnit
+            expectedBaseUnit: item.product.baseUnit,
+            gramsPerPiece: item.product.gramsPerPiece,
+            gramsPerPackage: item.product.gramsPerPackage
         ) else { return }
 
         var updated = item.fridgeItem

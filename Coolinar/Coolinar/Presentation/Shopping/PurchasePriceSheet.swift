@@ -26,7 +26,9 @@ struct PurchasePriceSheet: View {
         let converted = UnitConverter.fromBaseUnit(
             quantity: baseQty,
             baseUnit: requirement.product.baseUnit,
-            to: displayUnit
+            to: displayUnit,
+            gramsPerPiece: requirement.product.gramsPerPiece,
+            gramsPerPackage: requirement.product.gramsPerPackage
         ) ?? baseQty
 
         _quantityValue = State(initialValue: converted)
@@ -51,9 +53,15 @@ struct PurchasePriceSheet: View {
 
     private var availableUnits: [MeasurementUnit] {
         switch requirement.product.baseUnit {
-        case .gram: return [.gram, .kilogram]
-        case .milliliter: return [.milliliter, .liter]
-        case .piece: return [.piece]
+        case .gram:
+            if let pkg = requirement.product.packageUnit, (requirement.product.gramsPerPackage ?? 0) > 0 {
+                return [pkg, .gram, .kilogram]
+            }
+            return [.gram, .kilogram]
+        case .milliliter:
+            return [.milliliter, .liter]
+        case .piece:
+            return [.piece]
         }
     }
 
@@ -61,7 +69,9 @@ struct PurchasePriceSheet: View {
         UnitConverter.toBaseUnit(
             quantity: quantityValue,
             from: selectedUnit,
-            expectedBaseUnit: requirement.product.baseUnit
+            expectedBaseUnit: requirement.product.baseUnit,
+            gramsPerPiece: requirement.product.gramsPerPiece,
+            gramsPerPackage: requirement.product.gramsPerPackage
         ) ?? requirement.deficitInBaseUnit
     }
 
@@ -116,9 +126,21 @@ struct PurchasePriceSheet: View {
                                 .pickerStyle(.segmented)
                                 .frame(maxWidth: 140)
                                 .onChange(of: selectedUnit) { oldUnit, newUnit in
-                                    if let base = UnitConverter.toBaseUnit(quantity: quantityValue, from: oldUnit, expectedBaseUnit: requirement.product.baseUnit),
-                                       let converted = UnitConverter.fromBaseUnit(quantity: base, baseUnit: requirement.product.baseUnit, to: newUnit) {
-                                        quantityValue = converted
+                                    if let base = UnitConverter.toBaseUnit(
+                                        quantity: quantityValue,
+                                        from: oldUnit,
+                                        expectedBaseUnit: requirement.product.baseUnit,
+                                        gramsPerPiece: requirement.product.gramsPerPiece,
+                                        gramsPerPackage: requirement.product.gramsPerPackage
+                                    ),
+                                       let converted = UnitConverter.fromBaseUnit(
+                                        quantity: base,
+                                        baseUnit: requirement.product.baseUnit,
+                                        to: newUnit,
+                                        gramsPerPiece: requirement.product.gramsPerPiece,
+                                        gramsPerPackage: requirement.product.gramsPerPackage
+                                       ) {
+                                        quantityValue = (converted * 100).rounded() / 100
                                     }
                                 }
                             } else {

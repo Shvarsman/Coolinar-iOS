@@ -65,7 +65,7 @@ struct NutritionSummaryCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(NutritionFormatter.kcal(macros.calories))
                         .font((compact ? Font.title3 : Font.title2).weight(.bold).monospacedDigit())
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.coral)
                     Text("ккал")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -77,7 +77,7 @@ struct NutritionSummaryCard: View {
                     HStack(spacing: 2) {
                         if proteinRatio > 0 {
                             Capsule()
-                                .fill(CoolinarTheme.olive)
+                                .fill(CoolinarTheme.ocean)
                                 .frame(width: max(4, geo.size.width * proteinRatio - 1.5))
                         }
                         if fatRatio > 0 {
@@ -87,7 +87,7 @@ struct NutritionSummaryCard: View {
                         }
                         if carbsRatio > 0 {
                             Capsule()
-                                .fill(Color.blue.opacity(0.62))
+                                .fill(CoolinarTheme.teal)
                                 .frame(width: max(4, geo.size.width * carbsRatio - 1.5))
                         }
                     }
@@ -96,9 +96,9 @@ struct NutritionSummaryCard: View {
             }
 
             HStack(spacing: 12) {
-                macroColumn(label: "Белки", value: macros.protein, color: CoolinarTheme.olive)
+                macroColumn(label: "Белки", value: macros.protein, color: CoolinarTheme.ocean)
                 macroColumn(label: "Жиры", value: macros.fat, color: CoolinarTheme.warmAmber)
-                macroColumn(label: "Углеводы", value: macros.carbs, color: Color.blue.opacity(0.75))
+                macroColumn(label: "Углеводы", value: macros.carbs, color: CoolinarTheme.teal)
             }
 
             if let footerNote, !footerNote.isEmpty {

@@ -464,7 +464,9 @@ final class TodayAndMenuViewModel {
         guard let qtyInBase = UnitConverter.toBaseUnit(
             quantity: quantity,
             from: unit,
-            expectedBaseUnit: product.baseUnit
+            expectedBaseUnit: product.baseUnit,
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ), qtyInBase > 0 else {
             return
         }
@@ -507,7 +509,9 @@ final class TodayAndMenuViewModel {
         guard let newQtyInBase = UnitConverter.toBaseUnit(
             quantity: quantity,
             from: unit,
-            expectedBaseUnit: product.baseUnit
+            expectedBaseUnit: product.baseUnit,
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ), newQtyInBase > 0 else {
             return
         }
@@ -558,7 +562,9 @@ final class TodayAndMenuViewModel {
         guard let qtyInBase = UnitConverter.toBaseUnit(
             quantity: quantity,
             from: unit,
-            expectedBaseUnit: product.baseUnit
+            expectedBaseUnit: product.baseUnit,
+            gramsPerPiece: product.gramsPerPiece,
+            gramsPerPackage: product.gramsPerPackage
         ), qtyInBase > 0 else {
             return
         }

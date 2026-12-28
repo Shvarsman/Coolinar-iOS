@@ -171,9 +171,19 @@ struct RecipeImageView: View {
 
     var body: some View {
         if let uiImage = RecipeImageStorage.loadImage(at: path) {
-            Image(uiImage: uiImage)
-                .resizable()
-                .aspectRatio(contentMode: contentMode)
+            if contentMode == .fill {
+                Color.clear
+                    .overlay {
+                        Image(uiImage: uiImage)
+                            .resizable()
+                            .scaledToFill()
+                    }
+                    .clipped()
+            } else {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFit()
+            }
         }
     }
 }
