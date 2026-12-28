@@ -99,10 +99,10 @@ public enum StorePriceEngine {
         return "\(String(format: "%.2f", rounded)) \(currencySymbol)"
     }
 
-    /// 3-уровневый приоритет цены за базовую единицу (`г`/`мл`/`шт`):
-    /// 1. Свежая личная цена пользователя (`FridgeItem.lastPricePerBaseUnit > 0`).
-    /// 2. Цена выбранного `preferredStoreID` (с учётом `variantID` или ⭐ привычного варианта).
-    /// 3. Средняя цена по всем магазинам (с учётом `variantID` или ⭐ привычного варианта).
+    /// 3-уровневый приоритет цены строго в разрезе магазинов (за базовую единицу `г`/`мл`/`шт`):
+    /// 1. Цена выбранного `preferredStoreID` (с учётом `variantID` или ⭐ привычного варианта; household-цена перекрывает системную того же магазина).
+    /// 2. Средняя цена по всем магазинам (если выбранный магазин не задан или в нём нет цены).
+    /// 3. Legacy-фолбэк на `FridgeItem.lastPricePerBaseUnit`, только если в `storePrices` вообще нет цен для продукта.
     public static func resolveUnitPrice(
         productID: UUID,
         variantID: UUID?,
@@ -111,54 +111,124 @@ public enum StorePriceEngine {
         storePrices: [StoreProductPrice] = [],
         preferredStoreID: UUID? = nil
     ) -> Double? {
-        let activeFridge = fridgeItems.filter {
-            $0.deletedAt == nil && $0.productID == productID && ($0.lastPricePerBaseUnit ?? 0) > 0
-        }
         let defaultVariantID = variantsByID.values.first {
             $0.deletedAt == nil && $0.productID == productID && $0.isDefaultChoice
         }?.id
 
-        // 1. Личная свежая цена пользователя
-        if let variantID {
-            if let exact = activeFridge
-                .filter({ $0.variantID == variantID })
-                .sorted(by: { $0.updatedAt > $1.updatedAt })
-                .first?.lastPricePerBaseUnit {
-                return exact
-            }
-        } else {
-            if let anyPriced = activeFridge
-                .sorted(by: { lhs, rhs in
-                    let lDefault = lhs.variantID == defaultVariantID && defaultVariantID != nil
-                    let rDefault = rhs.variantID == defaultVariantID && defaultVariantID != nil
-                    if lDefault != rDefault { return lDefault }
-                    return lhs.updatedAt > rhs.updatedAt
-                })
-                .first?.lastPricePerBaseUnit {
-                return anyPriced
-            }
-        }
-
         let effectivePrices = deduplicatedActivePrices(for: productID, from: storePrices)
-        guard !effectivePrices.isEmpty else { return nil }
 
-        // 2. Цена выбранного магазина
-        if let preferredStoreID {
-            let storeRows = effectivePrices.filter { $0.storeID == preferredStoreID }
-            if let resolved = resolveFromStorePool(
-                storeRows,
+        if !effectivePrices.isEmpty {
+            // 1. Цена строго выбранного магазина
+            if let preferredStoreID {
+                let storeRows = effectivePrices.filter { $0.storeID == preferredStoreID }
+                if let resolved = resolveFromStorePool(
+                    storeRows,
+                    variantID: variantID,
+                    defaultVariantID: defaultVariantID
+                ) {
+                    return resolved
+                }
+            }
+
+            // 2. Средняя цена по всем магазинам
+            if let average = resolveAverage(
+                from: effectivePrices,
                 variantID: variantID,
                 defaultVariantID: defaultVariantID
             ) {
-                return resolved
+                return average
             }
         }
 
-        // 3. Средняя цена по всем магазинам
-        return resolveAverage(
-            from: effectivePrices,
+        // 3. Legacy-фолбэк для товаров без записей цен по магазинам
+        let activeFridge = fridgeItems.filter {
+            $0.deletedAt == nil && $0.productID == productID && ($0.lastPricePerBaseUnit ?? 0) > 0
+        }
+        if let variantID {
+            return activeFridge
+                .filter { $0.variantID == variantID }
+                .sorted { $0.updatedAt > $1.updatedAt }
+                .first?.lastPricePerBaseUnit
+        }
+        return activeFridge
+            .sorted { lhs, rhs in
+                let lDefault = lhs.variantID == defaultVariantID && defaultVariantID != nil
+                let rDefault = rhs.variantID == defaultVariantID && defaultVariantID != nil
+                if lDefault != rDefault { return lDefault }
+                return lhs.updatedAt > rhs.updatedAt
+            }
+            .first?.lastPricePerBaseUnit
+    }
+
+    /// Возвращает цену строго в указанном магазине (без фолбэка на другие магазины и `FridgeItem`).
+    public static func resolveExactStoreUnitPrice(
+        productID: UUID,
+        variantID: UUID?,
+        storeID: UUID,
+        storePrices: [StoreProductPrice]
+    ) -> Double? {
+        let storeRows = deduplicatedActivePrices(for: productID, from: storePrices)
+            .filter { $0.storeID == storeID }
+        if let exact = storeRows.first(where: { $0.variantID == variantID }) {
+            return exact.pricePerBaseUnit
+        }
+        if variantID != nil, let base = storeRows.first(where: { $0.variantID == nil }) {
+            return base.pricePerBaseUnit
+        }
+        return nil
+    }
+
+    /// Возвращает новую/обновлённую запись цены домохозяйства для конкретного магазина,
+    /// только если новая цена отличается от текущей цены **этого** магазина.
+    /// Переиспользует `id` существующей активной household-записи, чтобы upsert не конфликтовал с уникальным индексом.
+    public static func updatedStorePriceIfChanged(
+        householdID: UUID,
+        storeID: UUID,
+        productID: UUID,
+        variantID: UUID?,
+        purchasedUnitPrice: Double,
+        existingStorePrices: [StoreProductPrice],
+        source: StorePriceSource = .manual,
+        now: Date = Date()
+    ) -> StoreProductPrice? {
+        guard purchasedUnitPrice > 0 else { return nil }
+
+        let activeMatching = existingStorePrices.filter {
+            $0.deletedAt == nil &&
+            $0.storeID == storeID &&
+            $0.productID == productID &&
+            $0.variantID == variantID
+        }
+        let existingHousehold = activeMatching
+            .filter { $0.householdID == householdID }
+            .max { lhs, rhs in
+                if lhs.fetchedAt != rhs.fetchedAt { return lhs.fetchedAt < rhs.fetchedAt }
+                return lhs.updatedAt < rhs.updatedAt
+            }
+        let effectiveCurrent = existingHousehold ?? activeMatching
+            .filter { $0.householdID == nil }
+            .max { lhs, rhs in
+                if lhs.fetchedAt != rhs.fetchedAt { return lhs.fetchedAt < rhs.fetchedAt }
+                return lhs.updatedAt < rhs.updatedAt
+            }
+
+        if let current = effectiveCurrent,
+           abs(current.pricePerBaseUnit - purchasedUnitPrice) <= 0.00001 {
+            return nil
+        }
+
+        return StoreProductPrice(
+            id: existingHousehold?.id ?? UUID(),
+            householdID: householdID,
+            storeID: storeID,
+            productID: productID,
             variantID: variantID,
-            defaultVariantID: defaultVariantID
+            pricePerBaseUnit: purchasedUnitPrice,
+            isPromo: false,
+            source: source,
+            fetchedAt: now,
+            updatedAt: now,
+            deletedAt: nil
         )
     }
 

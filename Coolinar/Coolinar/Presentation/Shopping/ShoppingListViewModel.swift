@@ -6,6 +6,7 @@ struct PendingPurchase: Equatable {
     let variantID: UUID?
     var quantityInBaseUnit: Double
     var totalPrice: Double
+    var storeID: UUID? = nil
 }
 
 @Observable
@@ -162,13 +163,20 @@ final class ShoppingListViewModel {
         }
     }
 
-    func markRequirementPurchased(product: Product, variantID: UUID? = nil, quantityInBaseUnit: Double, totalPrice: Double) {
+    func markRequirementPurchased(
+        product: Product,
+        variantID: UUID? = nil,
+        quantityInBaseUnit: Double,
+        totalPrice: Double,
+        storeID: UUID? = nil
+    ) {
         let keyID = variantID ?? product.id
         checkedRequirements[keyID] = PendingPurchase(
             product: product,
             variantID: variantID,
             quantityInBaseUnit: quantityInBaseUnit,
-            totalPrice: totalPrice
+            totalPrice: totalPrice,
+            storeID: storeID
         )
     }
 
@@ -181,6 +189,8 @@ final class ShoppingListViewModel {
         guard checkedCount > 0 else { return }
 
         var fridgeUpdatesByKey: [FridgeVariantKey: FridgeItem] = [:]
+        var storePriceUpdates: [StoreProductPrice] = []
+        var workingStorePrices = storePrices
         var records: [PurchaseRecord] = []
         let now = Date()
 
@@ -198,6 +208,24 @@ final class ShoppingListViewModel {
             )
             fridgeUpdatesByKey[key] = result.updatedFridgeItem
             records.append(result.purchaseRecord)
+
+            if pending.totalPrice > 0,
+               pending.quantityInBaseUnit > 0,
+               let targetStoreID = pending.storeID ?? settings.preferredStoreID,
+               let updatedPrice = StorePriceEngine.updatedStorePriceIfChanged(
+                   householdID: householdID,
+                   storeID: targetStoreID,
+                   productID: pending.product.id,
+                   variantID: pending.variantID,
+                   purchasedUnitPrice: pending.totalPrice / pending.quantityInBaseUnit,
+                   existingStorePrices: workingStorePrices,
+                   source: .manual,
+                   now: now
+               ) {
+                storePriceUpdates.append(updatedPrice)
+                workingStorePrices.removeAll { $0.id == updatedPrice.id }
+                workingStorePrices.append(updatedPrice)
+            }
         }
 
         for item in purchasedManual {
@@ -217,12 +245,33 @@ final class ShoppingListViewModel {
                 )
                 fridgeUpdatesByKey[key] = result.updatedFridgeItem
                 records.append(result.purchaseRecord)
+
+                if price > 0,
+                   qty > 0,
+                   let targetStoreID = settings.preferredStoreID,
+                   let updatedPrice = StorePriceEngine.updatedStorePriceIfChanged(
+                       householdID: householdID,
+                       storeID: targetStoreID,
+                       productID: product.id,
+                       variantID: item.variantID,
+                       purchasedUnitPrice: price / qty,
+                       existingStorePrices: workingStorePrices,
+                       source: .manual,
+                       now: now
+                   ) {
+                    storePriceUpdates.append(updatedPrice)
+                    workingStorePrices.removeAll { $0.id == updatedPrice.id }
+                    workingStorePrices.append(updatedPrice)
+                }
             }
         }
 
         do {
             if !fridgeUpdatesByKey.isEmpty {
                 try await fridgeRepository.upsertBatch(Array(fridgeUpdatesByKey.values))
+            }
+            if !storePriceUpdates.isEmpty {
+                try await storePriceRepository.upsertBatch(storePriceUpdates)
             }
             for record in records {
                 try await purchaseHistoryRepository.recordPurchase(record)

@@ -14,7 +14,7 @@ struct ProductCardEditorView: View {
     let initialExpiresAt: Date?
     let primaryButtonTitle: String
     let showDeleteButton: Bool
-    let onSave: (UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void
+    let onSave: (UUID?, Double, MeasurementUnit, Double?, UUID?, Date?) async -> Void
     let onDelete: (() async -> Void)?
     let onMarkSpoiled: (() async -> Void)?
     let onCreateVariant: ((String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?)?
@@ -29,6 +29,7 @@ struct ProductCardEditorView: View {
     @State private var selectedVariantID: UUID?
     @State private var quantityValue: Double
     @State private var selectedUnit: MeasurementUnit
+    @State private var selectedPriceStoreID: UUID?
     @State private var standardUnitPriceText: String
     @State private var hasExpiration: Bool
     @State private var expirationDate: Date
@@ -50,7 +51,7 @@ struct ProductCardEditorView: View {
         initialExpiresAt: Date?,
         primaryButtonTitle: String,
         showDeleteButton: Bool = false,
-        onSave: @escaping (UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void,
+        onSave: @escaping (UUID?, Double, MeasurementUnit, Double?, UUID?, Date?) async -> Void,
         onDelete: (() async -> Void)? = nil,
         onMarkSpoiled: (() async -> Void)? = nil,
         onCreateVariant: ((String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?)? = nil,
@@ -90,7 +91,25 @@ struct ProductCardEditorView: View {
         _quantityValue = State(initialValue: convertedQty)
         _selectedUnit = State(initialValue: displayUnit)
 
-        if let pricePerBase = initialPricePerBaseUnit, pricePerBase > 0 {
+        let summary = StorePriceEngine.summarizePrices(
+            forProductID: product.id,
+            variantID: initialVariantID,
+            stores: stores,
+            storePrices: storePrices,
+            preferredStoreID: preferredStoreID
+        )
+        let defaultStoreID = preferredStoreID ?? summary.cheapestStoreID ?? stores.first(where: \.isActive)?.id ?? stores.first?.id
+        _selectedPriceStoreID = State(initialValue: defaultStoreID)
+
+        if let defaultStoreID,
+           let storeUnitPrice = StorePriceEngine.resolveExactStoreUnitPrice(
+               productID: product.id,
+               variantID: initialVariantID,
+               storeID: defaultStoreID,
+               storePrices: storePrices
+           ), storeUnitPrice > 0 {
+            _standardUnitPriceText = State(initialValue: StorePriceEngine.formatStandardValue(storeUnitPrice, baseUnit: product.baseUnit))
+        } else if let pricePerBase = initialPricePerBaseUnit, pricePerBase > 0 {
             let standardFactor: Double = product.baseUnit == .piece ? 1 : 1000
             let priceForStandard = pricePerBase * standardFactor
             _standardUnitPriceText = State(initialValue: Self.formatDecimal(priceForStandard))
@@ -140,12 +159,16 @@ struct ProductCardEditorView: View {
         selectedVariantID = initialVariantID
         quantityValue = convertedQty
 
-        if let pricePerBase = initialPricePerBaseUnit, pricePerBase > 0 {
-            let standardFactor: Double = product.baseUnit == .piece ? 1 : 1000
-            standardUnitPriceText = Self.formatDecimal(pricePerBase * standardFactor)
-        } else {
-            standardUnitPriceText = ""
-        }
+        let summary = StorePriceEngine.summarizePrices(
+            forProductID: product.id,
+            variantID: initialVariantID,
+            stores: stores,
+            storePrices: storePrices,
+            preferredStoreID: preferredStoreID
+        )
+        let defaultStoreID = preferredStoreID ?? summary.cheapestStoreID ?? stores.first(where: \.isActive)?.id ?? stores.first?.id
+        selectedPriceStoreID = defaultStoreID
+        refreshPriceFieldForSelectedStore(storeID: defaultStoreID, variantID: initialVariantID, fallbackPrice: initialPricePerBaseUnit)
 
         hasExpiration = initialExpiresAt != nil
         expirationDate = initialExpiresAt ?? (Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date())
@@ -157,6 +180,23 @@ struct ProductCardEditorView: View {
             return String(Int(rounded))
         }
         return String(format: "%.2f", rounded)
+    }
+
+    private func refreshPriceFieldForSelectedStore(storeID: UUID?, variantID: UUID?, fallbackPrice: Double? = nil) {
+        if let storeID,
+           let storeUnitPrice = StorePriceEngine.resolveExactStoreUnitPrice(
+               productID: product.id,
+               variantID: variantID,
+               storeID: storeID,
+               storePrices: storePrices
+           ), storeUnitPrice > 0 {
+            standardUnitPriceText = StorePriceEngine.formatStandardValue(storeUnitPrice, baseUnit: product.baseUnit)
+        } else if let fallbackPrice, fallbackPrice > 0 {
+            let standardFactor: Double = product.baseUnit == .piece ? 1 : 1000
+            standardUnitPriceText = Self.formatDecimal(fallbackPrice * standardFactor)
+        } else {
+            standardUnitPriceText = ""
+        }
     }
 
     private var availableUnits: [MeasurementUnit] {
@@ -413,6 +453,21 @@ struct ProductCardEditorView: View {
                         }
                     }
 
+                    if !stores.isEmpty {
+                        Picker("Магазин", selection: $selectedPriceStoreID) {
+                            Text("Не указывать").tag(UUID?.none)
+                            ForEach(stores.filter(\.isActive)) { store in
+                                Text(store.name).tag(UUID?.some(store.id))
+                            }
+                        }
+                        .font(.subheadline)
+                        .tint(.primary)
+                        .accessibilityIdentifier("productCard.priceStorePicker")
+                        .onChange(of: selectedPriceStoreID) { _, newStoreID in
+                            refreshPriceFieldForSelectedStore(storeID: newStoreID, variantID: selectedVariantID)
+                        }
+                    }
+
                     HStack {
                         TextField(
                             priceSummary.averagePricePerBaseUnit.map {
@@ -450,6 +505,7 @@ struct ProductCardEditorView: View {
                             VStack(spacing: 8) {
                                 ForEach(priceSummary.entries) { entry in
                                     Button {
+                                        selectedPriceStoreID = entry.store.id
                                         standardUnitPriceText = StorePriceEngine.formatStandardValue(
                                             entry.pricePerBaseUnit,
                                             baseUnit: product.baseUnit
@@ -541,7 +597,14 @@ struct ProductCardEditorView: View {
                             product.baseUnit == .piece ? val : val / 1000.0
                         }
                         Task {
-                            await onSave(selectedVariantID, quantityValue, selectedUnit, pricePerBase, hasExpiration ? expirationDate : nil)
+                            await onSave(
+                                selectedVariantID,
+                                quantityValue,
+                                selectedUnit,
+                                pricePerBase,
+                                selectedPriceStoreID,
+                                hasExpiration ? expirationDate : nil
+                            )
                         }
                     } label: {
                         Text(primaryButtonTitle)
@@ -617,6 +680,9 @@ struct ProductCardEditorView: View {
         .background(CoolinarTheme.warmBackground)
         .onChange(of: product.id) { _, _ in
             syncStateFromInputs()
+        }
+        .onChange(of: selectedVariantID) { _, newVariantID in
+            refreshPriceFieldForSelectedStore(storeID: selectedPriceStoreID, variantID: newVariantID)
         }
         .alert(
             "Удалить вариант «\(variantPendingDelete?.name ?? "")»?",

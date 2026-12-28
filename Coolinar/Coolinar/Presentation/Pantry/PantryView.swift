@@ -72,13 +72,14 @@ struct PantryView: View {
                 onDeleteVariant: { variant in
                     await viewModel.deleteVariant(variant)
                 },
-                onSelect: { product, variantID, quantity, unit, pricePerBaseUnit, expiresAt in
+                onSelect: { product, variantID, quantity, unit, pricePerBaseUnit, priceStoreID, expiresAt in
                     await viewModel.upsertFridgeItem(
                         product: product,
                         variantID: variantID,
                         quantity: quantity,
                         unit: unit,
                         pricePerBaseUnit: pricePerBaseUnit,
+                        priceStoreID: priceStoreID,
                         expiresAt: expiresAt
                     )
                 }
@@ -108,13 +109,14 @@ struct PantryView: View {
                 onDeleteVariant: { variant in
                     await viewModel.deleteVariant(variant)
                 },
-                onSave: { variantID, newQty, unit, pricePerBaseUnit, expiresAt in
+                onSave: { variantID, newQty, unit, pricePerBaseUnit, priceStoreID, expiresAt in
                     await viewModel.setExactQuantity(
                         for: item,
                         variantID: variantID,
                         newQuantity: newQty,
                         unit: unit,
                         pricePerBaseUnit: pricePerBaseUnit,
+                        priceStoreID: priceStoreID,
                         expiresAt: expiresAt
                     )
                 },
@@ -402,7 +404,7 @@ private struct ProductDetailSheet: View {
     let onCreateVariant: (String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?
     let onToggleDefaultVariant: (ProductVariant) async -> Void
     let onDeleteVariant: (ProductVariant) async -> Void
-    let onSave: (UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void
+    let onSave: (UUID?, Double, MeasurementUnit, Double?, UUID?, Date?) async -> Void
     let onDelete: () async -> Void
     let onMarkSpoiled: () async -> Void
 
@@ -437,8 +439,8 @@ private struct ProductDetailSheet: View {
                 initialExpiresAt: item.fridgeItem.expiresAt,
                 primaryButtonTitle: "Сохранить",
                 showDeleteButton: true,
-                onSave: { variantID, qty, unit, pricePerBase, expiresAt in
-                    await onSave(variantID, qty, unit, pricePerBase, expiresAt)
+                onSave: { variantID, qty, unit, pricePerBase, priceStoreID, expiresAt in
+                    await onSave(variantID, qty, unit, pricePerBase, priceStoreID, expiresAt)
                     dismiss()
                 },
                 onDelete: {

@@ -243,13 +243,17 @@ struct ShoppingListView: View {
         .sheet(item: $activeRequirement) { req in
             PurchasePriceSheet(
                 requirement: req,
-                existingPending: viewModel.checkedRequirements[req.id]
-            ) { qtyInBase, totalPrice in
+                existingPending: viewModel.checkedRequirements[req.id],
+                stores: viewModel.stores,
+                storePrices: viewModel.storePrices,
+                initialStoreID: viewModel.settings.preferredStoreID
+            ) { qtyInBase, totalPrice, storeID in
                 viewModel.markRequirementPurchased(
                     product: req.product,
                     variantID: req.variant?.id,
                     quantityInBaseUnit: qtyInBase,
-                    totalPrice: totalPrice
+                    totalPrice: totalPrice,
+                    storeID: storeID
                 )
             }
             .id(req.id)

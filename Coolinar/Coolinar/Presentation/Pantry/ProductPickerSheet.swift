@@ -16,7 +16,7 @@ struct ProductPickerSheet: View {
     let onCreateVariant: (Product, String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?
     let onToggleDefaultVariant: (ProductVariant) async -> Void
     let onDeleteVariant: (ProductVariant) async -> Void
-    let onSelect: (Product, UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void
+    let onSelect: (Product, UUID?, Double, MeasurementUnit, Double?, UUID?, Date?) async -> Void
 
     @State private var searchText = ""
     @State private var selectedCategory: ProductCategory?
@@ -67,8 +67,8 @@ struct ProductPickerSheet: View {
                         initialExpiresAt: nil,
                         primaryButtonTitle: "Добавить в холодильник",
                         showDeleteButton: false,
-                        onSave: { variantID, qty, unit, pricePerBase, expiresAt in
-                            await onSelect(product, variantID, qty, unit, pricePerBase, expiresAt)
+                        onSave: { variantID, qty, unit, pricePerBase, priceStoreID, expiresAt in
+                            await onSelect(product, variantID, qty, unit, pricePerBase, priceStoreID, expiresAt)
                             dismiss()
                         },
                         onCreateVariant: { name, brand, kcal, p, f, c in

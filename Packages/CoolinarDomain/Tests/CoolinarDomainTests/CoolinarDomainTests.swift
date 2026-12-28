@@ -1230,7 +1230,7 @@ struct CoolinarDomainTests {
         #expect(preferredPrice != nil)
         #expect(abs(preferredPrice! - 0.0024) < 0.00001)
 
-        // 3. При наличии свежей личной цены -> личная цена важнее выбранного магазина
+        // 3. Цена выбранного магазина строго изолирована и не перекрывается storeless FridgeItem.lastPricePerBaseUnit
         let fridgeWithPersonal = [
             FridgeItem(householdID: householdID, productID: milk.id, variantID: milk15.id, quantityInBaseUnit: 500, lastPricePerBaseUnit: 0.0019)
         ]
@@ -1243,7 +1243,7 @@ struct CoolinarDomainTests {
             preferredStoreID: greenStore.id
         )
         #expect(personalPrice != nil)
-        #expect(abs(personalPrice! - 0.0019) < 0.00001)
+        #expect(abs(personalPrice! - 0.0024) < 0.00001)
 
         // 4. Сводка строго по 1.5% не смешивается с Безлактозным и выделяет самый дешёвый магазин (Хит!)
         let summary15 = StorePriceEngine.summarizePrices(
@@ -1927,5 +1927,85 @@ struct CoolinarDomainTests {
         #expect(zeroSettings.dailyCalorieLimit == nil)
         #expect(negativeSettings.dailyCalorieLimit == nil)
         #expect(validSettings.dailyCalorieLimit == 2100)
+    }
+
+    @Test("Auto-updates store price strictly for the selected store without affecting other stores")
+    func storePriceAutoUpdateIsolatesSelectedStore() {
+        let korona = Store(id: UUID(), slug: "korona", name: "Корона", chain: "Корона")
+        let groshyk = Store(id: UUID(), slug: "groshyk", name: "Грошык", chain: "Грошык")
+        let milk = Product(householdID: householdID, name: "Молоко", category: .dairy, baseUnit: .milliliter)
+        let water = Product(householdID: householdID, name: "Вода без цен", category: .softDrinks, baseUnit: .milliliter)
+
+        var storePrices: [StoreProductPrice] = [
+            StoreProductPrice(householdID: nil, storeID: korona.id, productID: milk.id, pricePerBaseUnit: 0.003),
+            StoreProductPrice(householdID: nil, storeID: groshyk.id, productID: milk.id, pricePerBaseUnit: 0.0025)
+        ]
+
+        // 1. Покупка в Грошыке за 2.00 BYN/л -> обновляется только Грошык, Корона остаётся 3.00
+        let firstUpdate = StorePriceEngine.updatedStorePriceIfChanged(
+            householdID: householdID,
+            storeID: groshyk.id,
+            productID: milk.id,
+            variantID: nil,
+            purchasedUnitPrice: 0.002,
+            existingStorePrices: storePrices,
+            source: .manual
+        )
+        #expect(firstUpdate != nil)
+        #expect(firstUpdate?.storeID == groshyk.id)
+        #expect(firstUpdate?.householdID == householdID)
+        #expect(abs((firstUpdate?.pricePerBaseUnit ?? 0) - 0.002) < 0.000001)
+        storePrices.append(firstUpdate!)
+
+        // 2. Повторная покупка в Грошыке за ту же цену 2.00 -> nil
+        let duplicateUpdate = StorePriceEngine.updatedStorePriceIfChanged(
+            householdID: householdID,
+            storeID: groshyk.id,
+            productID: milk.id,
+            variantID: nil,
+            purchasedUnitPrice: 0.002,
+            existingStorePrices: storePrices,
+            source: .manual
+        )
+        #expect(duplicateUpdate == nil)
+
+        // 3. Третья покупка в Грошыке за 2.20 -> переиспользует id household-записи Грошыка
+        let secondUpdate = StorePriceEngine.updatedStorePriceIfChanged(
+            householdID: householdID,
+            storeID: groshyk.id,
+            productID: milk.id,
+            variantID: nil,
+            purchasedUnitPrice: 0.0022,
+            existingStorePrices: storePrices,
+            source: .manual
+        )
+        #expect(secondUpdate?.id == firstUpdate?.id)
+        #expect(abs((secondUpdate?.pricePerBaseUnit ?? 0) - 0.0022) < 0.000001)
+        storePrices.removeAll { $0.id == firstUpdate!.id }
+        storePrices.append(secondUpdate!)
+
+        // 4. Проверка изоляции: Корона = 3.00, Грошык = 2.20, Все магазины = среднее 2.60
+        let koronaPrice = StorePriceEngine.resolveUnitPrice(
+            productID: milk.id, variantID: nil, fridgeItems: [], storePrices: storePrices, preferredStoreID: korona.id
+        )
+        let groshykPrice = StorePriceEngine.resolveUnitPrice(
+            productID: milk.id, variantID: nil, fridgeItems: [], storePrices: storePrices, preferredStoreID: groshyk.id
+        )
+        let averagePrice = StorePriceEngine.resolveUnitPrice(
+            productID: milk.id, variantID: nil, fridgeItems: [], storePrices: storePrices, preferredStoreID: nil
+        )
+        #expect(abs((koronaPrice ?? 0) - 0.003) < 0.000001)
+        #expect(abs((groshykPrice ?? 0) - 0.0022) < 0.000001)
+        #expect(abs((averagePrice ?? 0) - 0.0026) < 0.000001)
+
+        // 5. Товар без storePrices использует legacy FridgeItem.lastPricePerBaseUnit
+        let legacyPrice = StorePriceEngine.resolveUnitPrice(
+            productID: water.id,
+            variantID: nil,
+            fridgeItems: [FridgeItem(householdID: householdID, productID: water.id, quantityInBaseUnit: 1000, lastPricePerBaseUnit: 0.0015)],
+            storePrices: storePrices,
+            preferredStoreID: korona.id
+        )
+        #expect(abs((legacyPrice ?? 0) - 0.0015) < 0.000001)
     }
 }
