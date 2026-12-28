@@ -149,7 +149,7 @@ public enum ShareFormatter {
         if !recipe.ingredients.isEmpty {
             lines.append("")
             lines.append("Ингредиенты:")
-            let sorted = recipe.ingredients.sorted { $0.sortOrder < $1.sortOrder }
+            let sorted = recipe.sortedIngredientsByCategory(productsByID: productsByID)
             for ing in sorted {
                 let parts = ingredientDisplayText(
                     ingredient: ing,

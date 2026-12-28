@@ -2104,4 +2104,59 @@ struct CoolinarDomainTests {
         #expect(fullShopping.hasMissingRequirementPrices == false)
         #expect(abs((fullShopping.estimatedTotalCost ?? 0) - 7.0) < 0.001)
     }
+
+    @Test("Groups recipe ingredients by ProductCategory order and preserves round-trip share text")
+    func recipeIngredientCategoryGroupingAndShareOrder() {
+        let pepper = Product(householdID: householdID, name: "Перец чёрный", category: .spices, baseUnit: .gram)
+        let tomato = Product(householdID: householdID, name: "Помидор", category: .vegetables, baseUnit: .gram)
+        let cucumber = Product(householdID: householdID, name: "Огурец", category: .vegetables, baseUnit: .gram)
+        let apple = Product(householdID: householdID, name: "Яблоко", category: .fruits, baseUnit: .gram)
+        let milk = Product(householdID: householdID, name: "Молоко", category: .dairy, baseUnit: .milliliter)
+
+        let products = [pepper, tomato, cucumber, apple, milk]
+        let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
+
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Тестовый салат",
+            category: .saladsAndAppetizers,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: pepper.id, quantity: 5, unit: .gram, sortOrder: 0),
+                RecipeIngredient(productID: tomato.id, quantity: 200, unit: .gram, sortOrder: 1),
+                RecipeIngredient(productID: milk.id, quantity: 100, unit: .milliliter, sortOrder: 2),
+                RecipeIngredient(productID: apple.id, quantity: 150, unit: .gram, sortOrder: 3),
+                RecipeIngredient(productID: cucumber.id, quantity: 150, unit: .gram, sortOrder: 4)
+            ],
+            steps: [
+                RecipeStep(order: 1, kind: .text, text: "Нарезать ингредиенты и перемешать.")
+            ]
+        )
+
+        let groups = recipe.groupedIngredients(productsByID: productsByID)
+        #expect(groups.map(\.category) == [.fruits, .vegetables, .dairy, .spices])
+        #expect(groups[1].ingredients.compactMap { productsByID[$0.productID]?.name } == ["Огурец", "Помидор"])
+
+        let text = ShareFormatter.formatRecipeText(
+            recipe: recipe,
+            servings: 2,
+            productsByID: productsByID
+        )
+
+        let appleRange = text.range(of: "Яблоко")
+        let cucumberRange = text.range(of: "Огурец")
+        let tomatoRange = text.range(of: "Помидор")
+        let milkRange = text.range(of: "Молоко")
+        let pepperRange = text.range(of: "Перец чёрный")
+        #expect(appleRange != nil && cucumberRange != nil && tomatoRange != nil && milkRange != nil && pepperRange != nil)
+        if let a = appleRange, let c = cucumberRange, let t = tomatoRange, let m = milkRange, let p = pepperRange {
+            #expect(a.lowerBound < c.lowerBound)
+            #expect(c.lowerBound < t.lowerBound)
+            #expect(t.lowerBound < m.lowerBound)
+            #expect(m.lowerBound < p.lowerBound)
+        }
+
+        let parsed = RecipeTextParser.parse(text, products: products)
+        #expect(parsed.ingredients.count == 5)
+    }
 }

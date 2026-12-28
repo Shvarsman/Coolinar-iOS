@@ -444,6 +444,8 @@ struct RecipeEditorView: View {
     }
 
     private var ingredientsCard: some View {
+        let visibleIngredients = ingredients.filter { productsByID[$0.productID] != nil }
+        let groups = Recipe.groupIngredientsByCategory(visibleIngredients, productsByID: productsByID)
         let previewRecipe = Recipe(
             householdID: householdID,
             title: title,
@@ -477,60 +479,68 @@ struct RecipeEditorView: View {
                 )
             }
 
-            if ingredients.isEmpty {
+            if groups.isEmpty {
                 Text("Добавьте продукты, которые нужны для рецепта")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(ingredients) { ing in
-                    if let product = productsByID[ing.productID] {
-                        let variant = ing.variantID.flatMap { variantsByID[$0] }
-                        HStack(spacing: 10) {
-                            Button {
-                                editingIngredient = ing
-                            } label: {
-                                HStack(spacing: 10) {
-                                    ProductIconView(iconName: product.iconName, category: product.category, size: 30)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(variant.map { "\(product.name) · \($0.name)" } ?? product.name)
-                                            .font(.body)
-                                            .foregroundStyle(.primary)
-                                            .multilineTextAlignment(.leading)
-                                        if ing.isOptional {
-                                            Text("Опционально")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    Spacer(minLength: 8)
-                                    Text(
-                                        UnitConverter.formatIngredientQuantity(
-                                            quantity: ing.quantity,
-                                            unit: ing.unit,
-                                            baseUnit: product.baseUnit,
-                                            gramsPerPiece: product.gramsPerPiece,
-                                            gramsPerPackage: product.gramsPerPackage
-                                        )
-                                    )
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .multilineTextAlignment(.trailing)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("recipeEditor.ingredientRow.\(product.name)")
+                ForEach(Array(groups.enumerated()), id: \.element.id) { groupIndex, group in
+                    Text(group.category.localizedTitle)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, groupIndex > 0 ? 4 : 0)
 
-                            Button {
-                                ingredients.removeAll { $0.id == ing.id }
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.tertiary)
+                    ForEach(Array(group.ingredients.enumerated()), id: \.element.id) { itemIndex, ing in
+                        if let product = productsByID[ing.productID] {
+                            let variant = ing.variantID.flatMap { variantsByID[$0] }
+                            HStack(spacing: 10) {
+                                Button {
+                                    editingIngredient = ing
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        ProductIconView(iconName: product.iconName, category: product.category, size: 30)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(variant.map { "\(product.name) · \($0.name)" } ?? product.name)
+                                                .font(.body)
+                                                .foregroundStyle(.primary)
+                                                .multilineTextAlignment(.leading)
+                                            if ing.isOptional {
+                                                Text("Опционально")
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        Spacer(minLength: 8)
+                                        Text(
+                                            UnitConverter.formatIngredientQuantity(
+                                                quantity: ing.quantity,
+                                                unit: ing.unit,
+                                                baseUnit: product.baseUnit,
+                                                gramsPerPiece: product.gramsPerPiece,
+                                                gramsPerPackage: product.gramsPerPackage
+                                            )
+                                        )
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.trailing)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("recipeEditor.ingredientRow.\(product.name)")
+
+                                Button {
+                                    ingredients.removeAll { $0.id == ing.id }
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
-                        }
-                        if ing.id != ingredients.last?.id {
-                            Divider()
+                            let isLastOverall = groupIndex == groups.count - 1 && itemIndex == group.ingredients.count - 1
+                            if !isLastOverall {
+                                Divider()
+                            }
                         }
                     }
                 }
@@ -809,6 +819,15 @@ struct RecipeEditorView: View {
             }
         }
 
+        let normalizedIngredients = Recipe.sortedIngredientsByCategory(
+            ingredients,
+            productsByID: productsByID
+        ).enumerated().map { idx, ing in
+            var copy = ing
+            copy.sortOrder = idx
+            return copy
+        }
+
         let recipe = Recipe(
             id: existingRecipe?.id ?? UUID(),
             householdID: householdID,
@@ -820,7 +839,7 @@ struct RecipeEditorView: View {
             prepTimeMinutes: prepTimeMinutes,
             baseServings: baseServings,
             isFavorite: existingRecipe?.isFavorite ?? false,
-            ingredients: ingredients,
+            ingredients: normalizedIngredients,
             steps: cleanedSteps,
             imagePath: coverImagePath
         )

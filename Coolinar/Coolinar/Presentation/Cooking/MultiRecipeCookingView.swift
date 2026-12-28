@@ -216,38 +216,54 @@ private struct RecipeCookingPane: View {
     }
 
     private var ingredientsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let visibleIngredients = selection.recipe.ingredients.filter { productsByID[$0.productID] != nil }
+        let groups = Recipe.groupIngredientsByCategory(visibleIngredients, productsByID: productsByID)
+
+        return VStack(alignment: .leading, spacing: 10) {
             DisclosureGroup(
                 "Ингредиенты (\(selection.recipe.ingredients.count))",
                 isExpanded: $isIngredientsExpanded
             ) {
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(selection.recipe.ingredients.sorted { $0.sortOrder < $1.sortOrder }) { ing in
-                        if let product = productsByID[ing.productID] {
-                            let exactNeeded = UnitConverter.toBaseUnit(
-                                quantity: ing.quantity * scale,
-                                from: ing.unit,
-                                expectedBaseUnit: product.baseUnit,
-                                gramsPerPiece: product.gramsPerPiece,
-                                gramsPerPackage: product.gramsPerPackage
-                            )
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { groupIndex, group in
+                        if groupIndex > 0 {
+                            Divider()
+                                .padding(.vertical, 2)
+                        }
 
-                            HStack(spacing: 10) {
-                                ProductIconView(iconName: product.iconName, category: product.category, size: 26)
-                                Text(product.name)
-                                    .font(.subheadline)
-                                Spacer()
-                                Text(
-                                    UnitConverter.formatIngredientQuantity(
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(group.category.localizedTitle)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+
+                            ForEach(group.ingredients) { ing in
+                                if let product = productsByID[ing.productID] {
+                                    let exactNeeded = UnitConverter.toBaseUnit(
                                         quantity: ing.quantity * scale,
-                                        unit: ing.unit,
-                                        baseUnit: product.baseUnit,
+                                        from: ing.unit,
+                                        expectedBaseUnit: product.baseUnit,
                                         gramsPerPiece: product.gramsPerPiece,
                                         gramsPerPackage: product.gramsPerPackage
                                     )
-                                )
-                                .font(exactNeeded != nil ? .subheadline.weight(.medium) : .caption)
-                                .foregroundStyle(.secondary)
+
+                                    HStack(spacing: 10) {
+                                        ProductIconView(iconName: product.iconName, category: product.category, size: 26)
+                                        Text(product.name)
+                                            .font(.subheadline)
+                                        Spacer()
+                                        Text(
+                                            UnitConverter.formatIngredientQuantity(
+                                                quantity: ing.quantity * scale,
+                                                unit: ing.unit,
+                                                baseUnit: product.baseUnit,
+                                                gramsPerPiece: product.gramsPerPiece,
+                                                gramsPerPackage: product.gramsPerPackage
+                                            )
+                                        )
+                                        .font(exactNeeded != nil ? .subheadline.weight(.medium) : .caption)
+                                        .foregroundStyle(.secondary)
+                                    }
+                                }
                             }
                         }
                     }

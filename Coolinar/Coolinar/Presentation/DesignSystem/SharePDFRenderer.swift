@@ -302,7 +302,7 @@ enum SharePDFRenderer {
         productsByID: [UUID: Product],
         variantsByID: [UUID: ProductVariant]
     ) -> [RecipePDFIngredientRowData] {
-        let sorted = recipe.ingredients.sorted { $0.sortOrder < $1.sortOrder }
+        let sorted = recipe.sortedIngredientsByCategory(productsByID: productsByID)
         return sorted.map { ing in
             if let product = productsByID[ing.productID] {
                 let variant = ing.variantID.flatMap { variantsByID[$0] }
@@ -810,7 +810,17 @@ private struct RecipePDFIngredientsCard: View {
                 .font(.headline)
                 .foregroundStyle(.primary)
 
-            ForEach(rows) { row in
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                if index == 0 || rows[index - 1].category != row.category {
+                    if index > 0 {
+                        Divider()
+                            .padding(.vertical, 2)
+                    }
+                    Text(row.category.localizedTitle)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+
                 HStack(spacing: 12) {
                     ProductIconView(iconName: row.iconName, category: row.category, size: 30)
 
