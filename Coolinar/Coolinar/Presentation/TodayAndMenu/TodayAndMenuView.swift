@@ -25,6 +25,7 @@ struct TodayAndMenuView: View {
     @State private var recipesViewModel: RecipesViewModel
     @State private var isShowingProfile = false
     @State private var isShowingCookingSetup = false
+    @State private var isShowingCalorieLimitEditor = false
 
     @State private var selectedDetailSlot: MealSlotDisplayItem?
     @State private var slotSheetRequest: SlotSheetRequest?
@@ -191,6 +192,13 @@ struct TodayAndMenuView: View {
         .sheet(isPresented: $isShowingProfile) {
             ProfileSettingsView(dependencies: dependencies) {
                 await viewModel.load()
+            }
+        }
+        .sheet(isPresented: $isShowingCalorieLimitEditor) {
+            DailyCalorieLimitEditorSheet(currentLimit: viewModel.settings.dailyCalorieLimit) { newLimit in
+                Task {
+                    await viewModel.setDailyCalorieLimit(newLimit)
+                }
             }
         }
         .sheet(item: $slotSheetRequest) { request in
@@ -788,8 +796,13 @@ struct TodayAndMenuView: View {
             title: "КБЖУ дня",
             subtitle: subtitle,
             macros: summary.perServingSum,
-            compact: true
+            compact: true,
+            dailyCalorieLimit: viewModel.settings.dailyCalorieLimit
         )
+        .contentShape(RoundedRectangle(cornerRadius: CoolinarTheme.cornerMedium, style: .continuous))
+        .onTapGesture {
+            isShowingCalorieLimitEditor = true
+        }
         .accessibilityIdentifier("menu.dayNutritionCard")
     }
 

@@ -14,6 +14,7 @@ struct ProfileSettingsView: View {
     @State private var inviteCodeDraft = ""
     @State private var showSignOutConfirm = false
     @State private var copiedInviteCode = false
+    @State private var isShowingCalorieLimitEditor = false
     let onDidUpdateSettings: (() async -> Void)?
 
     private let weekdays: [(id: Int, short: String)] = [
@@ -159,6 +160,25 @@ struct ProfileSettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("profile.preferredStorePicker")
+
+                    Button {
+                        isShowingCalorieLimitEditor = true
+                    } label: {
+                        HStack {
+                            Text("Лимит калорий на день")
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if let limit = viewModel.settings.dailyCalorieLimit {
+                                Text("\(NutritionFormatter.kcal(limit)) ккал")
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            } else {
+                                Text("Не задан")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("profile.calorieLimitButton")
                 }
 
                 Section("Приёмы пищи") {
@@ -201,6 +221,14 @@ struct ProfileSettingsView: View {
             }
             .sheet(isPresented: $showAuthSheet) {
                 AuthView(authManager: authManager)
+            }
+            .sheet(isPresented: $isShowingCalorieLimitEditor) {
+                DailyCalorieLimitEditorSheet(currentLimit: viewModel.settings.dailyCalorieLimit) { newLimit in
+                    Task {
+                        await viewModel.setDailyCalorieLimit(newLimit)
+                        await onDidUpdateSettings?()
+                    }
+                }
             }
             .alert("Название дома", isPresented: $showRenameHouseholdAlert) {
                 TextField("Например, Дом на Немиге", text: $householdNameDraft)

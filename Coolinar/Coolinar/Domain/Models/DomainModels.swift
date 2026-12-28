@@ -864,6 +864,7 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
     public var budgetPeriod: BudgetPeriod
     public var weeklyBudgetLimit: Double?
     public var monthlyBudgetLimit: Double?
+    public var dailyCalorieLimit: Double?
     public var preferredStoreID: UUID?
     public var updatedAt: Date
 
@@ -882,6 +883,7 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         budgetPeriod: BudgetPeriod = .week,
         weeklyBudgetLimit: Double? = nil,
         monthlyBudgetLimit: Double? = nil,
+        dailyCalorieLimit: Double? = nil,
         preferredStoreID: UUID? = nil,
         updatedAt: Date = Date()
     ) {
@@ -893,6 +895,7 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         self.budgetPeriod = budgetPeriod
         self.weeklyBudgetLimit = weeklyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
         self.monthlyBudgetLimit = monthlyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
+        self.dailyCalorieLimit = dailyCalorieLimit.flatMap { $0 > 0 ? $0 : nil }
         self.preferredStoreID = preferredStoreID
         self.updatedAt = updatedAt
     }

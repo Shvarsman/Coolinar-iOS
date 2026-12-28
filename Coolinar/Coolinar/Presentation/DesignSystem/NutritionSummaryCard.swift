@@ -34,22 +34,29 @@ struct NutritionSummaryCard: View {
         return limit
     }
 
+    private var limitStatus: CalorieLimitStatus {
+        NutritionEngine.calorieLimitStatus(calories: macros.calories, limit: dailyCalorieLimit)
+    }
+
     private var limitRatio: Double {
         guard let limit = activeLimit else { return 0 }
         return macros.calories / limit
     }
 
     private var calorieTextColor: Color {
-        guard activeLimit != nil else { return .primary }
-        if limitRatio >= 1.0 { return CoolinarTheme.destructive }
-        if limitRatio >= 0.85 { return CoolinarTheme.warning }
-        return .primary
+        switch limitStatus {
+        case .noLimit, .normal: return .primary
+        case .approaching: return CoolinarTheme.warning
+        case .exceeded: return CoolinarTheme.destructive
+        }
     }
 
     private var progressBarColor: Color {
-        if limitRatio >= 1.0 { return CoolinarTheme.destructive }
-        if limitRatio >= 0.85 { return CoolinarTheme.warning }
-        return CoolinarTheme.accent
+        switch limitStatus {
+        case .noLimit, .normal: return CoolinarTheme.accent
+        case .approaching: return CoolinarTheme.warning
+        case .exceeded: return CoolinarTheme.destructive
+        }
     }
 
     var body: some View {
@@ -207,5 +214,119 @@ struct NutritionCompactBadge: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(CoolinarTheme.neutralSoft, in: Capsule())
+    }
+}
+
+/// Шторка настройки дневного лимита калорий (используется и с Главной, и из Профиля).
+struct DailyCalorieLimitEditorSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let currentLimit: Double?
+    let onSave: (Double?) -> Void
+
+    @State private var limitText: String
+    private let presets = [1500, 1800, 2000, 2200, 2500]
+
+    init(currentLimit: Double?, onSave: @escaping (Double?) -> Void) {
+        self.currentLimit = currentLimit
+        self.onSave = onSave
+        _limitText = State(initialValue: currentLimit.map { String(Int($0.rounded())) } ?? "")
+    }
+
+    private var parsedLimit: Double? {
+        let normalized = limitText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(normalized), value > 0 else { return nil }
+        return value
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Дневной лимит калорий")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+
+                    HStack {
+                        TextField("Например, 2000", text: $limitText)
+                            .keyboardType(.numberPad)
+                            .font(.system(size: 28, weight: .bold).monospacedDigit())
+                            .accessibilityIdentifier("nutrition.calorieLimitField")
+                        Text("ккал")
+                            .font(.headline)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Text("При 85% лимита число и полоса станут жёлтыми, при 100% и выше — красными.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .coolinarCardStyle()
+
+                HStack(spacing: 8) {
+                    ForEach(presets, id: \.self) { preset in
+                        let isSelected = limitText == "\(preset)"
+                        Button {
+                            limitText = "\(preset)"
+                        } label: {
+                            Text("\(preset)")
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(
+                                    isSelected ? CoolinarTheme.accent : CoolinarTheme.cardSurface,
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("nutrition.caloriePreset.\(preset)")
+                    }
+                }
+
+                VStack(spacing: 10) {
+                    Button {
+                        onSave(parsedLimit)
+                        dismiss()
+                    } label: {
+                        Text("Сохранить лимит")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(parsedLimit != nil ? CoolinarTheme.accentForeground : .white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(parsedLimit != nil ? CoolinarTheme.accent : Color.gray.opacity(0.4), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(parsedLimit == nil)
+                    .accessibilityIdentifier("nutrition.saveCalorieLimitButton")
+
+                    if currentLimit != nil {
+                        Button(role: .destructive) {
+                            onSave(nil)
+                            dismiss()
+                        } label: {
+                            Text("Убрать лимит")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .accessibilityIdentifier("nutrition.clearCalorieLimitButton")
+                    }
+                }
+
+                Spacer()
+            }
+            .padding()
+            .background(CoolinarTheme.warmBackground)
+            .navigationTitle("Лимит калорий")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                        .foregroundStyle(.primary)
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }

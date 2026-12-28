@@ -81,8 +81,23 @@ public struct DayNutritionSummary: Sendable, Equatable, Hashable {
     )
 }
 
+public enum CalorieLimitStatus: Sendable, Equatable, Hashable {
+    case noLimit
+    case normal
+    case approaching
+    case exceeded
+}
+
 /// Движок расчёта КБЖУ рецептов (по сырым ингредиентам ÷ порции) и сводки за день.
 public enum NutritionEngine {
+
+    public static func calorieLimitStatus(calories: Double, limit: Double?) -> CalorieLimitStatus {
+        guard let limit, limit > 0 else { return .noLimit }
+        let ratio = max(0, calories) / limit
+        if ratio >= 1.0 { return .exceeded }
+        if ratio >= 0.85 { return .approaching }
+        return .normal
+    }
 
     public static func resolveEffectiveProduct(
         _ base: Product,

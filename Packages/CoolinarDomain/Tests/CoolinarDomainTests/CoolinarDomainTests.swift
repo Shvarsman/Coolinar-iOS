@@ -1907,4 +1907,25 @@ struct CoolinarDomainTests {
         #expect(shopping.requirements.first { $0.product.id == sprats.id }?.deficitInBaseUnit == 58)
         #expect(shopping.requirements.first { $0.product.id == dill.id }?.deficitInBaseUnit == 30)
     }
+
+    @Test("Evaluates daily calorie limit status thresholds and normalizes non-positive limits")
+    func dailyCalorieLimitStatusAndSettingsNormalization() {
+        #expect(NutritionEngine.calorieLimitStatus(calories: 1800, limit: nil) == .noLimit)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 1800, limit: 0) == .noLimit)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 1800, limit: -100) == .noLimit)
+
+        #expect(NutritionEngine.calorieLimitStatus(calories: 0, limit: 2000) == .normal)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 1699, limit: 2000) == .normal)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 1700, limit: 2000) == .approaching)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 1999, limit: 2000) == .approaching)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 2000, limit: 2000) == .exceeded)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 2450, limit: 2000) == .exceeded)
+
+        let zeroSettings = PlannerSettings(householdID: householdID, dailyCalorieLimit: 0)
+        let negativeSettings = PlannerSettings(householdID: householdID, dailyCalorieLimit: -500)
+        let validSettings = PlannerSettings(householdID: householdID, dailyCalorieLimit: 2100)
+        #expect(zeroSettings.dailyCalorieLimit == nil)
+        #expect(negativeSettings.dailyCalorieLimit == nil)
+        #expect(validSettings.dailyCalorieLimit == 2100)
+    }
 }

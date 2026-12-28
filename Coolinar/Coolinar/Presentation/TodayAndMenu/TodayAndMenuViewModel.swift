@@ -704,6 +704,18 @@ final class TodayAndMenuViewModel {
         }
     }
 
+    func setDailyCalorieLimit(_ limit: Double?) async {
+        var updated = settings
+        updated.dailyCalorieLimit = limit.flatMap { $0 > 0 ? $0 : nil }
+        updated.updatedAt = Date()
+        do {
+            try await plannerSettingsRepository.save(updated)
+            settings = updated
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func copyPreviousWeekMenu() async -> Int {
         let newSlots = MenuTemplateEngine.copyPreviousWeek(
             around: selectedDate,

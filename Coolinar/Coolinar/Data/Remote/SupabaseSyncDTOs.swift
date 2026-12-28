@@ -72,6 +72,7 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
     let budgetPeriod: String?
     let weeklyBudgetLimit: Double?
     let monthlyBudgetLimit: Double?
+    let dailyCalorieLimit: Double?
     let preferredStoreID: UUID?
     let updatedAt: String
 
@@ -84,6 +85,7 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
         case budgetPeriod = "budget_period"
         case weeklyBudgetLimit = "weekly_budget_limit"
         case monthlyBudgetLimit = "monthly_budget_limit"
+        case dailyCalorieLimit = "daily_calorie_limit"
         case preferredStoreID = "preferred_store_id"
         case updatedAt = "updated_at"
     }
@@ -97,6 +99,7 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
         self.budgetPeriod = domain.budgetPeriod.rawValue
         self.weeklyBudgetLimit = domain.weeklyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
         self.monthlyBudgetLimit = domain.monthlyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
+        self.dailyCalorieLimit = domain.dailyCalorieLimit.flatMap { $0 > 0 ? $0 : nil }
         self.preferredStoreID = domain.preferredStoreID
         self.updatedAt = PostgresDateCodec.formatTimestamp(domain.updatedAt)
     }
@@ -111,6 +114,7 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
         try container.encode(budgetPeriod ?? BudgetPeriod.week.rawValue, forKey: .budgetPeriod)
         try container.encode(weeklyBudgetLimit, forKey: .weeklyBudgetLimit)
         try container.encode(monthlyBudgetLimit, forKey: .monthlyBudgetLimit)
+        try container.encode(dailyCalorieLimit, forKey: .dailyCalorieLimit)
         try container.encode(preferredStoreID, forKey: .preferredStoreID)
         try container.encode(updatedAt, forKey: .updatedAt)
     }
@@ -126,6 +130,7 @@ struct RemotePlannerSettingsDTO: Codable, Sendable {
             budgetPeriod: budgetPeriod.flatMap(BudgetPeriod.init(rawValue:)) ?? .week,
             weeklyBudgetLimit: weeklyBudgetLimit,
             monthlyBudgetLimit: monthlyBudgetLimit,
+            dailyCalorieLimit: dailyCalorieLimit,
             preferredStoreID: preferredStoreID,
             updatedAt: PostgresDateCodec.parseTimestamp(updatedAt) ?? Date()
         )
