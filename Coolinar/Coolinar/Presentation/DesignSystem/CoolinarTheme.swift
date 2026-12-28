@@ -33,7 +33,7 @@ enum CoolinarTheme {
         dark: Color(red: 0.384, green: 0.639, blue: 0.851)   // #62A3D9
     )
 
-    /// Сливовый: «Умный помощник», ужин, десерты и алкогольные напитки
+    /// Сливовый: ужин, десерты и алкогольные напитки
     static let plum = Color(
         light: Color(red: 0.494, green: 0.341, blue: 0.651), // #7E57A6
         dark: Color(red: 0.659, green: 0.510, blue: 0.812)   // #A882CF

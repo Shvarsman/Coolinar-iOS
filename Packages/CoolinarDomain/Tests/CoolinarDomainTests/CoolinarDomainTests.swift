@@ -162,45 +162,6 @@ struct CoolinarDomainTests {
         #expect(result.purchaseRecord.pricePerBaseUnit == 0.1)
     }
 
-    // MARK: - SmartPlannerEngine
-
-    @Test("SmartPlannerEngine generates variety plan without repeating when enough recipes exist")
-    func smartPlannerVariety() {
-        let egg = Product(householdID: householdID, name: "Яйца", category: .dairy, baseUnit: .piece)
-        let oats = Product(householdID: householdID, name: "Овсянка", category: .grains, baseUnit: .gram)
-
-        let omelette = Recipe(
-            householdID: householdID,
-            title: "Омлет",
-            category: .breadBaking,
-            ingredients: [RecipeIngredient(productID: egg.id, quantity: 3, unit: .piece)]
-        )
-        let porridge = Recipe(
-            householdID: householdID,
-            title: "Овсяная каша",
-            category: .breadBaking,
-            ingredients: [RecipeIngredient(productID: oats.id, quantity: 100, unit: .gram)]
-        )
-
-        let targets = [
-            SmartSlotTarget(date: Date(), mealType: .breakfast, servings: 2),
-            SmartSlotTarget(date: Date().addingTimeInterval(86400), mealType: .breakfast, servings: 2)
-        ]
-
-        let plan = SmartPlannerEngine.generatePlan(
-            householdID: householdID,
-            targets: targets,
-            recipes: [omelette, porridge],
-            productsByID: [egg.id: egg, oats.id: oats],
-            fridgeItems: [],
-            mode: .variety
-        )
-
-        #expect(plan.count == 2)
-        let uniqueRecipeIDs = Set(plan.compactMap(\.recipeID))
-        #expect(uniqueRecipeIDs.count == 2)
-    }
-
     @Test("Deducts shared ingredients atomically across multiple dishes and clamps at zero")
     func multiDishDeduction() {
         let householdID = UUID()

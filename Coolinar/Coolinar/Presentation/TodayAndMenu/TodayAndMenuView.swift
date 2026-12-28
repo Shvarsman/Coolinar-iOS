@@ -23,7 +23,6 @@ struct TodayAndMenuView: View {
     @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: TodayAndMenuViewModel
     @State private var recipesViewModel: RecipesViewModel
-    @State private var isShowingSmartPlanner = false
     @State private var isShowingProfile = false
     @State private var isShowingCookingSetup = false
 
@@ -134,13 +133,6 @@ struct TodayAndMenuView: View {
                     .foregroundStyle(CoolinarTheme.olive)
                 }
 
-                Button {
-                    isShowingSmartPlanner = true
-                } label: {
-                    Image(systemName: "sparkles")
-                        .foregroundStyle(CoolinarTheme.plum)
-                }
-
                 Menu {
                     Button {
                         copyPreviousWeekAction()
@@ -200,20 +192,6 @@ struct TodayAndMenuView: View {
             ProfileSettingsView(dependencies: dependencies) {
                 await viewModel.load()
             }
-        }
-        .sheet(isPresented: $isShowingSmartPlanner) {
-            SmartPlannerSheet(
-                recipes: viewModel.allRecipes,
-                recipesByID: viewModel.recipesByID,
-                defaultServings: viewModel.settings.defaultServings,
-                initialMealTypes: viewModel.settings.enabledMealTypes,
-                onGenerate: { days, types, servings, mode in
-                    viewModel.generateDraftPlan(daysCount: days, mealTypes: types, servings: servings, mode: mode)
-                },
-                onApply: { slots in
-                    await viewModel.applyDraftPlan(slots)
-                }
-            )
         }
         .sheet(item: $slotSheetRequest) { request in
             Group {
