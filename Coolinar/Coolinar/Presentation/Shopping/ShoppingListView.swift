@@ -22,47 +22,41 @@ struct ShoppingListView: View {
                 )
             } else {
                 List {
-                    if !uncheckedRequirements.isEmpty {
+                    if !uncheckedCategoryGroups.isEmpty {
                         Section {
-                            ForEach(uncheckedRequirements) { req in
-                                requirementRow(req)
-                            }
-                        } header: {
-                            HStack {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text("Нужно купить")
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text("(\(uncheckedTotalCount))")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
                                 Spacer()
-                                if let total = viewModel.uncheckedRequirementsEstimatedTotal, total > 0 {
+                                if let total = viewModel.uncheckedAllEstimatedTotal, total > 0 {
                                     Text("План: ~\(StorePriceEngine.formatAmount(total))")
                                         .font(.caption.weight(.medium))
                                         .foregroundStyle(.secondary)
                                         .accessibilityIdentifier("shopping.estimatedTotalLabel")
-                                } else if viewModel.uncheckedRequirementsHaveMissingPrices {
+                                } else if viewModel.uncheckedAllHaveMissingPrices {
                                     Text("Нет цены у части товаров")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .accessibilityIdentifier("shopping.missingPricesLabel")
                                 }
                             }
+                            .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 0, trailing: 4))
+                            .listRowBackground(Color.clear)
                         }
-                    }
 
-                    if !uncheckedManualItems.isEmpty {
-                        Section {
-                            ForEach(uncheckedManualItems) { item in
-                                manualRow(item)
-                            }
-                        } header: {
-                            HStack {
-                                Text("Добавлено вручную")
-                                Spacer()
-                                if let total = viewModel.manualEstimatedTotalCost, total > 0 {
-                                    Text("План: ~\(StorePriceEngine.formatAmount(total))")
-                                        .font(.caption.weight(.medium))
-                                        .foregroundStyle(.secondary)
-                                } else if viewModel.manualHasMissingPrices {
-                                    Text("Нет цены")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                        ForEach(uncheckedCategoryGroups, id: \.category) { group in
+                            Section(group.category.localizedTitle) {
+                                ForEach(group.entries) { entry in
+                                    switch entry {
+                                    case .requirement(let req):
+                                        requirementRow(req)
+                                    case .manual(let item):
+                                        manualRow(item)
+                                    }
                                 }
                             }
                         }
@@ -322,6 +316,44 @@ struct ShoppingListView: View {
 
     private var uncheckedManualItems: [ShoppingListItem] {
         viewModel.calculation.manualItems.filter { !$0.isPurchased }
+    }
+
+    private var uncheckedTotalCount: Int {
+        uncheckedRequirements.count + uncheckedManualItems.count
+    }
+
+    private enum ShoppingRowEntry: Identifiable {
+        case requirement(ShoppingRequirement)
+        case manual(ShoppingListItem)
+
+        var id: String {
+            switch self {
+            case .requirement(let req): return "req-\(req.id.uuidString)"
+            case .manual(let item): return "man-\(item.id.uuidString)"
+            }
+        }
+    }
+
+    private var uncheckedCategoryGroups: [(category: ProductCategory, entries: [ShoppingRowEntry])] {
+        var bucket: [ProductCategory: [(title: String, entry: ShoppingRowEntry)]] = [:]
+
+        for req in uncheckedRequirements {
+            bucket[req.product.category, default: []].append((req.displayName, .requirement(req)))
+        }
+        for item in uncheckedManualItems {
+            let product = item.productID.flatMap { viewModel.productsByID[$0] }
+            let category = product?.category ?? .other
+            let title = product?.name ?? item.customName ?? "Позиция"
+            bucket[category, default: []].append((title, .manual(item)))
+        }
+
+        return ProductCategory.allCases.compactMap { category in
+            guard let list = bucket[category], !list.isEmpty else { return nil }
+            let sorted = list
+                .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+                .map(\.entry)
+            return (category: category, entries: sorted)
+        }
     }
 
     private var checkedManualItemsList: [ShoppingListItem] {

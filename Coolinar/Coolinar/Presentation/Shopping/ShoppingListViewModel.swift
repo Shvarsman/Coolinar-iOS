@@ -107,6 +107,20 @@ final class ShoppingListViewModel {
         return total
     }
 
+    var uncheckedAllHaveMissingPrices: Bool {
+        uncheckedRequirementsHaveMissingPrices || manualHasMissingPrices
+    }
+
+    var uncheckedAllEstimatedTotal: Double? {
+        let reqTotal = uncheckedRequirementsEstimatedTotal
+        let manTotal = manualEstimatedTotalCost
+        if reqTotal == nil && manTotal == nil {
+            return nil
+        }
+        guard !uncheckedAllHaveMissingPrices else { return nil }
+        return (reqTotal ?? 0) + (manTotal ?? 0)
+    }
+
     func estimatedPrice(for manualItem: ShoppingListItem) -> Double? {
         guard let productID = manualItem.productID, let product = productsByID[productID] else {
             return nil
