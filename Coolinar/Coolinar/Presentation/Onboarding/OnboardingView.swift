@@ -82,7 +82,7 @@ struct OnboardingView: View {
             HStack(spacing: 6) {
                 ForEach(0..<3, id: \.self) { idx in
                     Capsule()
-                        .fill(idx <= step ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill))
+                        .fill(idx <= step ? CoolinarTheme.accent : CoolinarTheme.neutralSoft)
                         .frame(height: 5)
                 }
             }
@@ -161,9 +161,9 @@ struct OnboardingView: View {
         HStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundStyle(CoolinarTheme.olive)
+                .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
-                .background(CoolinarTheme.olive.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(CoolinarTheme.neutralSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -199,8 +199,8 @@ struct OnboardingView: View {
                                 Image(systemName: "minus")
                                     .font(.subheadline.weight(.semibold))
                                     .frame(width: 32, height: 32)
-                                    .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
-                                    .foregroundStyle(CoolinarTheme.olive)
+                                    .background(CoolinarTheme.neutralSoft, in: Circle())
+                                    .foregroundStyle(.primary)
                             }
                             .buttonStyle(.plain)
 
@@ -213,8 +213,8 @@ struct OnboardingView: View {
                                 Image(systemName: "plus")
                                     .font(.subheadline.weight(.semibold))
                                     .frame(width: 32, height: 32)
-                                    .background(CoolinarTheme.olive, in: Circle())
-                                    .foregroundStyle(.white)
+                                    .background(CoolinarTheme.accent, in: Circle())
+                                    .foregroundStyle(CoolinarTheme.accentForeground)
                             }
                             .buttonStyle(.plain)
                         }
@@ -232,10 +232,10 @@ struct OnboardingView: View {
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 8)
                                         .background(
-                                            active ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                                            active ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
                                             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                         )
-                                        .foregroundStyle(active ? .white : .primary)
+                                        .foregroundStyle(active ? CoolinarTheme.accentForeground : .primary)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -267,7 +267,7 @@ struct OnboardingView: View {
                                 Spacer()
                                 Image(systemName: isEnabled ? "checkmark.circle.fill" : "circle")
                                     .font(.title3)
-                                    .foregroundStyle(isEnabled ? CoolinarTheme.olive : .secondary)
+                                    .foregroundStyle(isEnabled ? CoolinarTheme.positive : .secondary)
                             }
                             .padding(.vertical, 4)
                             .contentShape(Rectangle())
@@ -313,10 +313,10 @@ struct OnboardingView: View {
                             HStack {
                                 Text(day.short)
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(active ? .white : CoolinarTheme.olive)
+                                    .foregroundStyle(active ? CoolinarTheme.accentForeground : .primary)
                                     .frame(width: 32, height: 32)
                                     .background(
-                                        active ? CoolinarTheme.olive : CoolinarTheme.olive.opacity(0.12),
+                                        active ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
                                         in: Circle()
                                     )
 
@@ -328,7 +328,7 @@ struct OnboardingView: View {
 
                                 Image(systemName: active ? "checkmark.circle.fill" : "circle")
                                     .font(.title3)
-                                    .foregroundStyle(active ? CoolinarTheme.olive : .secondary)
+                                    .foregroundStyle(active ? CoolinarTheme.positive : .secondary)
                             }
                             .contentShape(Rectangle())
                         }
@@ -360,10 +360,10 @@ struct OnboardingView: View {
             } label: {
                 Text(step < 2 ? "Далее" : "Начать пользоваться")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(CoolinarTheme.accentForeground)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(CoolinarTheme.olive, in: Capsule())
+                    .background(CoolinarTheme.accent, in: Capsule())
             }
             .buttonStyle(.plain)
             .disabled(isSaving)
@@ -373,13 +373,13 @@ struct OnboardingView: View {
                 if case .authenticated(_, let email, _, _, _, _) = dependencies.authManager.state {
                     Text("Аккаунт подключён: \(email)")
                         .font(.caption)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.positive)
                 } else {
                     Button("Уже есть аккаунт? Войти") {
                         showAuthSheet = true
                     }
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(.primary)
                     .padding(.top, 2)
                 }
             }

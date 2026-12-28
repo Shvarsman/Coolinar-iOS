@@ -116,7 +116,7 @@ struct TodayAndMenuView: View {
                             .foregroundStyle(.primary)
                         Image(systemName: viewModel.isMonthExpanded ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .foregroundStyle(.primary)
                     }
                 }
                 .buttonStyle(.plain)
@@ -130,7 +130,7 @@ struct TodayAndMenuView: View {
                         }
                     }
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(.primary)
                 }
 
                 Menu {
@@ -337,7 +337,7 @@ struct TodayAndMenuView: View {
             HStack(spacing: 10) {
                 Image(systemName: "doc.on.doc")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(.primary)
 
                 Text("Скопировать прошлую неделю")
                     .font(.subheadline.weight(.medium))
@@ -352,7 +352,7 @@ struct TodayAndMenuView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .background(
-                CoolinarTheme.olive.opacity(0.08),
+                CoolinarTheme.neutralSoft.opacity(0.65),
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
         }
@@ -425,7 +425,7 @@ struct TodayAndMenuView: View {
             VStack(spacing: 3) {
                 Text("\(calendar.component(.day, from: date))")
                     .font(.subheadline.weight(isSelected || isToday ? .bold : .regular).monospacedDigit())
-                    .foregroundStyle(isSelected ? .white : (isToday ? CoolinarTheme.olive : .primary))
+                    .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
 
                 Circle()
                     .fill(dotColor(for: indicator, isSelected: isSelected))
@@ -435,8 +435,8 @@ struct TodayAndMenuView: View {
             .frame(height: 36)
             .background(
                 isSelected
-                    ? CoolinarTheme.olive
-                    : (isToday ? CoolinarTheme.olive.opacity(0.10) : Color.clear),
+                    ? CoolinarTheme.accent
+                    : (isToday ? CoolinarTheme.neutralSoft : Color.clear),
                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
             )
         }
@@ -448,9 +448,9 @@ struct TodayAndMenuView: View {
         case .none:
             return .clear
         case .allReady:
-            return isSelected ? .white : CoolinarTheme.olive
+            return isSelected ? CoolinarTheme.accentForeground : CoolinarTheme.positive
         case .hasMissing:
-            return isSelected ? .white.opacity(0.9) : CoolinarTheme.warmAmber
+            return isSelected ? CoolinarTheme.accentForeground.opacity(0.85) : CoolinarTheme.warning
         }
     }
 
@@ -471,7 +471,7 @@ struct TodayAndMenuView: View {
 
                 Text(daySummarySubtitle(total: daySlots.count, cooked: cookedCount, missing: missingCount))
                     .font(.caption)
-                    .foregroundStyle(missingCount > 0 ? CoolinarTheme.warmAmber : .secondary)
+                    .foregroundStyle(missingCount > 0 ? CoolinarTheme.warning : .secondary)
                     .accessibilityIdentifier("menu.daySummarySubtitle")
             }
 
@@ -483,10 +483,10 @@ struct TodayAndMenuView: View {
                 } label: {
                     Label("Готовить", systemImage: "flame.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CoolinarTheme.accentForeground)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(CoolinarTheme.olive, in: Capsule())
+                        .background(CoolinarTheme.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("menu.cookButton")
@@ -622,7 +622,7 @@ struct TodayAndMenuView: View {
                         }
                     } else if let product = item.product {
                         ZStack {
-                            CoolinarTheme.olive.opacity(0.08)
+                            CoolinarTheme.neutralSoft.opacity(0.6)
                             ProductIconView(
                                 iconName: product.iconName,
                                 category: product.category,
@@ -752,21 +752,21 @@ struct TodayAndMenuView: View {
         case .cooked:
             Image(systemName: "checkmark.circle.fill")
                 .font(.subheadline)
-                .foregroundStyle(CoolinarTheme.olive)
+                .foregroundStyle(CoolinarTheme.positive)
         case .readyToCook:
             Text("Есть")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(CoolinarTheme.sage)
+                .foregroundStyle(CoolinarTheme.positive)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
-                .background(CoolinarTheme.sage.opacity(0.14), in: Capsule())
+                .background(CoolinarTheme.positive.opacity(0.14), in: Capsule())
         case .missingIngredients(let count):
             Text(isProductSlot ? "Нет" : "−\(count)")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(CoolinarTheme.warmAmber)
+                .foregroundStyle(CoolinarTheme.warning)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
-                .background(CoolinarTheme.warmAmber.opacity(0.14), in: Capsule())
+                .background(CoolinarTheme.warning.opacity(0.14), in: Capsule())
         }
     }
 
@@ -818,7 +818,7 @@ struct TodayAndMenuView: View {
 
                             Text(expiryBadgeText(daysLeft: item.daysLeft))
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(item.isExpired ? CoolinarTheme.crimson : CoolinarTheme.warmAmber)
+                                .foregroundStyle(item.isExpired ? CoolinarTheme.destructive : CoolinarTheme.warning)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
@@ -1051,7 +1051,7 @@ private struct AddMealSlotSheet: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 } else {
                                     ZStack {
-                                        CoolinarTheme.olive.opacity(0.10)
+                                        CoolinarTheme.neutralSoft.opacity(0.6)
                                         DishCategoryIllustration(category: item.recipe.category, isAccent: true)
                                             .scaleEffect(0.48)
                                     }
@@ -1072,7 +1072,7 @@ private struct AddMealSlotSheet: View {
 
                                 Text(item.isReadyToCook ? "Продукты есть" : item.availabilityText)
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                                    .foregroundStyle(item.isReadyToCook ? CoolinarTheme.positive : CoolinarTheme.warning)
                             }
                             .contentShape(Rectangle())
                         }
@@ -1140,7 +1140,7 @@ private struct AddMealSlotSheet: View {
                 if let fridgeItem {
                     Text(UnitConverter.formatBaseQuantity(fridgeItem.quantityInBaseUnit, baseUnit: product.baseUnit))
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.positive)
                 } else {
                     Text(product.baseUnit.localizedShortTitle)
                         .font(.subheadline.weight(.medium))
@@ -1226,17 +1226,17 @@ private struct AddMealSlotSheet: View {
                     if let fridgeItem {
                         Text("В запасах: \(UnitConverter.formatBaseQuantity(fridgeItem.quantityInBaseUnit, baseUnit: product.baseUnit))")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .foregroundStyle(CoolinarTheme.positive)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                            .background(CoolinarTheme.positive.opacity(0.12), in: Capsule())
                     } else {
                         Text("Нет в запасах")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(CoolinarTheme.warmAmber)
+                            .foregroundStyle(CoolinarTheme.warning)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(CoolinarTheme.warmAmber.opacity(0.12), in: Capsule())
+                            .background(CoolinarTheme.warning.opacity(0.12), in: Capsule())
                     }
                 }
                 .padding(.top, 8)
@@ -1253,8 +1253,8 @@ private struct AddMealSlotSheet: View {
                             Image(systemName: "minus")
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .background(CoolinarTheme.neutralSoft, in: Circle())
+                                .foregroundStyle(.primary)
                         }
                         .buttonStyle(.plain)
 
@@ -1275,8 +1275,8 @@ private struct AddMealSlotSheet: View {
                             Image(systemName: "plus")
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.olive, in: Circle())
-                                .foregroundStyle(.white)
+                                .background(CoolinarTheme.accent, in: Circle())
+                                .foregroundStyle(CoolinarTheme.accentForeground)
                         }
                         .buttonStyle(.plain)
                     }
@@ -1334,12 +1334,12 @@ private struct AddMealSlotSheet: View {
                     } label: {
                         Text("Добавить")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CoolinarTheme.accentForeground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.olive)
+                    .tint(CoolinarTheme.accent)
                     .disabled(productQuantity <= 0)
                     .accessibilityIdentifier("menu.productSlot.addButton")
 
@@ -1354,10 +1354,10 @@ private struct AddMealSlotSheet: View {
                         } label: {
                             Text("Добавить и выбрать ещё")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .foregroundStyle(.primary)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
-                                .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                                .background(CoolinarTheme.neutralSoft, in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .disabled(productQuantity <= 0)
@@ -1377,10 +1377,10 @@ private struct AddMealSlotSheet: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    isActive ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                    isActive ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
-                .foregroundStyle(isActive ? .white : .primary)
+                .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
         }
         .buttonStyle(.plain)
     }
@@ -1479,8 +1479,8 @@ private struct EditProductSlotSheet: View {
                                 Image(systemName: "minus")
                                     .font(.title3.weight(.semibold))
                                     .frame(width: 44, height: 44)
-                                    .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
-                                    .foregroundStyle(CoolinarTheme.olive)
+                                    .background(CoolinarTheme.neutralSoft, in: Circle())
+                                    .foregroundStyle(.primary)
                             }
                             .buttonStyle(.plain)
 
@@ -1501,8 +1501,8 @@ private struct EditProductSlotSheet: View {
                                 Image(systemName: "plus")
                                     .font(.title3.weight(.semibold))
                                     .frame(width: 44, height: 44)
-                                    .background(CoolinarTheme.olive, in: Circle())
-                                    .foregroundStyle(.white)
+                                    .background(CoolinarTheme.accent, in: Circle())
+                                    .foregroundStyle(CoolinarTheme.accentForeground)
                             }
                             .buttonStyle(.plain)
                         }
@@ -1552,12 +1552,12 @@ private struct EditProductSlotSheet: View {
                     } label: {
                         Text("Сохранить")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CoolinarTheme.accentForeground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.olive)
+                    .tint(CoolinarTheme.accent)
                     .disabled(quantityValue <= 0)
                 }
                 .padding()
@@ -1606,8 +1606,8 @@ private struct EditSlotServingsSheet: View {
                         Image(systemName: "minus")
                             .font(.title3.weight(.semibold))
                             .frame(width: 44, height: 44)
-                            .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .background(CoolinarTheme.neutralSoft, in: Circle())
+                            .foregroundStyle(.primary)
                     }
                     .buttonStyle(.plain)
 
@@ -1621,8 +1621,8 @@ private struct EditSlotServingsSheet: View {
                         Image(systemName: "plus")
                             .font(.title3.weight(.semibold))
                             .frame(width: 44, height: 44)
-                            .background(CoolinarTheme.olive, in: Circle())
-                            .foregroundStyle(.white)
+                            .background(CoolinarTheme.accent, in: Circle())
+                            .foregroundStyle(CoolinarTheme.accentForeground)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1635,10 +1635,10 @@ private struct EditSlotServingsSheet: View {
                 } label: {
                     Text("Сохранить")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CoolinarTheme.accentForeground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(CoolinarTheme.olive, in: Capsule())
+                        .background(CoolinarTheme.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal)
@@ -1709,11 +1709,11 @@ private struct RepeatSlotSheet: View {
                         } label: {
                             Text(day.short)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(isSelected ? .white : .primary)
+                                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 42)
                                 .background(
-                                    isSelected ? CoolinarTheme.olive : CoolinarTheme.cardSurface,
+                                    isSelected ? CoolinarTheme.accent : CoolinarTheme.cardSurface,
                                     in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 )
                         }
@@ -1735,11 +1735,11 @@ private struct RepeatSlotSheet: View {
                 } label: {
                     Text("Повторить")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(selectedWeekdays.isEmpty ? .white : CoolinarTheme.accentForeground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                         .background(
-                            selectedWeekdays.isEmpty ? Color.secondary.opacity(0.4) : CoolinarTheme.olive,
+                            selectedWeekdays.isEmpty ? Color.secondary.opacity(0.4) : CoolinarTheme.accent,
                             in: Capsule()
                         )
                 }
@@ -1781,11 +1781,11 @@ private struct RepeatSlotSheet: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(isActive ? .white : CoolinarTheme.olive)
+                .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background(
-                    isActive ? CoolinarTheme.olive : CoolinarTheme.olive.opacity(0.12),
+                    isActive ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
                     in: Capsule()
                 )
         }

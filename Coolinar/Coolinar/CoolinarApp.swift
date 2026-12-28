@@ -41,7 +41,7 @@ struct CoolinarApp: App {
             MainTabView()
                 .environment(dependencies)
                 .environment(\.locale, Locale(identifier: "ru_RU"))
-                .tint(CoolinarTheme.olive)
+                .tint(CoolinarTheme.accent)
         }
         .modelContainer(dependencies.modelContainer)
     }

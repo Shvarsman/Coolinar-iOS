@@ -34,7 +34,7 @@ struct ShoppingListView: View {
                                 if viewModel.calculation.estimatedTotalCost > 0 {
                                     Text("План: ~\(StorePriceEngine.formatAmount(viewModel.calculation.estimatedTotalCost))")
                                         .font(.caption.weight(.medium))
-                                        .foregroundStyle(CoolinarTheme.olive)
+                                        .foregroundStyle(.secondary)
                                         .accessibilityIdentifier("shopping.estimatedTotalLabel")
                                 }
                             }
@@ -53,7 +53,7 @@ struct ShoppingListView: View {
                                 if viewModel.manualEstimatedTotalCost > 0 {
                                     Text("План: ~\(StorePriceEngine.formatAmount(viewModel.manualEstimatedTotalCost))")
                                         .font(.caption.weight(.medium))
-                                        .foregroundStyle(CoolinarTheme.olive)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -99,10 +99,10 @@ struct ShoppingListView: View {
                                         systemImage: viewModel.hasCheckedCatalogProducts ? "arrow.right.circle.fill" : "trash"
                                     )
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(CoolinarTheme.accentForeground)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
-                                    .background(CoolinarTheme.olive, in: Capsule())
+                                    .background(CoolinarTheme.accent, in: Capsule())
                                 }
                                 .buttonStyle(.plain)
                                 .textCase(nil)
@@ -151,7 +151,7 @@ struct ShoppingListView: View {
                             .lineLimit(1)
                     }
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(.primary)
                 }
                 .accessibilityIdentifier("shopping.storeMenu")
             }
@@ -220,7 +220,7 @@ struct ShoppingListView: View {
                     isShowingReceiptScanner = true
                 } label: {
                     Image(systemName: "doc.text.viewfinder")
-                        .foregroundStyle(CoolinarTheme.ocean)
+                        .foregroundStyle(.primary)
                 }
                 .accessibilityLabel("Сканировать чек")
                 .accessibilityIdentifier("shopping.scanReceiptButton")
@@ -329,7 +329,7 @@ struct ShoppingListView: View {
             } label: {
                 Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(isChecked ? CoolinarTheme.olive : .secondary)
+                    .foregroundStyle(isChecked ? CoolinarTheme.positive : .secondary)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("shopping.check.\(req.displayName)")
@@ -345,7 +345,7 @@ struct ShoppingListView: View {
                 if let pending, pending.totalPrice > 0 {
                     Text("Куплено за \(StorePriceEngine.formatAmount(pending.totalPrice))")
                         .font(.caption)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.positive)
                 } else if let est = req.estimatedTotalPrice, est > 0 {
                     Text(priceHintText(for: est))
                         .font(.caption)
@@ -366,7 +366,7 @@ struct ShoppingListView: View {
                 } label: {
                     Image(systemName: "pencil")
                         .font(.caption)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
             }
@@ -386,7 +386,7 @@ struct ShoppingListView: View {
             } label: {
                 Image(systemName: item.isPurchased ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(item.isPurchased ? CoolinarTheme.olive : .secondary)
+                    .foregroundStyle(item.isPurchased ? CoolinarTheme.positive : .secondary)
             }
             .buttonStyle(.plain)
 
@@ -592,10 +592,10 @@ private struct ShoppingProductPickerSheet: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    isSelected ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                    isSelected ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
-                .foregroundStyle(isSelected ? .white : .primary)
+                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
         }
         .buttonStyle(.plain)
     }
@@ -626,10 +626,10 @@ private struct ShoppingProductPickerSheet: View {
 
                     Text(product.category.localizedTitle)
                         .font(.subheadline)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
-                        .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                        .background(CoolinarTheme.neutralSoft, in: Capsule())
                 }
                 .padding(.top, 8)
 
@@ -645,8 +645,8 @@ private struct ShoppingProductPickerSheet: View {
                             Image(systemName: "minus")
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .background(CoolinarTheme.neutralSoft, in: Circle())
+                                .foregroundStyle(.primary)
                         }
                         .buttonStyle(.plain)
 
@@ -667,8 +667,8 @@ private struct ShoppingProductPickerSheet: View {
                             Image(systemName: "plus")
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.olive, in: Circle())
-                                .foregroundStyle(.white)
+                                .background(CoolinarTheme.accent, in: Circle())
+                                .foregroundStyle(CoolinarTheme.accentForeground)
                         }
                         .buttonStyle(.plain)
                     }
@@ -710,10 +710,10 @@ private struct ShoppingProductPickerSheet: View {
                 } label: {
                     Text("Добавить в список покупок")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CoolinarTheme.accentForeground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(CoolinarTheme.olive, in: Capsule())
+                        .background(CoolinarTheme.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -737,11 +737,11 @@ private struct ShoppingProductPickerSheet: View {
                     Text("Добавить")
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CoolinarTheme.accentForeground)
                 }
                 .disabled(customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.olive)
+                .tint(CoolinarTheme.accent)
             }
         }
     }

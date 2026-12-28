@@ -217,10 +217,10 @@ struct ProductCardEditorView: View {
 
                     Text(product.category.localizedTitle)
                         .font(.subheadline)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
-                        .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                        .background(CoolinarTheme.neutralSoft, in: Capsule())
                 }
                 .padding(.top, 8)
 
@@ -242,7 +242,7 @@ struct ProductCardEditorView: View {
                                             systemImage: selectedVariant.isDefaultChoice ? "star.fill" : "star"
                                         )
                                         .font(.caption.weight(.semibold))
-                                        .foregroundStyle(selectedVariant.isDefaultChoice ? CoolinarTheme.warmAmber : .secondary)
+                                        .foregroundStyle(selectedVariant.isDefaultChoice ? CoolinarTheme.warning : .secondary)
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("productCard.defaultVariantButton")
@@ -297,8 +297,8 @@ struct ProductCardEditorView: View {
                                             .font(.caption.weight(.semibold))
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 6)
-                                            .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
-                                            .foregroundStyle(CoolinarTheme.olive)
+                                            .background(CoolinarTheme.neutralSoft, in: Capsule())
+                                            .foregroundStyle(.primary)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -324,8 +324,8 @@ struct ProductCardEditorView: View {
                             Image(systemName: "minus")
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .background(CoolinarTheme.neutralSoft, in: Circle())
+                                .foregroundStyle(.primary)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("productCard.minusButton")
@@ -350,8 +350,8 @@ struct ProductCardEditorView: View {
                             Image(systemName: "plus")
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.olive, in: Circle())
-                                .foregroundStyle(.white)
+                                .background(CoolinarTheme.accent, in: Circle())
+                                .foregroundStyle(CoolinarTheme.accentForeground)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("productCard.plusButton")
@@ -464,7 +464,7 @@ struct ProductCardEditorView: View {
                                                     if entry.isPreferred {
                                                         Image(systemName: "storefront.fill")
                                                             .font(.caption2)
-                                                            .foregroundStyle(CoolinarTheme.olive)
+                                                            .foregroundStyle(.secondary)
                                                     }
                                                 }
                                                 if entry.isHouseholdPrice {
@@ -481,21 +481,21 @@ struct ProductCardEditorView: View {
                                                     .font(.caption2.weight(.semibold))
                                                     .padding(.horizontal, 8)
                                                     .padding(.vertical, 3)
-                                                    .background(CoolinarTheme.teal.opacity(0.16), in: Capsule())
-                                                    .foregroundStyle(CoolinarTheme.teal)
+                                                    .background(CoolinarTheme.positive.opacity(0.14), in: Capsule())
+                                                    .foregroundStyle(CoolinarTheme.positive)
                                                     .accessibilityIdentifier("productCard.cheapestStoreBadge")
                                             }
 
                                             Text(StorePriceEngine.formatStandardPrice(entry.pricePerBaseUnit, baseUnit: product.baseUnit))
                                                 .font(.subheadline.weight(entry.isCheapest ? .bold : .medium))
-                                                .foregroundStyle(entry.isCheapest ? CoolinarTheme.teal : .primary)
+                                                .foregroundStyle(entry.isCheapest ? CoolinarTheme.positive : .primary)
                                                 .monospacedDigit()
                                         }
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 8)
                                         .background(
                                             entry.isCheapest
-                                                ? CoolinarTheme.olive.opacity(0.08)
+                                                ? CoolinarTheme.positive.opacity(0.08)
                                                 : Color(uiColor: .tertiarySystemFill).opacity(0.55),
                                             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                         )
@@ -508,9 +508,9 @@ struct ProductCardEditorView: View {
                         } label: {
                             Text("Сравнение по магазинам (\(priceSummary.entries.count))")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .foregroundStyle(.primary)
                         }
-                        .tint(CoolinarTheme.olive)
+                        .tint(CoolinarTheme.accent)
                         .accessibilityIdentifier("productCard.storePricesDisclosure")
                     }
                 }
@@ -546,12 +546,12 @@ struct ProductCardEditorView: View {
                     } label: {
                         Text(primaryButtonTitle)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CoolinarTheme.accentForeground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.olive)
+                    .tint(CoolinarTheme.accent)
                     .accessibilityIdentifier("productCard.saveButton")
 
                     if showDeleteButton,
@@ -566,7 +566,7 @@ struct ProductCardEditorView: View {
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
-                                .background(CoolinarTheme.crimson, in: Capsule())
+                                .background(CoolinarTheme.destructive, in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("productCard.spoiledBannerButton")
@@ -659,10 +659,10 @@ struct ProductCardEditorView: View {
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
                 .background(
-                    isSelected ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                    isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
                     in: Capsule()
                 )
-                .foregroundStyle(isSelected ? .white : .primary)
+                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
         }
         .buttonStyle(.plain)
     }

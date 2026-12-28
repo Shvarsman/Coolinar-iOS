@@ -1,54 +1,62 @@
 import SwiftUI
 import UIKit
 
-/// Строгая адаптивная минималистичная дизайн-система Coolinar (Light + Dark)
-/// со свежим натуральным оливково-зелёным акцентом и системной типографикой SF Pro.
+/// Нейтральная адаптивная дизайн-система Coolinar (Light + Dark):
+/// строгий контрастный монохром `#141414` / `#F5F5F7` и точечные семантические акценты.
 enum CoolinarTheme {
-    /// Главный оливково-зелёный акцент (адаптивный для Light и Dark)
-    static let olive = Color(
-        light: Color(red: 0.310, green: 0.478, blue: 0.278), // #4F7A47
-        dark: Color(red: 0.471, green: 0.667, blue: 0.427)   // #78AA6D
+    /// Главный контрастный монохромный акцент (CTA, активные чипы, выбранный день, TabBar, tint)
+    static let accent = Color(
+        light: Color(red: 0.078, green: 0.078, blue: 0.078), // #141414
+        dark: Color(red: 0.961, green: 0.961, blue: 0.969)   // #F5F5F7
     )
 
-    /// Вторичный мягкий шалфейный оттенок для бейджей и статусов
-    static let sage = Color(
-        light: Color(red: 0.376, green: 0.541, blue: 0.349), // #608A59
-        dark: Color(red: 0.522, green: 0.706, blue: 0.486)   // #85B47C
+    /// Инверсный цвет текста/иконок поверх `accent`
+    static let accentForeground = Color(
+        light: .white,                                       // #FFFFFF
+        dark: Color(red: 0.078, green: 0.078, blue: 0.078)   // #141414
     )
 
-    static let warmAmber = Color(
-        light: Color(red: 0.800, green: 0.522, blue: 0.196),
-        dark: Color(red: 0.910, green: 0.647, blue: 0.310)
+    /// Мягкая нейтральная подложка для вторичных кнопок и фолбэков
+    static let neutralSoft = Color(uiColor: .tertiarySystemFill)
+
+    /// Позитивный статус: «все продукты есть», выгодная цена, галочка купленного/готового
+    static let positive = Color(
+        light: Color(red: 0.173, green: 0.545, blue: 0.341), // #2C8B57
+        dark: Color(red: 0.298, green: 0.749, blue: 0.490)   // #4CBF7D
     )
 
-    /// Терракота-коралл: избранное, калории, мясные блюда, тепло готовки
-    static let coral = Color(
+    /// Предупреждение: нехватка, скоро срок, «проверить дома», звёзды, свайп «Испортилось»
+    static let warning = Color(
+        light: Color(red: 0.800, green: 0.522, blue: 0.196), // #CC8532
+        dark: Color(red: 0.910, green: 0.647, blue: 0.310)   // #E8A54F
+    )
+
+    /// Деструктивный/опасный статус: удаление, просрочка, перерасход, потери, ошибки
+    static let destructive = Color(
+        light: Color(red: 0.788, green: 0.231, blue: 0.231), // #C93B3B
+        dark: Color(red: 0.941, green: 0.392, blue: 0.392)   // #F06464
+    )
+
+    /// Избранное: только заполненное сердечко `heart.fill`
+    static let favorite = Color(
         light: Color(red: 0.839, green: 0.322, blue: 0.259), // #D65242
         dark: Color(red: 0.933, green: 0.459, blue: 0.400)   // #EE7566
     )
 
-    /// Морской синий: таймеры, время, белки, рыба/напитки, сканер чеков
-    static let ocean = Color(
-        light: Color(red: 0.227, green: 0.463, blue: 0.659), // #3A76A8
-        dark: Color(red: 0.384, green: 0.639, blue: 0.851)   // #62A3D9
+    /// Единые адаптивные цвета Б/Ж/У по всему приложению (Light + Dark)
+    static let macroProtein = Color(
+        light: Color(red: 0.169, green: 0.424, blue: 0.690), // #2B6CB0
+        dark: Color(red: 0.388, green: 0.702, blue: 0.929)   // #63B3ED
     )
 
-    /// Сливовый: ужин, десерты и алкогольные напитки
-    static let plum = Color(
-        light: Color(red: 0.494, green: 0.341, blue: 0.651), // #7E57A6
-        dark: Color(red: 0.659, green: 0.510, blue: 0.812)   // #A882CF
+    static let macroFat = Color(
+        light: Color(red: 0.769, green: 0.482, blue: 0.102), // #C47B1A
+        dark: Color(red: 0.949, green: 0.706, blue: 0.302)   // #F2B44D
     )
 
-    /// Мята/бирюза: выгодная цена/экономия, углеводы, перекус, салаты
-    static let teal = Color(
-        light: Color(red: 0.184, green: 0.541, blue: 0.482), // #2F8A7B
-        dark: Color(red: 0.329, green: 0.710, blue: 0.647)   // #54B5A5
-    )
-
-    /// Ягодный красный: просрочка, перерасход, потери, удаление
-    static let crimson = Color(
-        light: Color(red: 0.788, green: 0.231, blue: 0.231), // #C93B3B
-        dark: Color(red: 0.941, green: 0.392, blue: 0.392)   // #F06464
+    static let macroCarbs = Color(
+        light: Color(red: 0.122, green: 0.541, blue: 0.439), // #1F8A70
+        dark: Color(red: 0.310, green: 0.820, blue: 0.710)   // #4FD1B5
     )
 
     /// Адаптивные системные поверхности (Apple HIG)
@@ -62,37 +70,13 @@ enum CoolinarTheme {
 
 extension RecipeCategory {
     var accentColor: Color {
-        switch self {
-        case .soups, .mainPoultry, .sidesSauces, .breadBaking:
-            return CoolinarTheme.warmAmber
-        case .mainMeat:
-            return CoolinarTheme.coral
-        case .mainFishSeafood, .drinksNonAlcohol:
-            return CoolinarTheme.ocean
-        case .mainVegetarian:
-            return CoolinarTheme.olive
-        case .saladsAndAppetizers:
-            return CoolinarTheme.teal
-        case .desserts, .drinksAlcohol:
-            return CoolinarTheme.plum
-        case .other:
-            return CoolinarTheme.sage
-        }
+        CoolinarTheme.accent
     }
 }
 
 extension MealType {
     var accentColor: Color {
-        switch self {
-        case .breakfast:
-            return CoolinarTheme.warmAmber
-        case .lunch:
-            return CoolinarTheme.olive
-        case .dinner:
-            return CoolinarTheme.plum
-        case .snack:
-            return CoolinarTheme.teal
-        }
+        CoolinarTheme.accent
     }
 }
 

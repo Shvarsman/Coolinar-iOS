@@ -197,7 +197,7 @@ struct RecipeDetailView: View {
                     }
                 } label: {
                     Image(systemName: currentRecipe.isFavorite ? "heart.fill" : "heart")
-                        .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.coral : .primary)
+                        .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.favorite : .primary)
                 }
             }
 
@@ -214,7 +214,7 @@ struct RecipeDetailView: View {
             if let toast = copiedToastText {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.positive)
                     Text(toast)
                         .font(.subheadline.weight(.semibold))
                 }
@@ -318,11 +318,11 @@ struct RecipeDetailView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(timeParts.main)
                         .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(currentRecipe.prepTimeMinutes == nil ? .secondary : CoolinarTheme.ocean)
+                        .foregroundStyle(currentRecipe.prepTimeMinutes == nil ? .secondary : .primary)
                     if currentRecipe.prepTimeMinutes != nil {
                         Text(timeParts.unit)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.ocean.opacity(0.85))
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -335,8 +335,8 @@ struct RecipeDetailView: View {
                         Image(systemName: "minus")
                             .font(.subheadline.weight(.semibold))
                             .frame(width: 32, height: 32)
-                            .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .background(CoolinarTheme.neutralSoft, in: Circle())
+                            .foregroundStyle(.primary)
                     }
                     .buttonStyle(.plain)
 
@@ -350,8 +350,8 @@ struct RecipeDetailView: View {
                         Image(systemName: "plus")
                             .font(.subheadline.weight(.semibold))
                             .frame(width: 32, height: 32)
-                            .background(CoolinarTheme.olive, in: Circle())
-                            .foregroundStyle(.white)
+                            .background(CoolinarTheme.accent, in: Circle())
+                            .foregroundStyle(CoolinarTheme.accentForeground)
                     }
                     .buttonStyle(.plain)
                 }
@@ -400,7 +400,7 @@ struct RecipeDetailView: View {
                                     let deficit = max(0, exactNeeded - available)
                                     Text("Не хватает \(UnitConverter.formatBaseQuantity(deficit, baseUnit: product.baseUnit))")
                                         .font(.caption)
-                                        .foregroundStyle(CoolinarTheme.warmAmber)
+                                        .foregroundStyle(CoolinarTheme.warning)
                                 }
                             }
                             Spacer()
@@ -414,7 +414,7 @@ struct RecipeDetailView: View {
                                 )
                             )
                             .font(exactNeeded != nil ? .subheadline.weight(.medium) : .subheadline)
-                            .foregroundStyle(exactNeeded != nil ? (enough ? CoolinarTheme.olive : CoolinarTheme.warmAmber) : .secondary)
+                            .foregroundStyle(exactNeeded != nil ? (enough ? CoolinarTheme.positive : CoolinarTheme.warning) : .secondary)
                         }
                     }
                 }
@@ -453,9 +453,9 @@ struct RecipeDetailView: View {
                         HStack(alignment: .top, spacing: 12) {
                             Text("\(entry.displayNumber)")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .foregroundStyle(.primary)
                                 .frame(width: 26, height: 26)
-                                .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
+                                .background(CoolinarTheme.neutralSoft, in: Circle())
 
                             Text(step.text)
                                 .font(.body)

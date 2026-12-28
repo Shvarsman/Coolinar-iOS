@@ -117,10 +117,10 @@ struct ProfileSettingsView: View {
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 8)
                                         .background(
-                                            active ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                                            active ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
                                             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         )
-                                        .foregroundStyle(active ? .white : .primary)
+                                        .foregroundStyle(active ? CoolinarTheme.accentForeground : .primary)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -184,7 +184,7 @@ struct ProfileSettingsView: View {
                         dismiss()
                     } label: {
                         Label("Пройти онбординг заново", systemImage: "sparkles.rectangle.stack")
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .foregroundStyle(.primary)
                     }
                 }
             }
@@ -275,7 +275,7 @@ struct ProfileSettingsView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "person.crop.circle.fill")
                         .font(.largeTitle)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Локальное пространство")
                             .font(.headline)
@@ -290,14 +290,14 @@ struct ProfileSettingsView: View {
                     showAuthSheet = true
                 } label: {
                     Label("Войти или создать аккаунт", systemImage: "icloud.and.arrow.up")
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                 }
 
             case .authenticated(_, let email, let displayName, _, let householdName, let inviteCode):
                 HStack(spacing: 12) {
                     Image(systemName: "person.crop.circle.badge.checkmark")
                         .font(.largeTitle)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(displayName.isEmpty ? email : displayName)
                             .font(.headline)
@@ -308,7 +308,7 @@ struct ProfileSettingsView: View {
                         }
                         Text("Облако Supabase подключено")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .foregroundStyle(CoolinarTheme.positive)
                     }
                 }
                 .padding(.vertical, 4)
@@ -329,7 +329,7 @@ struct ProfileSettingsView: View {
                         } else {
                             Text("Синхронизировать")
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .foregroundStyle(.primary)
                         }
                     }
                     .disabled(dependencies.syncEngine.status == .syncing)
@@ -343,7 +343,7 @@ struct ProfileSettingsView: View {
                         showRenameHouseholdAlert = true
                     }
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(.primary)
                 }
 
                 if let inviteCode, !inviteCode.isEmpty {
@@ -360,7 +360,7 @@ struct ProfileSettingsView: View {
                             }
                         }
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(copiedInviteCode ? CoolinarTheme.positive : .primary)
                     }
                 }
 
@@ -369,7 +369,7 @@ struct ProfileSettingsView: View {
                     showJoinHouseholdAlert = true
                 } label: {
                     Label("Присоединиться к дому по коду", systemImage: "person.2.badge.key")
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                 }
 
                 Button(role: .destructive) {
@@ -382,11 +382,11 @@ struct ProfileSettingsView: View {
             if let error = authManager.errorMessage {
                 Text(error)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(CoolinarTheme.destructive)
             } else if let info = authManager.infoMessage {
                 Text(info)
                     .font(.caption)
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(CoolinarTheme.positive)
             }
         } header: {
             Text("Аккаунт и облако")
@@ -418,14 +418,14 @@ struct ProfileSettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Уведомления отключены в настройках iOS. Разрешите их, чтобы не пропускать истекающие продукты.")
                         .font(.caption)
-                        .foregroundStyle(CoolinarTheme.warmAmber)
+                        .foregroundStyle(CoolinarTheme.warning)
                     Button("Открыть настройки iOS") {
                         if let url = URL(string: UIApplication.openSettingsURLString) {
                             UIApplication.shared.open(url)
                         }
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(.primary)
                 }
             }
 
@@ -470,14 +470,14 @@ struct ProfileSettingsView: View {
                     }
                 } label: {
                     Label("Проверить уведомление (через 5 сек)", systemImage: "bell.badge")
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                 }
                 .accessibilityIdentifier("profile.testNotificationButton")
 
                 if let msg = notificationManager.testNotificationSentMessage {
                     Text(msg)
                         .font(.caption)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.positive)
                 }
             }
         }
@@ -486,9 +486,9 @@ struct ProfileSettingsView: View {
     private func budgetSummaryTint(_ state: BudgetHealthState) -> Color {
         switch state {
         case .noLimit: return .secondary
-        case .onTrack: return CoolinarTheme.olive
-        case .warning: return CoolinarTheme.warmAmber
-        case .exceeded: return .red
+        case .onTrack: return CoolinarTheme.positive
+        case .warning: return CoolinarTheme.warning
+        case .exceeded: return CoolinarTheme.destructive
         }
     }
 
@@ -512,15 +512,15 @@ struct ProfileSettingsView: View {
         case .synced(let date):
             Label("Синхронизировано в \(date.formatted(date: .omitted, time: .shortened))", systemImage: "checkmark.icloud.fill")
                 .font(.caption)
-                .foregroundStyle(CoolinarTheme.olive)
+                .foregroundStyle(CoolinarTheme.positive)
         case .offlinePending:
             Label("Ожидает сети для синхронизации", systemImage: "icloud.slash")
                 .font(.caption)
-                .foregroundStyle(CoolinarTheme.warmAmber)
+                .foregroundStyle(CoolinarTheme.warning)
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.icloud")
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(CoolinarTheme.destructive)
                 .lineLimit(2)
         }
     }

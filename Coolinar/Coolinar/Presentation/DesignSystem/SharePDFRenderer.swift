@@ -383,8 +383,8 @@ enum SharePDFRenderer {
         includePrices: Bool,
         currencySymbol: String = CoolinarCurrency.currentSymbol
     ) -> URL? {
-        let olive = UIColor(CoolinarTheme.olive)
-        let teal = UIColor(CoolinarTheme.teal)
+        let olive = UIColor(red: 0.078, green: 0.078, blue: 0.078, alpha: 1) // #141414
+        let teal = UIColor(red: 0.173, green: 0.545, blue: 0.341, alpha: 1)  // #2C8B57 (positive)
         let bounds = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
         let renderer = UIGraphicsPDFRenderer(bounds: bounds)
 
@@ -522,7 +522,7 @@ enum SharePDFRenderer {
             // Проверить дома (по вкусу)
             if !payload.tasteReminders.isEmpty {
                 ensureSpace(54)
-                y += drawSectionTitle("Проверить дома (по вкусу)", color: UIColor(CoolinarTheme.warmAmber), y: y, cg: ctx.cgContext) + 8
+                y += drawSectionTitle("Проверить дома (по вкусу)", color: UIColor(CoolinarTheme.warning), y: y, cg: ctx.cgContext) + 8
 
                 var rx: CGFloat = margin
                 let chipH: CGFloat = 24
@@ -536,7 +536,7 @@ enum SharePDFRenderer {
                     }
                     let chipRect = CGRect(x: rx, y: y, width: chipW, height: chipH)
                     let chipPath = UIBezierPath(roundedRect: chipRect, cornerRadius: chipH / 2)
-                    UIColor(CoolinarTheme.warmAmber).withAlphaComponent(0.14).setFill()
+                    UIColor(CoolinarTheme.warning).withAlphaComponent(0.14).setFill()
                     chipPath.fill()
 
                     if let icon = ProductIconView.uiImage(iconName: reminder.iconName, category: reminder.category) {
@@ -776,11 +776,11 @@ private struct RecipePDFBentoGrid: View {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(timeParts.main)
                             .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(recipe.prepTimeMinutes == nil ? .secondary : CoolinarTheme.ocean)
+                            .foregroundStyle(recipe.prepTimeMinutes == nil ? .secondary : .primary)
                         if recipe.prepTimeMinutes != nil {
                             Text(timeParts.unit)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(CoolinarTheme.ocean.opacity(0.85))
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -789,10 +789,10 @@ private struct RecipePDFBentoGrid: View {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text("\(servings)")
                             .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .foregroundStyle(.primary)
                         Text(servingsWord)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.olive.opacity(0.85))
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -830,7 +830,7 @@ private struct RecipePDFIngredientsCard: View {
 
                     Text(row.quantityText)
                         .font(row.isExactQuantity ? .subheadline.weight(.medium) : .subheadline)
-                        .foregroundStyle(row.isExactQuantity ? CoolinarTheme.olive : .secondary)
+                        .foregroundStyle(row.isExactQuantity ? .primary : .secondary)
                         .multilineTextAlignment(.trailing)
                 }
             }
@@ -872,9 +872,9 @@ private struct RecipePDFStepsCard: View {
                         HStack(alignment: .top, spacing: 12) {
                             Text("\(number)")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .foregroundStyle(.primary)
                                 .frame(width: 26, height: 26)
-                                .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
+                                .background(CoolinarTheme.neutralSoft, in: Circle())
 
                             Text(text)
                                 .font(.body)
@@ -908,11 +908,11 @@ private struct RecipePDFTimerCard: View {
                     .stroke(Color.primary.opacity(0.08), lineWidth: 3.5)
 
                 Circle()
-                    .stroke(CoolinarTheme.ocean, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                    .stroke(Color(red: 0.078, green: 0.078, blue: 0.078), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
 
                 Image(systemName: "timer")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(CoolinarTheme.ocean)
+                    .foregroundStyle(Color(red: 0.078, green: 0.078, blue: 0.078))
             }
             .frame(width: 44, height: 44)
 
@@ -944,7 +944,7 @@ private struct RecipePDFFooterView: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle()
-                .fill(CoolinarTheme.olive)
+                .fill(Color(red: 0.078, green: 0.078, blue: 0.078))
                 .frame(width: 6, height: 6)
             Text("Coolinar")
                 .font(.caption2.weight(.semibold))

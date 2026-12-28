@@ -162,7 +162,7 @@ struct PurchasePriceSheet: View {
                             if let unitText = calculatedUnitPriceText {
                                 Text(unitText)
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(CoolinarTheme.olive)
+                                    .foregroundStyle(.secondary)
                             }
                         }
 
@@ -185,11 +185,12 @@ struct PurchasePriceSheet: View {
                     } label: {
                         Text("Отметить купленным")
                             .font(.body.weight(.semibold))
+                            .foregroundStyle(CoolinarTheme.accentForeground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.olive)
+                    .tint(CoolinarTheme.accent)
                     .accessibilityIdentifier("purchase.confirmButton")
                 }
                 .padding()

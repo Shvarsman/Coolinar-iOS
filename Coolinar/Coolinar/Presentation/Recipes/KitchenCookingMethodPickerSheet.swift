@@ -37,11 +37,11 @@ struct KitchenCookingMethodPickerSheet: View {
                             .padding(.vertical, 9)
                             .background(
                                 selected == .noCook
-                                    ? CoolinarTheme.olive
+                                    ? CoolinarTheme.accent
                                     : Color(uiColor: .secondarySystemGroupedBackground),
                                 in: Capsule()
                             )
-                            .foregroundStyle(selected == .noCook ? .white : .primary)
+                            .foregroundStyle(selected == .noCook ? CoolinarTheme.accentForeground : .primary)
                     }
                     .buttonStyle(.plain)
 
@@ -50,7 +50,7 @@ struct KitchenCookingMethodPickerSheet: View {
                     if let selected {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .foregroundStyle(CoolinarTheme.positive)
                             Text(selected.localizedTitle)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
@@ -72,10 +72,10 @@ struct KitchenCookingMethodPickerSheet: View {
                 } label: {
                     Text(selected == nil ? "Оставить без способа" : "Готово")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CoolinarTheme.accentForeground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(CoolinarTheme.olive, in: Capsule())
+                        .background(CoolinarTheme.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal)
@@ -194,10 +194,10 @@ private struct KitchenFlatScene: View {
                                 .frame(height: 8)
                             HStack(spacing: 36) {
                                 Circle()
-                                    .fill(selected == .frying ? CoolinarTheme.warmAmber : Color.white.opacity(0.25))
+                                    .fill(selected == .frying ? CoolinarTheme.warning : Color.white.opacity(0.25))
                                     .frame(width: 4, height: 4)
                                 Circle()
-                                    .fill(selected == .stovetop ? CoolinarTheme.olive : Color.white.opacity(0.25))
+                                    .fill(selected == .stovetop ? CoolinarTheme.accent : Color.white.opacity(0.25))
                                     .frame(width: 4, height: 4)
                             }
                         }
@@ -294,12 +294,12 @@ private struct KitchenFlatScene: View {
             VStack(spacing: 4) {
                 Text(label)
                     .font(.system(size: 10, weight: isSelected ? .bold : .medium))
-                    .foregroundStyle(isSelected ? CoolinarTheme.olive : .secondary)
+                    .foregroundStyle(isSelected ? CoolinarTheme.accent : .secondary)
                     .lineLimit(1)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(
-                        isSelected ? CoolinarTheme.olive.opacity(0.14) : Color.clear,
+                        isSelected ? CoolinarTheme.accent.opacity(0.14) : Color.clear,
                         in: Capsule()
                     )
 
@@ -317,7 +317,7 @@ private struct KitchenFlatScene: View {
     private func microwaveIcon(isSelected: Bool) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isSelected ? CoolinarTheme.olive : darkBody)
+                .fill(isSelected ? CoolinarTheme.accent : darkBody)
                 .frame(width: 78, height: 46)
 
             HStack(spacing: 6) {
@@ -332,7 +332,7 @@ private struct KitchenFlatScene: View {
                 VStack(spacing: 5) {
                     Circle().fill(Color.white.opacity(0.85)).frame(width: 6, height: 6)
                     Circle().fill(Color.white.opacity(0.85)).frame(width: 6, height: 6)
-                    RoundedRectangle(cornerRadius: 2).fill(CoolinarTheme.warmAmber).frame(width: 8, height: 4)
+                    RoundedRectangle(cornerRadius: 2).fill(CoolinarTheme.warning).frame(width: 8, height: 4)
                 }
             }
         }
@@ -344,7 +344,7 @@ private struct KitchenFlatScene: View {
                 .fill(midBody)
                 .frame(width: 12, height: 4)
             RoundedRectangle(cornerRadius: 3)
-                .fill(isSelected ? CoolinarTheme.olive : midBody)
+                .fill(isSelected ? CoolinarTheme.accent : midBody)
                 .frame(width: 46, height: 14)
                 .overlay(
                     RoundedRectangle(cornerRadius: 3)
@@ -352,7 +352,7 @@ private struct KitchenFlatScene: View {
                         .padding(2)
                 )
             RoundedRectangle(cornerRadius: 3)
-                .fill(isSelected ? CoolinarTheme.olive : midBody)
+                .fill(isSelected ? CoolinarTheme.accent : midBody)
                 .frame(width: 48, height: 14)
                 .overlay(
                     RoundedRectangle(cornerRadius: 3)
@@ -368,10 +368,10 @@ private struct KitchenFlatScene: View {
     private func dutchOvenIcon(isSelected: Bool) -> some View {
         VStack(spacing: 0) {
             Capsule()
-                .fill(CoolinarTheme.warmAmber)
+                .fill(CoolinarTheme.warning)
                 .frame(width: 10, height: 4)
             RoundedRectangle(cornerRadius: 4)
-                .fill(isSelected ? CoolinarTheme.olive : CoolinarTheme.warmAmber.opacity(0.85))
+                .fill(isSelected ? CoolinarTheme.accent : CoolinarTheme.warning.opacity(0.85))
                 .frame(width: 52, height: 7)
             HStack(spacing: 0) {
                 Capsule().fill(darkBody).frame(width: 6, height: 4)
@@ -381,7 +381,7 @@ private struct KitchenFlatScene: View {
                     bottomTrailingRadius: 10,
                     topTrailingRadius: 2
                 )
-                .fill(isSelected ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                .fill(isSelected ? CoolinarTheme.accent : CoolinarTheme.warning)
                 .frame(width: 48, height: 26)
                 Capsule().fill(darkBody).frame(width: 6, height: 4)
             }
@@ -391,7 +391,7 @@ private struct KitchenFlatScene: View {
     private func grillIcon(isSelected: Bool) -> some View {
         VStack(spacing: 2) {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(isSelected ? CoolinarTheme.olive : midBody)
+                .fill(isSelected ? CoolinarTheme.accent : midBody)
                 .frame(width: 64, height: 12)
             Capsule()
                 .fill(Color.white.opacity(0.5))
@@ -401,7 +401,7 @@ private struct KitchenFlatScene: View {
                 .frame(width: 68, height: 11)
                 .overlay(alignment: .trailing) {
                     Circle()
-                        .fill(isSelected ? CoolinarTheme.warmAmber : Color.white.opacity(0.4))
+                        .fill(isSelected ? CoolinarTheme.warning : Color.white.opacity(0.4))
                         .frame(width: 4, height: 4)
                         .padding(.trailing, 6)
                 }
@@ -411,7 +411,7 @@ private struct KitchenFlatScene: View {
     private func airFryerIcon(isSelected: Bool) -> some View {
         ZStack(alignment: .bottom) {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isSelected ? CoolinarTheme.olive : darkBody)
+                .fill(isSelected ? CoolinarTheme.accent : darkBody)
                 .frame(width: 52, height: 64)
 
             VStack(spacing: 10) {
@@ -420,7 +420,7 @@ private struct KitchenFlatScene: View {
                     .frame(width: 14, height: 14)
                     .overlay(
                         Circle()
-                            .fill(isSelected ? CoolinarTheme.warmAmber : Color.white.opacity(0.75))
+                            .fill(isSelected ? CoolinarTheme.warning : Color.white.opacity(0.75))
                             .frame(width: 5, height: 5)
                     )
 
@@ -452,7 +452,7 @@ private struct KitchenFlatScene: View {
                 bottomTrailingRadius: 8,
                 topTrailingRadius: 2
             )
-            .fill(isSelected ? CoolinarTheme.warmAmber : midBody)
+            .fill(isSelected ? CoolinarTheme.warning : midBody)
             .frame(width: 50, height: 16)
             .overlay(alignment: .top) {
                 Capsule()
@@ -469,7 +469,7 @@ private struct KitchenFlatScene: View {
                 .fill(darkBody)
                 .frame(width: 12, height: 4)
             RoundedRectangle(cornerRadius: 3)
-                .fill(isSelected ? CoolinarTheme.olive : midBody)
+                .fill(isSelected ? CoolinarTheme.accent : midBody)
                 .frame(width: 52, height: 6)
             HStack(spacing: 0) {
                 Capsule().fill(darkBody).frame(width: 5, height: 4)
@@ -479,7 +479,7 @@ private struct KitchenFlatScene: View {
                     bottomTrailingRadius: 8,
                     topTrailingRadius: 2
                 )
-                .fill(isSelected ? CoolinarTheme.olive : midBody)
+                .fill(isSelected ? CoolinarTheme.accent : midBody)
                 .frame(width: 48, height: 32)
                 Capsule().fill(darkBody).frame(width: 5, height: 4)
             }
@@ -492,7 +492,7 @@ private struct KitchenFlatScene: View {
                 .fill(darkBody)
                 .frame(width: 16, height: 4)
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isSelected ? CoolinarTheme.olive : midBody)
+                .fill(isSelected ? CoolinarTheme.accent : midBody)
                 .frame(width: 56, height: 48)
                 .overlay(alignment: .top) {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -501,7 +501,7 @@ private struct KitchenFlatScene: View {
                 }
                 .overlay(alignment: .bottom) {
                     HStack(spacing: 4) {
-                        Circle().fill(CoolinarTheme.warmAmber).frame(width: 5, height: 5)
+                        Circle().fill(CoolinarTheme.warning).frame(width: 5, height: 5)
                         RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.35)).frame(width: 18, height: 8)
                     }
                     .padding(.bottom, 10)
@@ -513,10 +513,10 @@ private struct KitchenFlatScene: View {
         VStack(spacing: 4) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isSelected ? CoolinarTheme.olive.opacity(0.18) : cabinetColor)
+                    .fill(isSelected ? CoolinarTheme.accent.opacity(0.18) : cabinetColor)
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(isSelected ? CoolinarTheme.olive : cabinetBorder, lineWidth: isSelected ? 2.5 : 1.5)
+                            .stroke(isSelected ? CoolinarTheme.accent : cabinetBorder, lineWidth: isSelected ? 2.5 : 1.5)
                     )
 
                 VStack(spacing: 8) {
@@ -527,7 +527,7 @@ private struct KitchenFlatScene: View {
                         Spacer()
                         Text("Духовка")
                             .font(.system(size: 10, weight: isSelected ? .bold : .medium))
-                            .foregroundStyle(isSelected ? CoolinarTheme.olive : .secondary)
+                            .foregroundStyle(isSelected ? CoolinarTheme.accent : .secondary)
                         Spacer()
                         Circle().fill(darkBody).frame(width: 7, height: 7)
                     }
@@ -540,11 +540,11 @@ private struct KitchenFlatScene: View {
 
                     // Стеклянное окно духовки
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isSelected ? CoolinarTheme.olive : darkBody)
+                        .fill(isSelected ? CoolinarTheme.accent : darkBody)
                         .frame(width: 104, height: 54)
                         .overlay(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(isSelected ? CoolinarTheme.warmAmber.opacity(0.35) : Color.white.opacity(0.06))
+                                .fill(isSelected ? CoolinarTheme.warning.opacity(0.35) : Color.white.opacity(0.06))
                                 .padding(6)
                         )
                 }
@@ -576,7 +576,7 @@ struct KitchenApplianceIllustration: View {
         case .microwave:
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isAccent ? CoolinarTheme.olive : darkBody)
+                    .fill(isAccent ? CoolinarTheme.accent : darkBody)
                     .frame(width: 68, height: 42)
                 HStack(spacing: 5) {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -585,18 +585,18 @@ struct KitchenApplianceIllustration: View {
                     VStack(spacing: 4) {
                         Circle().fill(Color.white.opacity(0.85)).frame(width: 5, height: 5)
                         Circle().fill(Color.white.opacity(0.85)).frame(width: 5, height: 5)
-                        RoundedRectangle(cornerRadius: 1.5).fill(CoolinarTheme.warmAmber).frame(width: 7, height: 3)
+                        RoundedRectangle(cornerRadius: 1.5).fill(CoolinarTheme.warning).frame(width: 7, height: 3)
                     }
                 }
             }
         case .airFryer:
             ZStack(alignment: .bottom) {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isAccent ? CoolinarTheme.olive : darkBody)
+                    .fill(isAccent ? CoolinarTheme.accent : darkBody)
                     .frame(width: 44, height: 54)
                 VStack(spacing: 8) {
                     Circle()
-                        .fill(CoolinarTheme.warmAmber)
+                        .fill(CoolinarTheme.warning)
                         .frame(width: 6, height: 6)
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(Color.black.opacity(0.28))
@@ -623,13 +623,13 @@ struct KitchenApplianceIllustration: View {
                     bottomTrailingRadius: 8,
                     topTrailingRadius: 2
                 )
-                .fill(isAccent ? CoolinarTheme.warmAmber : midBody)
+                .fill(isAccent ? CoolinarTheme.warning : midBody)
                 .frame(width: 48, height: 16)
             }
         case .stovetop:
             VStack(spacing: 0) {
                 Capsule().fill(darkBody).frame(width: 12, height: 4)
-                RoundedRectangle(cornerRadius: 3).fill(isAccent ? CoolinarTheme.olive : midBody).frame(width: 48, height: 6)
+                RoundedRectangle(cornerRadius: 3).fill(isAccent ? CoolinarTheme.accent : midBody).frame(width: 48, height: 6)
                 HStack(spacing: 0) {
                     Capsule().fill(darkBody).frame(width: 5, height: 4)
                     UnevenRoundedRectangle(
@@ -638,36 +638,36 @@ struct KitchenApplianceIllustration: View {
                         bottomTrailingRadius: 8,
                         topTrailingRadius: 2
                     )
-                    .fill(isAccent ? CoolinarTheme.olive : midBody)
+                    .fill(isAccent ? CoolinarTheme.accent : midBody)
                     .frame(width: 44, height: 30)
                     Capsule().fill(darkBody).frame(width: 5, height: 4)
                 }
             }
         case .oven:
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isAccent ? CoolinarTheme.olive.opacity(0.18) : Color(uiColor: .tertiarySystemFill))
+                .fill(isAccent ? CoolinarTheme.accent.opacity(0.18) : Color(uiColor: .tertiarySystemFill))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(isAccent ? CoolinarTheme.olive : Color.secondary.opacity(0.3), lineWidth: 1.5)
+                        .stroke(isAccent ? CoolinarTheme.accent : Color.secondary.opacity(0.3), lineWidth: 1.5)
                 )
                 .frame(width: 66, height: 50)
                 .overlay {
                     VStack(spacing: 5) {
                         Capsule().fill(midBody).frame(width: 46, height: 3)
                         RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(isAccent ? CoolinarTheme.olive : darkBody)
+                            .fill(isAccent ? CoolinarTheme.accent : darkBody)
                             .frame(width: 50, height: 28)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .fill(CoolinarTheme.warmAmber.opacity(0.35))
+                                    .fill(CoolinarTheme.warning.opacity(0.35))
                                     .padding(4)
                             )
                     }
                 }
         case .stewing:
             VStack(spacing: 0) {
-                Capsule().fill(CoolinarTheme.warmAmber).frame(width: 10, height: 4)
-                RoundedRectangle(cornerRadius: 4).fill(CoolinarTheme.warmAmber.opacity(0.85)).frame(width: 48, height: 6)
+                Capsule().fill(CoolinarTheme.warning).frame(width: 10, height: 4)
+                RoundedRectangle(cornerRadius: 4).fill(CoolinarTheme.warning.opacity(0.85)).frame(width: 48, height: 6)
                 HStack(spacing: 0) {
                     Capsule().fill(darkBody).frame(width: 5, height: 4)
                     UnevenRoundedRectangle(
@@ -676,7 +676,7 @@ struct KitchenApplianceIllustration: View {
                         bottomTrailingRadius: 10,
                         topTrailingRadius: 2
                     )
-                    .fill(isAccent ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                    .fill(isAccent ? CoolinarTheme.accent : CoolinarTheme.warning)
                     .frame(width: 44, height: 24)
                     Capsule().fill(darkBody).frame(width: 5, height: 4)
                 }
@@ -684,13 +684,13 @@ struct KitchenApplianceIllustration: View {
         case .steaming:
             VStack(spacing: 1) {
                 Capsule().fill(midBody).frame(width: 10, height: 3)
-                RoundedRectangle(cornerRadius: 3).fill(isAccent ? CoolinarTheme.olive : midBody).frame(width: 42, height: 12)
-                RoundedRectangle(cornerRadius: 3).fill(isAccent ? CoolinarTheme.olive : midBody).frame(width: 44, height: 12)
+                RoundedRectangle(cornerRadius: 3).fill(isAccent ? CoolinarTheme.accent : midBody).frame(width: 42, height: 12)
+                RoundedRectangle(cornerRadius: 3).fill(isAccent ? CoolinarTheme.accent : midBody).frame(width: 44, height: 12)
                 RoundedRectangle(cornerRadius: 4).fill(darkBody).frame(width: 46, height: 10)
             }
         case .grill:
             VStack(spacing: 2) {
-                RoundedRectangle(cornerRadius: 4).fill(isAccent ? CoolinarTheme.olive : midBody).frame(width: 58, height: 11)
+                RoundedRectangle(cornerRadius: 4).fill(isAccent ? CoolinarTheme.accent : midBody).frame(width: 58, height: 11)
                 Capsule().fill(Color.white.opacity(0.5)).frame(width: 20, height: 2.5)
                 RoundedRectangle(cornerRadius: 4).fill(darkBody).frame(width: 62, height: 10)
             }
@@ -698,14 +698,14 @@ struct KitchenApplianceIllustration: View {
             VStack(spacing: 0) {
                 Capsule().fill(darkBody).frame(width: 14, height: 3.5)
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(isAccent ? CoolinarTheme.olive : midBody)
+                    .fill(isAccent ? CoolinarTheme.accent : midBody)
                     .frame(width: 50, height: 44)
                     .overlay(alignment: .top) {
                         RoundedRectangle(cornerRadius: 5).fill(darkBody).frame(width: 50, height: 10)
                     }
                     .overlay(alignment: .bottom) {
                         HStack(spacing: 3) {
-                            Circle().fill(CoolinarTheme.warmAmber).frame(width: 4, height: 4)
+                            Circle().fill(CoolinarTheme.warning).frame(width: 4, height: 4)
                             RoundedRectangle(cornerRadius: 1.5).fill(Color.black.opacity(0.35)).frame(width: 16, height: 7)
                         }
                         .padding(.bottom, 8)
@@ -714,8 +714,8 @@ struct KitchenApplianceIllustration: View {
         case .noCook:
             VStack(spacing: 2) {
                 HStack(spacing: 4) {
-                    Circle().fill(CoolinarTheme.olive).frame(width: 10, height: 10)
-                    Circle().fill(CoolinarTheme.warmAmber).frame(width: 9, height: 9)
+                    Circle().fill(CoolinarTheme.accent).frame(width: 10, height: 10)
+                    Circle().fill(CoolinarTheme.warning).frame(width: 9, height: 9)
                 }
                 UnevenRoundedRectangle(
                     topLeadingRadius: 4,

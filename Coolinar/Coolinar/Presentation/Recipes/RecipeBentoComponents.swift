@@ -92,7 +92,7 @@ struct RecipeDifficultyCard: View {
                         } label: {
                             Image(systemName: isFilled ? "star.fill" : "star")
                                 .font(.title2)
-                                .foregroundStyle(isFilled ? CoolinarTheme.warmAmber : Color.secondary.opacity(0.35))
+                                .foregroundStyle(isFilled ? CoolinarTheme.warning : Color.secondary.opacity(0.35))
                                 .scaleEffect(isFilled ? 1.05 : 1.0)
                                 .frame(width: 36, height: 36)
                                 .contentShape(Rectangle())
@@ -102,7 +102,7 @@ struct RecipeDifficultyCard: View {
                     } else {
                         Image(systemName: isFilled ? "star.fill" : "star")
                             .font(.title3)
-                            .foregroundStyle(isFilled ? CoolinarTheme.warmAmber : Color.secondary.opacity(0.35))
+                            .foregroundStyle(isFilled ? CoolinarTheme.warning : Color.secondary.opacity(0.35))
                     }
                 }
             }
@@ -175,10 +175,10 @@ struct PrepTimePickerSheet: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
                                 .background(
-                                    isSelected ? CoolinarTheme.ocean : Color(uiColor: .tertiarySystemFill),
+                                    isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 )
-                                .foregroundStyle(isSelected ? .white : .primary)
+                                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
                         }
                         .buttonStyle(.plain)
                     }
@@ -211,7 +211,7 @@ struct PrepTimePickerSheet: View {
                         dismiss()
                     }
                     .fontWeight(.semibold)
-                    .foregroundStyle(CoolinarTheme.ocean)
+                    .foregroundStyle(.primary)
                 }
             }
         }

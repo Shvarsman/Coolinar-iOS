@@ -198,25 +198,29 @@ struct RecipesView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(
-                            viewModel.onlyReadyToCook ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                            viewModel.onlyReadyToCook ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
                             in: Capsule()
                         )
-                        .foregroundStyle(viewModel.onlyReadyToCook ? .white : .primary)
+                        .foregroundStyle(viewModel.onlyReadyToCook ? CoolinarTheme.accentForeground : .primary)
                 }
                 .buttonStyle(.plain)
 
                 Button {
                     viewModel.onlyFavorites.toggle()
                 } label: {
-                    Label("Избранное", systemImage: viewModel.onlyFavorites ? "heart.fill" : "heart")
+                    HStack(spacing: 5) {
+                        Image(systemName: viewModel.onlyFavorites ? "heart.fill" : "heart")
+                            .foregroundStyle(viewModel.onlyFavorites ? CoolinarTheme.favorite : .primary)
+                        Text("Избранное")
+                    }
                         .font(.subheadline.weight(viewModel.onlyFavorites ? .semibold : .regular))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(
-                            viewModel.onlyFavorites ? CoolinarTheme.coral : Color(uiColor: .secondarySystemGroupedBackground),
+                            viewModel.onlyFavorites ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
                             in: Capsule()
                         )
-                        .foregroundStyle(viewModel.onlyFavorites ? .white : .primary)
+                        .foregroundStyle(viewModel.onlyFavorites ? CoolinarTheme.accentForeground : .primary)
                 }
                 .buttonStyle(.plain)
 
@@ -240,10 +244,10 @@ struct RecipesView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    isSelected ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                    isSelected ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
-                .foregroundStyle(isSelected ? .white : .primary)
+                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
         }
         .buttonStyle(.plain)
     }
@@ -282,7 +286,7 @@ private struct RecipeListCard: View {
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 }
-                .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                .foregroundStyle(item.isReadyToCook ? CoolinarTheme.positive : CoolinarTheme.warning)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
                 .background(Color(uiColor: .systemBackground).opacity(0.92), in: Capsule())
@@ -292,7 +296,7 @@ private struct RecipeListCard: View {
                 Button(action: onToggleFavorite) {
                     Image(systemName: item.recipe.isFavorite ? "heart.fill" : "heart")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.coral : .primary)
+                        .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.favorite : .primary)
                         .frame(width: 32, height: 32)
                         .background(.ultraThinMaterial, in: Circle())
                 }
@@ -376,7 +380,7 @@ private struct RecipeGridCard: View {
                 Button(action: onToggleFavorite) {
                     Image(systemName: item.recipe.isFavorite ? "heart.fill" : "heart")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.coral : .primary)
+                        .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.favorite : .primary)
                         .frame(width: 32, height: 32)
                         .background(.ultraThinMaterial, in: Circle())
                 }
@@ -417,11 +421,11 @@ private struct RecipeGridCard: View {
                 Text(item.isReadyToCook ? "Можно готовить" : item.availabilityText)
                     .font(.caption2.weight(.medium))
                     .lineLimit(1)
-                    .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                    .foregroundStyle(item.isReadyToCook ? CoolinarTheme.positive : CoolinarTheme.warning)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(
-                        (item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber).opacity(0.12),
+                        (item.isReadyToCook ? CoolinarTheme.positive : CoolinarTheme.warning).opacity(0.12),
                         in: Capsule()
                     )
             }

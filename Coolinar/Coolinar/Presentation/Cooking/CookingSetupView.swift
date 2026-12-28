@@ -63,10 +63,10 @@ struct CookingSetupView: View {
                 } label: {
                     Label("Начать готовку (\(selectedSelections.count))", systemImage: "flame.fill")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CoolinarTheme.accentForeground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(CoolinarTheme.olive, in: Capsule())
+                        .background(CoolinarTheme.accent, in: Capsule())
                         .shadow(color: Color.black.opacity(0.14), radius: 8, y: 4)
                 }
                 .buttonStyle(.plain)
@@ -119,7 +119,7 @@ struct CookingSetupView: View {
             } label: {
                 Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title2)
-                    .foregroundStyle(item.isSelected ? CoolinarTheme.olive : .secondary)
+                    .foregroundStyle(item.isSelected ? CoolinarTheme.accent : .secondary)
             }
             .buttonStyle(.plain)
 
@@ -129,7 +129,7 @@ struct CookingSetupView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             } else {
                 ZStack {
-                    CoolinarTheme.olive.opacity(0.10)
+                    CoolinarTheme.neutralSoft
                     DishCategoryIllustration(category: item.recipe.category, isAccent: true)
                         .scaleEffect(0.68)
                 }
@@ -167,8 +167,8 @@ struct CookingSetupView: View {
                     Image(systemName: "minus")
                         .font(.caption.weight(.bold))
                         .frame(width: 26, height: 26)
-                        .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .background(CoolinarTheme.neutralSoft, in: Circle())
+                        .foregroundStyle(.primary)
                 }
                 .buttonStyle(.plain)
 
@@ -182,8 +182,8 @@ struct CookingSetupView: View {
                     Image(systemName: "plus")
                         .font(.caption.weight(.bold))
                         .frame(width: 26, height: 26)
-                        .background(CoolinarTheme.olive, in: Circle())
-                        .foregroundStyle(.white)
+                        .background(CoolinarTheme.accent, in: Circle())
+                        .foregroundStyle(CoolinarTheme.accentForeground)
                 }
                 .buttonStyle(.plain)
             }
@@ -195,7 +195,7 @@ struct CookingSetupView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(item.isSelected ? CoolinarTheme.olive.opacity(0.5) : Color.clear, lineWidth: 1.5)
+                .stroke(item.isSelected ? CoolinarTheme.accent.opacity(0.45) : Color.clear, lineWidth: 1.5)
         )
     }
 
@@ -205,11 +205,11 @@ struct CookingSetupView: View {
         case .readyToCook:
             Text("Продукты есть")
                 .font(.caption2.weight(.medium))
-                .foregroundStyle(CoolinarTheme.olive)
+                .foregroundStyle(CoolinarTheme.positive)
         case .missingIngredients(let count):
             Text("Не хватает: \(count)")
                 .font(.caption2.weight(.medium))
-                .foregroundStyle(CoolinarTheme.warmAmber)
+                .foregroundStyle(CoolinarTheme.warning)
         }
     }
 
