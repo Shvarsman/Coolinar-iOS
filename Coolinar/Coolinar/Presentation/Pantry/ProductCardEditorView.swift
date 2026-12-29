@@ -277,7 +277,7 @@ struct ProductCardEditorView: View {
                     Button {
                         Task { await onMarkSpoiled() }
                     } label: {
-                        Label("Срок истёк — списать как испорченное", systemImage: "exclamationmark.triangle.fill")
+                        Label("Срок истёк — списать как испорченное", image: CoolinarIcon.warning.rawValue)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
@@ -315,7 +315,7 @@ struct ProductCardEditorView: View {
                                         Button(role: .destructive) {
                                             variantPendingDelete = selectedVariant
                                         } label: {
-                                            Image(systemName: "trash")
+                                            CoolinarIconView(icon: .trash, size: 18)
                                                 .font(.caption.weight(.semibold))
                                                 .foregroundStyle(.red)
                                         }
@@ -347,7 +347,7 @@ struct ProductCardEditorView: View {
                                             Button(role: .destructive) {
                                                 variantPendingDelete = variant
                                             } label: {
-                                                Label("Удалить вариант", systemImage: "trash")
+                                                Label("Удалить вариант", image: CoolinarIcon.trash.rawValue)
                                             }
                                         }
                                     }
@@ -357,7 +357,7 @@ struct ProductCardEditorView: View {
                                     Button {
                                         isShowingCreateVariantSheet = true
                                     } label: {
-                                        Label("Свой", systemImage: "plus")
+                                        Label("Свой", image: CoolinarIcon.plus.rawValue)
                                             .font(.caption.weight(.semibold))
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 6)
@@ -385,7 +385,7 @@ struct ProductCardEditorView: View {
                         Button {
                             quantityValue = max(0, quantityValue - stepAmount)
                         } label: {
-                            Image(systemName: "minus")
+                            CoolinarIconView(icon: .minus, size: 18)
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
                                 .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -411,7 +411,7 @@ struct ProductCardEditorView: View {
                         Button {
                             quantityValue += stepAmount
                         } label: {
-                            Image(systemName: "plus")
+                            CoolinarIconView(icon: .plus, size: 18)
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
                                 .background(CoolinarTheme.accent, in: Circle())
@@ -543,7 +543,7 @@ struct ProductCardEditorView: View {
                                                             .font(.subheadline.weight(entry.isCheapest ? .semibold : .regular))
                                                             .foregroundStyle(.primary)
                                                         if entry.isPreferred {
-                                                            Image(systemName: "storefront.fill")
+                                                            CoolinarIconView(icon: .store, size: 18)
                                                                 .font(.caption2)
                                                                 .foregroundStyle(.secondary)
                                                         }
@@ -691,7 +691,7 @@ struct ProductCardEditorView: View {
                     Button(role: .destructive) {
                         isShowingDeleteAlert = true
                     } label: {
-                        Image(systemName: "trash")
+                        CoolinarIconView(icon: .trash, size: 18)
                             .foregroundStyle(CoolinarTheme.destructive)
                     }
                     .accessibilityLabel("Убрать из запасов")

@@ -122,7 +122,7 @@ struct RecipesView: View {
                         pendingImportedDraft = nil
                         isShowingCreator = true
                     } label: {
-                        Label("Создать вручную", systemImage: "square.and.pencil")
+                        Label("Создать вручную", image: CoolinarIcon.edit.rawValue)
                     }
                     .accessibilityIdentifier("recipes.addManualButton")
 
@@ -133,7 +133,7 @@ struct RecipesView: View {
                     }
                     .accessibilityIdentifier("recipes.importTextButton")
                 } label: {
-                    Image(systemName: "plus")
+                    CoolinarIconView(icon: .plus, size: 18)
                 }
                 .accessibilityIdentifier("recipes.addButton")
             }
@@ -201,7 +201,7 @@ struct RecipesView: View {
         Button(role: .destructive) {
             Task { await viewModel.deleteRecipe(id: recipe.id) }
         } label: {
-            Label("Удалить", systemImage: "trash")
+            Label("Удалить", image: CoolinarIcon.trash.rawValue)
         }
     }
 
@@ -229,7 +229,7 @@ struct RecipesView: View {
                 } label: {
                     HStack(spacing: 3) {
                         Text("Все")
-                        Image(systemName: "chevron.right")
+                        CoolinarIconView(icon: .chevronRight, size: 13)
                             .font(.caption.weight(.semibold))
                     }
                     .font(.subheadline.weight(.medium))
@@ -410,7 +410,7 @@ struct RecipeGridCard: View {
 
                 HStack(spacing: 4) {
                     if let time = item.recipe.prepTimeMinutes {
-                        Label(RecipePrepTimeFormatter.formatted(time), systemImage: "clock")
+                        Label(RecipePrepTimeFormatter.formatted(time), image: CoolinarIcon.clock.rawValue)
                             .lineLimit(1)
                     } else {
                         Text(item.recipe.difficulty.localizedTitle)

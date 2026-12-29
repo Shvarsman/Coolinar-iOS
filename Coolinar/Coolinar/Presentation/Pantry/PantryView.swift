@@ -24,7 +24,7 @@ struct PantryView: View {
                     Button {
                         isShowingPicker = true
                     } label: {
-                        Image(systemName: "plus")
+                        CoolinarIconView(icon: .plus, size: 18)
                     }
                     .accessibilityIdentifier("pantry.addButton")
                 }
@@ -218,7 +218,7 @@ struct PantryView: View {
                                     Button {
                                         Task { await viewModel.markItemFinished(item, allowUndo: true) }
                                     } label: {
-                                        Label("Закончилось", systemImage: "checkmark.circle.fill")
+                                        Label("Закончилось", image: CoolinarIcon.checkmarkCircle.rawValue)
                                     }
                                     .tint(CoolinarTheme.positive)
                                 }
@@ -226,14 +226,14 @@ struct PantryView: View {
                                     Button(role: .destructive) {
                                         Task { await viewModel.removeFromFridge(item, allowUndo: true) }
                                     } label: {
-                                        Label("Удалить", systemImage: "trash")
+                                        Label("Удалить", image: CoolinarIcon.trash.rawValue)
                                     }
                                     .tint(CoolinarTheme.destructive)
 
                                     Button {
                                         Task { await viewModel.markItemSpoiled(item, allowUndo: true) }
                                     } label: {
-                                        Label("Испортилось", systemImage: "exclamationmark.triangle.fill")
+                                        Label("Испортилось", image: CoolinarIcon.warning.rawValue)
                                     }
                                     .tint(CoolinarTheme.warning)
                                 }
@@ -241,13 +241,13 @@ struct PantryView: View {
                                     Button {
                                         Task { await viewModel.markItemFinished(item, allowUndo: true) }
                                     } label: {
-                                        Label("Закончилось", systemImage: "checkmark.circle.fill")
+                                        Label("Закончилось", image: CoolinarIcon.checkmarkCircle.rawValue)
                                     }
 
                                     Button {
                                         Task { await viewModel.markItemSpoiled(item, allowUndo: true) }
                                     } label: {
-                                        Label("Испортилось", systemImage: "exclamationmark.triangle.fill")
+                                        Label("Испортилось", image: CoolinarIcon.warning.rawValue)
                                     }
 
                                     Divider()
@@ -255,7 +255,7 @@ struct PantryView: View {
                                     Button(role: .destructive) {
                                         Task { await viewModel.removeFromFridge(item, allowUndo: true) }
                                     } label: {
-                                        Label("Удалить", systemImage: "trash")
+                                        Label("Удалить", image: CoolinarIcon.trash.rawValue)
                                     }
                                 }
                             }
@@ -380,7 +380,7 @@ struct PantryView: View {
             Button {
                 viewModel.dismissUndo()
             } label: {
-                Image(systemName: "xmark")
+                CoolinarIconView(icon: .close, size: 16)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

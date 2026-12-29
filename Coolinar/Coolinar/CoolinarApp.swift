@@ -25,6 +25,7 @@ struct CoolinarApp: App {
         ])
         let isUITestMode = ProcessInfo.processInfo.arguments.contains("-UITestMode")
         UISwitch.appearance().onTintColor = UIColor(CoolinarTheme.positive)
+        CoolinarIcon.configureAppearance()
         if !isUITestMode {
             UNUserNotificationCenter.current().delegate = notificationDelegate
         }

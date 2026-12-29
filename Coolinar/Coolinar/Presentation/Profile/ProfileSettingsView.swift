@@ -312,7 +312,7 @@ struct ProfileSettingsView: View {
             switch authManager.state {
             case .offline:
                 HStack(spacing: 12) {
-                    Image(systemName: "person.crop.circle.fill")
+                    CoolinarIconView(icon: .profile, size: 44)
                         .font(.largeTitle)
                         .foregroundStyle(.primary)
                     VStack(alignment: .leading, spacing: 2) {
@@ -334,7 +334,7 @@ struct ProfileSettingsView: View {
 
             case .authenticated(_, let email, let displayName, _, let householdName, let inviteCode):
                 HStack(spacing: 12) {
-                    Image(systemName: "person.crop.circle.badge.checkmark")
+                    CoolinarIconView(icon: .profile, size: 44)
                         .font(.largeTitle)
                         .foregroundStyle(.primary)
                     VStack(alignment: .leading, spacing: 2) {
@@ -545,7 +545,7 @@ struct ProfileSettingsView: View {
                     .foregroundStyle(.secondary)
             }
         case .syncing:
-            Label("Синхронизация…", systemImage: "arrow.triangle.2.circlepath")
+            Label("Синхронизация…", image: CoolinarIcon.sync.rawValue)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .synced(let date):

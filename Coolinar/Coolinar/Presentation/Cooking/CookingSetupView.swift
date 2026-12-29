@@ -61,7 +61,7 @@ struct CookingSetupView: View {
                 Button {
                     isStartingCooking = true
                 } label: {
-                    Label("Начать готовку (\(selectedSelections.count))", systemImage: "flame.fill")
+                    Label("Начать готовку (\(selectedSelections.count))", image: CoolinarIcon.flame.rawValue)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(CoolinarTheme.accentForeground)
                         .frame(maxWidth: .infinity)
@@ -164,7 +164,7 @@ struct CookingSetupView: View {
                 Button {
                     binding.servings.wrappedValue = max(1, item.servings - 1)
                 } label: {
-                    Image(systemName: "minus")
+                    CoolinarIconView(icon: .minus, size: 18)
                         .font(.caption.weight(.bold))
                         .frame(width: 26, height: 26)
                         .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -179,7 +179,7 @@ struct CookingSetupView: View {
                 Button {
                     binding.servings.wrappedValue = min(20, item.servings + 1)
                 } label: {
-                    Image(systemName: "plus")
+                    CoolinarIconView(icon: .plus, size: 18)
                         .font(.caption.weight(.bold))
                         .frame(width: 26, height: 26)
                         .background(CoolinarTheme.accent, in: Circle())

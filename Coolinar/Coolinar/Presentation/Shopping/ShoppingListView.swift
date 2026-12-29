@@ -127,7 +127,7 @@ struct ShoppingListView: View {
                         Task { await viewModel.selectPreferredStore(nil) }
                     } label: {
                         if viewModel.settings.preferredStoreID == nil {
-                            Label("Средняя по всем", systemImage: "checkmark")
+                            Label("Средняя по всем", image: CoolinarIcon.checkmark.rawValue)
                         } else {
                             Text("Средняя по всем")
                         }
@@ -140,7 +140,7 @@ struct ShoppingListView: View {
                                 Task { await viewModel.selectPreferredStore(store.id) }
                             } label: {
                                 if viewModel.settings.preferredStoreID == store.id {
-                                    Label(store.name, systemImage: "checkmark")
+                                    Label(store.name, image: CoolinarIcon.checkmark.rawValue)
                                 } else {
                                     Text(store.name)
                                 }
@@ -149,7 +149,7 @@ struct ShoppingListView: View {
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "storefront")
+                        CoolinarIconView(icon: .store, size: 18)
                         Text(viewModel.preferredStore?.name ?? "Все магазины")
                             .lineLimit(1)
                     }
@@ -211,7 +211,7 @@ struct ShoppingListView: View {
                         .accessibilityIdentifier("shopping.sharePDFWithPricesButton")
                     }
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    CoolinarIconView(icon: .share, size: 19)
                 }
                 .disabled(currentShoppingSharePayload.isEmpty)
                 .accessibilityLabel("Поделиться списком")
@@ -222,7 +222,7 @@ struct ShoppingListView: View {
                 Button {
                     isShowingReceiptScanner = true
                 } label: {
-                    Image(systemName: "doc.text.viewfinder")
+                    CoolinarIconView(icon: .scan, size: 19)
                         .foregroundStyle(.primary)
                 }
                 .accessibilityLabel("Сканировать чек")
@@ -233,7 +233,7 @@ struct ShoppingListView: View {
                 Button {
                     isShowingAddManual = true
                 } label: {
-                    Image(systemName: "plus")
+                    CoolinarIconView(icon: .plus, size: 18)
                 }
             }
         }
@@ -409,7 +409,7 @@ struct ShoppingListView: View {
                 Button {
                     activeRequirement = req
                 } label: {
-                    Image(systemName: "pencil")
+                    CoolinarIconView(icon: .edit, size: 18)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -467,7 +467,7 @@ struct ShoppingListView: View {
             Button(role: .destructive) {
                 Task { await viewModel.deleteManualItem(id: item.id) }
             } label: {
-                Label("Удалить", systemImage: "trash")
+                Label("Удалить", image: CoolinarIcon.trash.rawValue)
             }
             .tint(.red)
         }
@@ -561,7 +561,7 @@ private struct ShoppingProductPickerSheet: View {
                             customName = searchText
                             isCreatingCustomText = true
                         } label: {
-                            Image(systemName: "plus")
+                            CoolinarIconView(icon: .plus, size: 18)
                         }
                         .accessibilityLabel("Добавить свою позицию текстом")
                     }
@@ -687,7 +687,7 @@ private struct ShoppingProductPickerSheet: View {
                         Button {
                             quantityValue = max(0, quantityValue - stepAmount)
                         } label: {
-                            Image(systemName: "minus")
+                            CoolinarIconView(icon: .minus, size: 18)
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
                                 .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -709,7 +709,7 @@ private struct ShoppingProductPickerSheet: View {
                         Button {
                             quantityValue += stepAmount
                         } label: {
-                            Image(systemName: "plus")
+                            CoolinarIconView(icon: .plus, size: 18)
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
                                 .background(CoolinarTheme.accent, in: Circle())

@@ -171,7 +171,7 @@ struct ImportRecipeTextSheet: View {
                             Label("\(servings) порц.", systemImage: "person.2")
                         }
                         if let mins = draft.prepTimeMinutes {
-                            Label("\(mins) мин", systemImage: "clock")
+                            Label("\(mins) мин", image: CoolinarIcon.clock.rawValue)
                         }
                     }
                     .font(.caption.weight(.medium))
@@ -329,7 +329,7 @@ struct ImportRecipeTextSheet: View {
             Button {
                 editableIngredients.removeAll { $0.id == ing.id }
             } label: {
-                Image(systemName: "xmark.circle.fill")
+                CoolinarIconView(icon: .closeCircle, size: 16)
                     .foregroundStyle(.tertiary)
             }
             .buttonStyle(.plain)

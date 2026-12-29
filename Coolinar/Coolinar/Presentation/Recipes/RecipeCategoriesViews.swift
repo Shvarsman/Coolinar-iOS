@@ -86,7 +86,7 @@ struct RecipeFilterSortBar: View {
                             sortOption = option
                         } label: {
                             if sortOption == option {
-                                Label(option.menuTitle, systemImage: "checkmark")
+                                Label(option.menuTitle, image: CoolinarIcon.checkmark.rawValue)
                             } else {
                                 Text(option.menuTitle)
                             }
@@ -95,10 +95,10 @@ struct RecipeFilterSortBar: View {
                 } label: {
                     let isActive = sortOption != .titleAsc
                     HStack(spacing: 4) {
-                        Image(systemName: "arrow.up.arrow.down")
+                        CoolinarIconView(icon: .sort, size: 14)
                             .font(.caption.weight(.semibold))
                         Text(sortOption.shortTitle)
-                        Image(systemName: "chevron.down")
+                        CoolinarIconView(icon: .chevronDown, size: 12)
                             .font(.caption2.weight(.semibold))
                     }
                     .font(.subheadline.weight(isActive ? .semibold : .regular))
@@ -153,7 +153,7 @@ struct RecipeFilterSortBar: View {
                         selectedCookingMethod = nil
                     } label: {
                         if selectedCookingMethod == nil {
-                            Label("Любой", systemImage: "checkmark")
+                            Label("Любой", image: CoolinarIcon.checkmark.rawValue)
                         } else {
                             Text("Любой")
                         }
@@ -164,7 +164,7 @@ struct RecipeFilterSortBar: View {
                             selectedCookingMethod = method
                         } label: {
                             if selectedCookingMethod == method {
-                                Label(method.localizedTitle, systemImage: "checkmark")
+                                Label(method.localizedTitle, image: CoolinarIcon.checkmark.rawValue)
                             } else {
                                 Text(method.localizedTitle)
                             }
@@ -174,7 +174,7 @@ struct RecipeFilterSortBar: View {
                     let isActive = selectedCookingMethod != nil
                     HStack(spacing: 4) {
                         Text(selectedCookingMethod?.localizedTitle ?? "Способ готовки")
-                        Image(systemName: "chevron.down")
+                        CoolinarIconView(icon: .chevronDown, size: 12)
                             .font(.caption2.weight(.semibold))
                     }
                     .font(.subheadline.weight(isActive ? .semibold : .regular))
@@ -193,7 +193,7 @@ struct RecipeFilterSortBar: View {
                         selectedDifficulty = nil
                     } label: {
                         if selectedDifficulty == nil {
-                            Label("Любая", systemImage: "checkmark")
+                            Label("Любая", image: CoolinarIcon.checkmark.rawValue)
                         } else {
                             Text("Любая")
                         }
@@ -204,7 +204,7 @@ struct RecipeFilterSortBar: View {
                             selectedDifficulty = level
                         } label: {
                             if selectedDifficulty == level {
-                                Label(level.localizedTitle, systemImage: "checkmark")
+                                Label(level.localizedTitle, image: CoolinarIcon.checkmark.rawValue)
                             } else {
                                 Text(level.localizedTitle)
                             }
@@ -214,7 +214,7 @@ struct RecipeFilterSortBar: View {
                     let isActive = selectedDifficulty != nil
                     HStack(spacing: 4) {
                         Text(selectedDifficulty?.localizedTitle ?? "Сложность")
-                        Image(systemName: "chevron.down")
+                        CoolinarIconView(icon: .chevronDown, size: 12)
                             .font(.caption2.weight(.semibold))
                     }
                     .font(.subheadline.weight(isActive ? .semibold : .regular))
@@ -238,7 +238,7 @@ struct RecipeFilterSortBar: View {
                             selectedDifficulty = nil
                         }
                     } label: {
-                        Label("Сбросить", systemImage: "xmark.circle.fill")
+                        Label("Сбросить", image: CoolinarIcon.closeCircle.rawValue)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 10)
@@ -424,7 +424,7 @@ struct RecipeCategoryDetailView: View {
                         pendingImportedDraft = nil
                         isShowingCreator = true
                     } label: {
-                        Label("Создать вручную", systemImage: "square.and.pencil")
+                        Label("Создать вручную", image: CoolinarIcon.edit.rawValue)
                     }
 
                     Button {
@@ -433,7 +433,7 @@ struct RecipeCategoryDetailView: View {
                         Label("Импортировать из текста", systemImage: "doc.on.clipboard")
                     }
                 } label: {
-                    Image(systemName: "plus")
+                    CoolinarIconView(icon: .plus, size: 18)
                         .foregroundStyle(.primary)
                 }
             }
@@ -488,7 +488,7 @@ struct RecipeCategoryDetailView: View {
         Button(role: .destructive) {
             Task { await viewModel.deleteRecipe(id: recipe.id) }
         } label: {
-            Label("Удалить", systemImage: "trash")
+            Label("Удалить", image: CoolinarIcon.trash.rawValue)
         }
     }
 }

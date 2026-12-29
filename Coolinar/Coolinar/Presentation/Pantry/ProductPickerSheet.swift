@@ -110,7 +110,7 @@ struct ProductPickerSheet: View {
                             customName = searchText
                             isCreatingCustom = true
                         } label: {
-                            Image(systemName: "plus")
+                            CoolinarIconView(icon: .plus, size: 18)
                         }
                         .accessibilityLabel("Создать свой продукт")
                     }

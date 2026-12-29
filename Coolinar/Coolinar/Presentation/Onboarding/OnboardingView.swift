@@ -68,7 +68,7 @@ struct OnboardingView: View {
                         step -= 1
                     }
                 } label: {
-                    Image(systemName: "chevron.left")
+                    CoolinarIconView(icon: .back, size: 16)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 34, height: 34)
@@ -196,7 +196,7 @@ struct OnboardingView: View {
                             Button {
                                 defaultServings = max(1, defaultServings - 1)
                             } label: {
-                                Image(systemName: "minus")
+                                CoolinarIconView(icon: .minus, size: 18)
                                     .font(.subheadline.weight(.semibold))
                                     .frame(width: 32, height: 32)
                                     .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -210,7 +210,7 @@ struct OnboardingView: View {
                             Button {
                                 defaultServings = min(12, defaultServings + 1)
                             } label: {
-                                Image(systemName: "plus")
+                                CoolinarIconView(icon: .plus, size: 18)
                                     .font(.subheadline.weight(.semibold))
                                     .frame(width: 32, height: 32)
                                     .background(CoolinarTheme.accent, in: Circle())

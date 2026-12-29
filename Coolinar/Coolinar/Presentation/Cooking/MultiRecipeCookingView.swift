@@ -85,7 +85,7 @@ struct MultiRecipeCookingView: View {
                         ProgressView()
                             .tint(CoolinarTheme.accentForeground)
                     } else {
-                        Image(systemName: "checkmark.circle.fill")
+                        CoolinarIconView(icon: .checkmarkCircle, size: 18)
                     }
                     Text(finishButtonTitle)
                         .font(.body.weight(.semibold))
@@ -133,7 +133,7 @@ struct MultiRecipeCookingView: View {
                     } label: {
                         HStack(spacing: 6) {
                             if isDone {
-                                Image(systemName: "checkmark.circle.fill")
+                                CoolinarIconView(icon: .checkmarkCircle, size: 18)
                                     .font(.caption)
                             }
                             Text(selection.recipe.title)

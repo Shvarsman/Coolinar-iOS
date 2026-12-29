@@ -186,11 +186,11 @@ struct RecipeDetailView: View {
                         UIPasteboard.general.string = text
                         showCopiedToast("Рецепт скопирован")
                     } label: {
-                        Label("Скопировать текст", systemImage: "doc.on.doc")
+                        Label("Скопировать текст", image: CoolinarIcon.copy.rawValue)
                     }
                     .accessibilityIdentifier("recipeDetail.copyTextButton")
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    CoolinarIconView(icon: .share, size: 19)
                         .foregroundStyle(toolbarIconColor)
                 }
                 .accessibilityLabel("Поделиться")
@@ -204,7 +204,7 @@ struct RecipeDetailView: View {
                         await onDidMutate?()
                     }
                 } label: {
-                    Image(systemName: currentRecipe.isFavorite ? "heart.fill" : "heart")
+                    CoolinarIconView(icon: currentRecipe.isFavorite ? .heartFill : .heart, size: 19)
                         .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.favorite : toolbarIconColor)
                 }
             }
@@ -237,7 +237,7 @@ struct RecipeDetailView: View {
         .overlay(alignment: .bottom) {
             if let toast = copiedToastText {
                 HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
+                    CoolinarIconView(icon: .checkmarkCircle, size: 18)
                         .foregroundStyle(CoolinarTheme.positive)
                     Text(toast)
                         .font(.subheadline.weight(.semibold))
@@ -492,7 +492,7 @@ struct RecipeDetailView: View {
                 Button {
                     isShowingAddToMenuSheet = true
                 } label: {
-                    Label("Добавить в меню", systemImage: "calendar.badge.plus")
+                    Label("Добавить в меню", image: CoolinarIcon.calendarAdd.rawValue)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(CoolinarTheme.accentForeground)
                         .frame(maxWidth: .infinity)
@@ -505,7 +505,7 @@ struct RecipeDetailView: View {
                 Button {
                     isShowingEditor = true
                 } label: {
-                    Label("Изменить", systemImage: "pencil")
+                    Label("Изменить", image: CoolinarIcon.edit.rawValue)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .padding(.horizontal, 16)
@@ -685,7 +685,7 @@ struct RecipeDetailView: View {
                 Button {
                     selectedServings = max(1, selectedServings - 1)
                 } label: {
-                    Image(systemName: "minus")
+                    CoolinarIconView(icon: .minus, size: 18)
                         .font(.subheadline.weight(.semibold))
                         .frame(width: 34, height: 34)
                         .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -702,7 +702,7 @@ struct RecipeDetailView: View {
                 Button {
                     selectedServings += 1
                 } label: {
-                    Image(systemName: "plus")
+                    CoolinarIconView(icon: .plus, size: 18)
                         .font(.subheadline.weight(.semibold))
                         .frame(width: 34, height: 34)
                         .background(CoolinarTheme.accent, in: Circle())

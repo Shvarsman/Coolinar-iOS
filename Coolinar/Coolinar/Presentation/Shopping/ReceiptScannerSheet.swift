@@ -125,7 +125,7 @@ struct ReceiptScannerSheet: View {
             ScrollView {
                 VStack(spacing: 16) {
                 VStack(spacing: 10) {
-                    Image(systemName: "doc.text.viewfinder")
+                    CoolinarIconView(icon: .scan, size: 19)
                         .font(.system(size: 44))
                         .foregroundStyle(.primary)
 
@@ -381,7 +381,7 @@ struct ReceiptScannerSheet: View {
                             .foregroundStyle(CoolinarTheme.warning)
                     }
                     Spacer()
-                    Image(systemName: "chevron.right")
+                    CoolinarIconView(icon: .chevronRight, size: 13)
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
@@ -656,7 +656,7 @@ private struct ReceiptItemMatcherSheet: View {
                                     .foregroundStyle(.primary)
                                 Spacer()
                                 if selectedProduct?.id == product.id {
-                                    Image(systemName: "checkmark")
+                                    CoolinarIconView(icon: .checkmark, size: 15)
                                         .foregroundStyle(CoolinarTheme.positive)
                                 }
                             }

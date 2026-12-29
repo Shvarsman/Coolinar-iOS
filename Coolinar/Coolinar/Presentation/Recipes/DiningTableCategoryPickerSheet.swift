@@ -25,7 +25,7 @@ struct DiningTableCategoryPickerSheet: View {
                     .padding(.horizontal)
 
                 HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
+                    CoolinarIconView(icon: .checkmarkCircle, size: 18)
                         .foregroundStyle(selected.accentColor)
                     Text(selected.localizedTitle)
                         .font(.subheadline.weight(.semibold))
