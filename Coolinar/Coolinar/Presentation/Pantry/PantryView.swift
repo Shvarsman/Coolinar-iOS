@@ -87,7 +87,7 @@ struct PantryView: View {
                 }
             )
         }
-        .fullScreenCover(item: $selectedItem) { item in
+        .navigationDestination(item: $selectedItem) { item in
             ProductDetailSheet(
                 item: item,
                 variants: viewModel.variantsByProductID[item.product.id] ?? [],
@@ -451,8 +451,6 @@ private struct ProductDetailSheet: View {
             initialExpiresAt: item.fridgeItem.expiresAt,
             primaryButtonTitle: "Сохранить",
             showDeleteButton: true,
-            closeIcon: .close,
-            onClose: { dismiss() },
             onSave: { variantID, qty, unit, pricePerBase, priceStoreID, expiresAt in
                 await onSave(variantID, qty, unit, pricePerBase, priceStoreID, expiresAt)
                 dismiss()

@@ -295,7 +295,7 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertEqual(unitLabel.label, "г")
         XCTAssertEqual(quantityField.value as? String, "500")
 
-        let closeButton = app.buttons["productCard.closeButton"]
+        let closeButton = app.navigationBars.buttons.element(boundBy: 0)
         XCTAssertTrue(closeButton.waitForExistence(timeout: 5))
         closeButton.tap()
 

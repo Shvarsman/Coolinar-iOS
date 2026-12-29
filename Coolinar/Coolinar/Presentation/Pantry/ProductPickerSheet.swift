@@ -74,7 +74,7 @@ struct ProductPickerSheet: View {
                     }
                 }
             }
-            .fullScreenCover(item: $selectedProduct) { product in
+            .navigationDestination(item: $selectedProduct) { product in
                 ProductCardEditorView(
                     product: product,
                     variants: variantsByProductID[product.id] ?? [],
@@ -92,11 +92,6 @@ struct ProductPickerSheet: View {
                     initialExpiresAt: nil,
                     primaryButtonTitle: "Добавить в холодильник",
                     showDeleteButton: false,
-                    closeIcon: .back,
-                    onClose: {
-                        selectedProduct = nil
-                        selectedInitialPricePerBaseUnit = nil
-                    },
                     onSave: { variantID, qty, unit, pricePerBase, priceStoreID, expiresAt in
                         await onSelect(product, variantID, qty, unit, pricePerBase, priceStoreID, expiresAt)
                         selectedProduct = nil

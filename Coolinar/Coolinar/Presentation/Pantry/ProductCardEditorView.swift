@@ -20,8 +20,6 @@ struct ProductCardEditorView: View {
     let onCreateVariant: ((String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?)?
     let onToggleDefaultVariant: ((ProductVariant) async -> Void)?
     let onDeleteVariant: ((ProductVariant) async -> Void)?
-    let closeIcon: CoolinarIcon
-    let onClose: (() -> Void)?
     let onContentHeightChange: ((CGFloat) -> Void)?
 
     private enum FocusField: Hashable {
@@ -29,7 +27,6 @@ struct ProductCardEditorView: View {
     }
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dismiss) private var dismiss
 
     @State private var selectedVariantID: UUID?
     @State private var quantityValue: Double
@@ -44,6 +41,7 @@ struct ProductCardEditorView: View {
     @State private var variantPendingDelete: ProductVariant?
     @State private var scrollOffset: CGFloat = 0
     @State private var inlineIconFrame: CGRect = .zero
+    @State private var lastExpandDistance: CGFloat = 220
     @FocusState private var focusedField: FocusField?
 
     init(
@@ -58,8 +56,6 @@ struct ProductCardEditorView: View {
         initialExpiresAt: Date?,
         primaryButtonTitle: String,
         showDeleteButton: Bool = false,
-        closeIcon: CoolinarIcon = .close,
-        onClose: (() -> Void)? = nil,
         onSave: @escaping (UUID?, Double, MeasurementUnit, Double?, UUID?, Date?) async -> Void,
         onDelete: (() async -> Void)? = nil,
         onMarkSpoiled: (() async -> Void)? = nil,
@@ -79,8 +75,6 @@ struct ProductCardEditorView: View {
         self.initialExpiresAt = initialExpiresAt
         self.primaryButtonTitle = primaryButtonTitle
         self.showDeleteButton = showDeleteButton
-        self.closeIcon = closeIcon
-        self.onClose = onClose
         self.onSave = onSave
         self.onDelete = onDelete
         self.onMarkSpoiled = onMarkSpoiled
@@ -258,29 +252,55 @@ struct ProductCardEditorView: View {
         a + (b - a) * t
     }
 
+    private var isTitleInNavBar: Bool {
+        scrollOffset >= lastExpandDistance + 44
+    }
+
+    private var isSaveButtonScrolledAway: Bool {
+        scrollOffset >= lastExpandDistance + 180
+    }
+
+    private func triggerSave() {
+        let pricePerStandard = Double(standardUnitPriceText.replacingOccurrences(of: ",", with: "."))
+        let pricePerBase: Double? = pricePerStandard.map { val in
+            product.baseUnit == .piece ? val : val / 1000.0
+        }
+        Task {
+            await onSave(
+                selectedVariantID,
+                quantityValue,
+                selectedUnit,
+                pricePerBase,
+                selectedPriceStoreID,
+                hasExpiration ? expirationDate : nil
+            )
+        }
+    }
+
     var body: some View {
         GeometryReader { geo in
             let safeTop = geo.safeAreaInsets.top
-            let heroHeight = max(230, min(300, geo.size.height * 0.36))
-            let topChromeHeight = safeTop + 52
-            let expandDistance = max(120, heroHeight - topChromeHeight)
+            let heroHeight = max(310, geo.size.height * 0.45)
+            let topChromeHeight = safeTop + 44
+            let expandDistance = max(140, heroHeight - topChromeHeight)
             let progress = min(max(scrollOffset / expandDistance, 0), 1)
             let isIconDocked = progress >= 0.99
             let cardMargin = lerp(14, 0, progress)
             let cardCorner = lerp(30, 0, progress)
-            let iconStartSize: CGFloat = 136
+            let iconStartSize: CGFloat = 144
             let iconEndSize: CGFloat = 52
             let currentIconSize = lerp(iconStartSize, iconEndSize, progress)
             let heroCenterX = geo.size.width / 2
             let heroCenterY = topChromeHeight + (heroHeight - topChromeHeight) / 2
-            let targetCenterX: CGFloat = 16 + iconEndSize / 2
+            // Иконка летит ВПРАВО в фиксированный правый слот шапки, текст слева не сдвигается
+            let targetCenterX = geo.size.width - 16 - iconEndSize / 2
             let targetCenterY: CGFloat = inlineIconFrame.midY > 0
                 ? inlineIconFrame.midY
                 : (topChromeHeight + 22 + iconEndSize / 2)
             let currentIconX = lerp(heroCenterX, targetCenterX, progress)
             let currentIconY = lerp(heroCenterY, targetCenterY, progress)
             let backdropOpacity = Double(max(0, 1 - progress * 1.15))
-            let navOpaqueOpacity = Double(min(max((progress - 0.80) / 0.20, 0), 1))
+            let navBarBackdropOpacity = Double(min(max((progress - 0.55) / 0.45, 0), 1))
 
             ZStack(alignment: .top) {
                 CoolinarTheme.warmBackground
@@ -327,22 +347,8 @@ struct ProductCardEditorView: View {
                                         }
                                     }
 
-                                // Шапка карточки: при раскрытии иконка приземляется сюда и скроллится ВМЕСТЕ с заголовком
-                                HStack(alignment: .center, spacing: lerp(0, 12, progress)) {
-                                    ProductIconView(
-                                        iconName: product.iconName,
-                                        category: product.category,
-                                        size: iconEndSize
-                                    )
-                                    .opacity(isIconDocked ? 1 : 0)
-                                    .frame(width: lerp(0, iconEndSize, progress), height: iconEndSize, alignment: .leading)
-                                    .clipped()
-                                    .onGeometryChange(for: CGRect.self) { proxy in
-                                        proxy.frame(in: .named("productCardSpace"))
-                                    } action: { newFrame in
-                                        inlineIconFrame = newFrame
-                                    }
-
+                                // Шапка карточки: текст закреплён слева и НЕ двигается; иконка прилетает справа и скроллится вверх вместе с заголовком
+                                HStack(alignment: .center, spacing: 12) {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(product.name)
                                             .font(.title3.weight(.bold))
@@ -358,7 +364,20 @@ struct ProductCardEditorView: View {
                                             .background(CoolinarTheme.neutralSoft, in: Capsule())
                                     }
 
-                                    Spacer(minLength: 0)
+                                    Spacer(minLength: 8)
+
+                                    ProductIconView(
+                                        iconName: product.iconName,
+                                        category: product.category,
+                                        size: iconEndSize
+                                    )
+                                    .opacity(isIconDocked ? 1 : 0)
+                                    .frame(width: iconEndSize, height: iconEndSize)
+                                    .onGeometryChange(for: CGRect.self) { proxy in
+                                        proxy.frame(in: .named("productCardSpace"))
+                                    } action: { newFrame in
+                                        inlineIconFrame = newFrame
+                                    }
                                 }
                                 .id("productCard.cardTop")
 
@@ -453,6 +472,20 @@ struct ProductCardEditorView: View {
                                 }
                                 .coolinarCardStyle()
                                 .id(FocusField.quantity)
+
+                                // Основная кнопка сохранения ВНУТРИ карточки (не закреплена снизу)
+                                Button {
+                                    triggerSave()
+                                } label: {
+                                    Text(primaryButtonTitle)
+                                        .font(.body.weight(.semibold))
+                                        .foregroundStyle(CoolinarTheme.accentForeground)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 14)
+                                        .background(CoolinarTheme.accent, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("productCard.saveButton")
 
                                 // Подсказка раскрытия в свёрнутом состоянии
                                 if progress < 0.35 {
@@ -743,7 +776,7 @@ struct ProductCardEditorView: View {
                                 y: lerp(8, 0, progress)
                             )
                             .padding(.horizontal, cardMargin)
-                            .padding(.bottom, lerp(12, 0, progress))
+                            .padding(.bottom, lerp(16, 0, progress) + 20)
                             .onGeometryChange(for: CGFloat.self) { proxy in
                                 proxy.size.height
                             } action: { newHeight in
@@ -757,6 +790,9 @@ struct ProductCardEditorView: View {
                         geometry.contentOffset.y + geometry.contentInsets.top
                     } action: { _, newOffset in
                         scrollOffset = newOffset
+                    }
+                    .onChange(of: expandDistance, initial: true) { _, newDist in
+                        lastExpandDistance = newDist
                     }
                     .onChange(of: focusedField) { _, newField in
                         guard let newField else { return }
@@ -786,109 +822,61 @@ struct ProductCardEditorView: View {
                     .allowsHitTesting(false)
                 }
 
-                // 4. Плавающий топ-бар (Закрыть / Назад и Удалить), переходящий в непрозрачный фон при скролле
-                VStack(spacing: 0) {
-                    Color.clear
-                        .frame(height: safeTop)
-                    HStack {
-                        Button {
-                            if let onClose {
-                                onClose()
-                            } else {
-                                dismiss()
-                            }
-                        } label: {
-                            CoolinarIconView(icon: closeIcon, size: CoolinarIconSize.control)
-                                .foregroundStyle(.primary)
-                                .frame(width: 38, height: 38)
-                                .background(
-                                    (colorScheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.76))
-                                        .opacity(Double(max(0, 1 - progress * 1.15))),
-                                    in: Circle()
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(closeIcon == .back ? "Назад" : "Закрыть")
-                        .accessibilityIdentifier("productCard.closeButton")
-
-                        Spacer()
-
-                        if showDeleteButton, onDelete != nil {
-                            Button(role: .destructive) {
-                                isShowingDeleteAlert = true
-                            } label: {
-                                CoolinarIconView(icon: .trash, size: CoolinarIconSize.control)
-                                    .foregroundStyle(CoolinarTheme.destructive)
-                                    .frame(width: 38, height: 38)
-                                    .background(
-                                        (colorScheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.76))
-                                            .opacity(Double(max(0, 1 - progress * 1.15))),
-                                        in: Circle()
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Убрать из запасов")
-                            .accessibilityIdentifier("productCard.deleteButton")
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(height: 52)
-                }
-                .background(CoolinarTheme.warmBackground.opacity(navOpaqueOpacity))
+                // 4. Непрозрачная подложка нативного топ-бара + статус-бара (как в RecipeDetailView)
+                Color.clear
+                    .frame(height: topChromeHeight)
+                    .background(CoolinarTheme.warmBackground.opacity(navBarBackdropOpacity))
+                    .allowsHitTesting(false)
             }
             .coordinateSpace(name: "productCardSpace")
             .ignoresSafeArea(edges: .top)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 0) {
-                    Divider()
-                        .opacity(Double(progress))
-                    HStack(spacing: 10) {
-                        Button {
-                            let pricePerStandard = Double(standardUnitPriceText.replacingOccurrences(of: ",", with: "."))
-                            let pricePerBase: Double? = pricePerStandard.map { val in
-                                product.baseUnit == .piece ? val : val / 1000.0
-                            }
-                            Task {
-                                await onSave(
-                                    selectedVariantID,
-                                    quantityValue,
-                                    selectedUnit,
-                                    pricePerBase,
-                                    selectedPriceStoreID,
-                                    hasExpiration ? expirationDate : nil
-                                )
-                            }
-                        } label: {
-                            Text(primaryButtonTitle)
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(CoolinarTheme.accentForeground)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                                .background(CoolinarTheme.accent, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("productCard.saveButton")
+        }
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(product.name)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .opacity(isTitleInNavBar ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.18), value: isTitleInNavBar)
+            }
 
-                        if focusedField != nil {
-                            Button("Готово") {
-                                focusedField = nil
-                                CoolinarKeyboard.dismiss()
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 14)
-                            .background(CoolinarTheme.neutralSoft, in: Capsule())
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                            .accessibilityIdentifier("productCard.keyboardDoneButton")
-                        }
+            if isSaveButtonScrolledAway {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Сохранить") {
+                        triggerSave()
                     }
-                    .animation(.snappy(duration: 0.2), value: focusedField != nil)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, 10)
+                    .fontWeight(.semibold)
                 }
-                .background(CoolinarTheme.warmBackground)
+            }
+
+            if showDeleteButton, onDelete != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .destructive) {
+                        isShowingDeleteAlert = true
+                    } label: {
+                        CoolinarIconView(icon: .trash, size: CoolinarIconSize.toolbar)
+                            .foregroundStyle(CoolinarTheme.destructive)
+                    }
+                    .accessibilityLabel("Убрать из запасов")
+                    .accessibilityIdentifier("productCard.deleteButton")
+                }
+            }
+
+            if focusedField != nil {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Готово") {
+                        focusedField = nil
+                        CoolinarKeyboard.dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .accessibilityIdentifier("productCard.keyboardDoneButton")
+                }
             }
         }
         .alert("Убрать «\(product.name)»?", isPresented: $isShowingDeleteAlert) {

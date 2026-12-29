@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-struct FridgeProductDisplayItem: Identifiable, Equatable {
+struct FridgeProductDisplayItem: Identifiable, Hashable {
     let fridgeItem: FridgeItem
     let product: Product
     let variant: ProductVariant?
