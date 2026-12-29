@@ -1,7 +1,11 @@
 import SwiftUI
 
-/// Интерактивный выбор категории блюда: 3 минималистичные карточки-диорамы
-/// («Терраса», «Очаг», «Огород») с балансом 4 + 4 + 4 и подписями строго под полками.
+/// Интерактивный выбор категории блюда — 4-ярусная скандинавская кулинарная сцена
+/// в едином архитектурном стиле с кухней способов готовки:
+/// - Верхняя полка: «Салаты» и «Веган» (с зелёной веткой) слева, «Другое» справа
+/// - Средний ярус: встроенная печка («Выпечка») слева, кран с полкой («Напитки») справа
+/// - Столешница (3 + 1 + 2): гриль («Мясо», «Птица», «Рыба»), плита («Супы»), гарнитур («Завтраки», «Гарниры»)
+/// - Нижний гарнитур: шкафы под грилем/плитой и встроенный стеклянный холодильник («Десерты»)
 struct DiningTableCategoryPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.coolinarAccent) private var sectionAccent
@@ -14,7 +18,7 @@ struct DiningTableCategoryPickerSheet: View {
                     Text("Что это за блюдо?")
                         .font(.title2.weight(.bold))
                         .foregroundStyle(.primary)
-                    Text("Выберите блюдо по настроению и разделу.")
+                    Text("Нажмите на нужное блюдо на кухне.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -22,7 +26,6 @@ struct DiningTableCategoryPickerSheet: View {
                 .padding(.horizontal)
 
                 DiningTableFlatScene(selected: $selected)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.horizontal)
 
                 HStack(spacing: 8) {
@@ -34,6 +37,8 @@ struct DiningTableCategoryPickerSheet: View {
                     Spacer()
                 }
                 .padding(.horizontal)
+
+                Spacer(minLength: 4)
 
                 Button {
                     dismiss()
@@ -63,161 +68,416 @@ struct DiningTableCategoryPickerSheet: View {
     }
 }
 
-// MARK: - Three Minimalist Atmosphere Diorama Cards (Терраса, Очаг, Огород)
+// MARK: - 4-Tier Scandinavian Culinary Category Scene
 
 private struct DiningTableFlatScene: View {
     @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.colorScheme) private var colorScheme
     @Binding var selected: RecipeCategory
 
-    private struct DioramaItem: Identifiable {
-        let category: RecipeCategory
-        let label: String
-        let useShelfAsset: Bool
-        let maxWidth: CGFloat
-        let maxHeight: CGFloat
-        let shadowWidth: CGFloat
-        /// Прозрачное поле снизу в 512×512 PNG (0 для плотно обрезанных фронтальных `illus_shelf_*`)
-        let bottomGapFraction: CGFloat
-        var id: RecipeCategory { category }
-    }
+    private let wallTop = Color(
+        light: Color(red: 0.965, green: 0.960, blue: 0.950),
+        dark: Color(red: 0.128, green: 0.128, blue: 0.125)
+    )
+    private let wallBottom = Color(
+        light: Color(red: 0.916, green: 0.910, blue: 0.896),
+        dark: Color(red: 0.092, green: 0.092, blue: 0.090)
+    )
+    private let tileLine = Color(
+        light: Color.black.opacity(0.042),
+        dark: Color.white.opacity(0.042)
+    )
+    private let oakTopBack = Color(
+        light: Color(red: 0.725, green: 0.610, blue: 0.475),
+        dark: Color(red: 0.285, green: 0.232, blue: 0.180)
+    )
+    private let oakTopFront = Color(
+        light: Color(red: 0.855, green: 0.750, blue: 0.620),
+        dark: Color(red: 0.395, green: 0.322, blue: 0.252)
+    )
+    private let oakEdgeTop = Color(
+        light: Color(red: 0.740, green: 0.625, blue: 0.490),
+        dark: Color(red: 0.295, green: 0.238, blue: 0.185)
+    )
+    private let oakEdgeBottom = Color(
+        light: Color(red: 0.610, green: 0.495, blue: 0.368),
+        dark: Color(red: 0.215, green: 0.172, blue: 0.132)
+    )
+    private let stoneBack = Color(
+        light: Color(red: 0.828, green: 0.824, blue: 0.812),
+        dark: Color(red: 0.195, green: 0.196, blue: 0.194)
+    )
+    private let stoneFront = Color(
+        light: Color(red: 0.918, green: 0.914, blue: 0.904),
+        dark: Color(red: 0.275, green: 0.276, blue: 0.273)
+    )
+    private let stoneEdgeTop = Color(
+        light: Color(red: 0.855, green: 0.850, blue: 0.838),
+        dark: Color(red: 0.220, green: 0.220, blue: 0.218)
+    )
+    private let stoneEdgeBottom = Color(
+        light: Color(red: 0.760, green: 0.755, blue: 0.742),
+        dark: Color(red: 0.155, green: 0.156, blue: 0.154)
+    )
+    private let golaRailColor = Color(
+        light: Color(red: 0.790, green: 0.785, blue: 0.774),
+        dark: Color(red: 0.105, green: 0.106, blue: 0.104)
+    )
+    private let cabinetTop = Color(
+        light: Color(red: 0.922, green: 0.918, blue: 0.910),
+        dark: Color(red: 0.175, green: 0.176, blue: 0.174)
+    )
+    private let cabinetBottom = Color(
+        light: Color(red: 0.865, green: 0.861, blue: 0.852),
+        dark: Color(red: 0.128, green: 0.130, blue: 0.128)
+    )
+    private let cabinetBorder = Color(
+        light: Color(red: 0.795, green: 0.790, blue: 0.778),
+        dark: Color(red: 0.245, green: 0.248, blue: 0.244)
+    )
+    private let plinthColor = Color(
+        light: Color(red: 0.720, green: 0.715, blue: 0.702),
+        dark: Color(red: 0.085, green: 0.086, blue: 0.085)
+    )
 
-    private let shelfTopHeight: CGFloat = 15
+    // Геометрия ярусов
+    private let shelfTopHeight: CGFloat = 14
     private let shelfEdgeHeight: CGFloat = 8
-    private let shelfLabelHeight: CGFloat = 18
+    private let shelfLabelHeight: CGFloat = 16
     private let shelfLabelGap: CGFloat = 4
 
-    // 1. Терраса — 4 готовых фронтальных 3D-рендера
-    private let terraceItems: [DioramaItem] = [
-        DioramaItem(category: .breakfast, label: "Завтраки", useShelfAsset: true, maxWidth: 68, maxHeight: 40, shadowWidth: 52, bottomGapFraction: 0),
-        DioramaItem(category: .breadBaking, label: "Выпечка", useShelfAsset: true, maxWidth: 68, maxHeight: 38, shadowWidth: 54, bottomGapFraction: 0),
-        DioramaItem(category: .desserts, label: "Десерты", useShelfAsset: true, maxWidth: 64, maxHeight: 44, shadowWidth: 48, bottomGapFraction: 0),
-        DioramaItem(category: .drinks, label: "Напитки", useShelfAsset: true, maxWidth: 46, maxHeight: 54, shadowWidth: 32, bottomGapFraction: 0)
-    ]
-
-    // 2. Очаг — пока текущие 3/4 миниатюры с точной компенсацией нижнего отступа
-    private let hearthItems: [DioramaItem] = [
-        DioramaItem(category: .soups, label: "Супы", useShelfAsset: false, maxWidth: 56, maxHeight: 56, shadowWidth: 36, bottomGapFraction: 0.137),
-        DioramaItem(category: .mainMeat, label: "Мясо", useShelfAsset: false, maxWidth: 62, maxHeight: 62, shadowWidth: 44, bottomGapFraction: 0.195),
-        DioramaItem(category: .mainPoultry, label: "Птица", useShelfAsset: false, maxWidth: 62, maxHeight: 62, shadowWidth: 46, bottomGapFraction: 0.193),
-        DioramaItem(category: .mainFishSeafood, label: "Рыба", useShelfAsset: false, maxWidth: 62, maxHeight: 62, shadowWidth: 44, bottomGapFraction: 0.197)
-    ]
-
-    // 3. Огород — пока текущие 3/4 миниатюры с точной компенсацией нижнего отступа
-    private let gardenItems: [DioramaItem] = [
-        DioramaItem(category: .saladsAndAppetizers, label: "Салаты", useShelfAsset: false, maxWidth: 60, maxHeight: 60, shadowWidth: 42, bottomGapFraction: 0.184),
-        DioramaItem(category: .mainVegetarian, label: "Веган", useShelfAsset: false, maxWidth: 60, maxHeight: 60, shadowWidth: 44, bottomGapFraction: 0.189),
-        DioramaItem(category: .sidesSauces, label: "Гарниры", useShelfAsset: false, maxWidth: 62, maxHeight: 62, shadowWidth: 44, bottomGapFraction: 0.191),
-        DioramaItem(category: .other, label: "Другое", useShelfAsset: false, maxWidth: 60, maxHeight: 60, shadowWidth: 40, bottomGapFraction: 0.207)
-    ]
+    private let counterTopHeight: CGFloat = 34
+    private let counterEdgeHeight: CGFloat = 10
+    private let golaRailHeight: CGFloat = 21
+    private let counterLabelHeight: CGFloat = 16
 
     var body: some View {
-        VStack(spacing: 12) {
-            dioramaCard(
-                title: "Терраса",
-                dotColor: Color(red: 0.88, green: 0.67, blue: 0.36),
-                items: terraceItems,
-                slotHeight: 56,
-                shelfTopColors: (
-                    Color(light: Color(red: 0.74, green: 0.62, blue: 0.48), dark: Color(red: 0.30, green: 0.24, blue: 0.18)),
-                    Color(light: Color(red: 0.87, green: 0.77, blue: 0.63), dark: Color(red: 0.41, green: 0.33, blue: 0.25))
-                ),
-                shelfEdgeColors: (
-                    Color(light: Color(red: 0.76, green: 0.64, blue: 0.50), dark: Color(red: 0.31, green: 0.25, blue: 0.19)),
-                    Color(light: Color(red: 0.62, green: 0.50, blue: 0.37), dark: Color(red: 0.22, green: 0.17, blue: 0.13))
-                ),
-                borderColor: Color(light: Color(red: 0.86, green: 0.80, blue: 0.72), dark: Color.white.opacity(0.09))
-            ) {
-                terraceBackground
-            }
+        VStack(spacing: 0) {
+            // 1. Верхняя полка (Салаты + Веган на волнистой зелёной ветке, Другое справа)
+            topBranchShelfSection
+                .padding(.horizontal, 14)
+                .padding(.top, 16)
 
-            dioramaCard(
-                title: "Очаг",
-                dotColor: Color(red: 0.90, green: 0.45, blue: 0.24),
-                items: hearthItems,
-                slotHeight: 56,
-                shelfTopColors: (
-                    Color(light: Color(red: 0.46, green: 0.45, blue: 0.44), dark: Color(red: 0.22, green: 0.21, blue: 0.21)),
-                    Color(light: Color(red: 0.58, green: 0.57, blue: 0.55), dark: Color(red: 0.30, green: 0.29, blue: 0.28))
-                ),
-                shelfEdgeColors: (
-                    Color(light: Color(red: 0.40, green: 0.39, blue: 0.38), dark: Color(red: 0.18, green: 0.17, blue: 0.17)),
-                    Color(light: Color(red: 0.29, green: 0.28, blue: 0.27), dark: Color(red: 0.11, green: 0.11, blue: 0.11))
-                ),
-                borderColor: Color(light: Color(red: 0.79, green: 0.76, blue: 0.73), dark: Color.white.opacity(0.09))
-            ) {
-                hearthBackground
-            }
+            Spacer(minLength: 14)
 
-            dioramaCard(
-                title: "Огород",
-                dotColor: Color(red: 0.42, green: 0.64, blue: 0.38),
-                items: gardenItems,
-                slotHeight: 56,
-                shelfTopColors: (
-                    Color(light: Color(red: 0.66, green: 0.54, blue: 0.40), dark: Color(red: 0.26, green: 0.21, blue: 0.16)),
-                    Color(light: Color(red: 0.79, green: 0.67, blue: 0.52), dark: Color(red: 0.35, green: 0.28, blue: 0.21))
-                ),
-                shelfEdgeColors: (
-                    Color(light: Color(red: 0.67, green: 0.54, blue: 0.40), dark: Color(red: 0.26, green: 0.20, blue: 0.15)),
-                    Color(light: Color(red: 0.53, green: 0.41, blue: 0.29), dark: Color(red: 0.18, green: 0.14, blue: 0.10))
-                ),
-                borderColor: Color(light: Color(red: 0.78, green: 0.82, blue: 0.74), dark: Color.white.opacity(0.09))
-            ) {
-                gardenBackground
-            }
+            // 2. Средний ярус: встроенная печка (Выпечка) + кран над полкой (Напитки)
+            ovenAndFaucetSection
+                .padding(.horizontal, 14)
+
+            Spacer(minLength: 16)
+
+            // 3 + 4. Основная столешница (гриль 3 + плита 1 + гарнитур 2) + нижний шкаф и холодильник (Десерты)
+            lowerKitchenUnit
+                .padding(.horizontal, 8)
+                .padding(.bottom, 10)
         }
+        .background {
+            ZStack {
+                LinearGradient(
+                    colors: [wallTop, wallBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                // Деликатный скандинавский плиточный фартук в рабочей зоне
+                Canvas { context, size in
+                    let stepX: CGFloat = 26
+                    let stepY: CGFloat = 24
+                    var path = Path()
+                    var x: CGFloat = stepX
+                    while x < size.width {
+                        path.move(to: CGPoint(x: x, y: size.height * 0.28))
+                        path.addLine(to: CGPoint(x: x, y: size.height * 0.69))
+                        x += stepX
+                    }
+                    var y: CGFloat = size.height * 0.30
+                    while y < size.height * 0.69 {
+                        path.move(to: CGPoint(x: 0, y: y))
+                        path.addLine(to: CGPoint(x: size.width, y: y))
+                        y += stepY
+                    }
+                    context.stroke(path, with: .color(tileLine), lineWidth: 0.75)
+                }
+                RadialGradient(
+                    colors: [Color.white.opacity(colorScheme == .dark ? 0.06 : 0.44), .clear],
+                    center: .top,
+                    startRadius: 10,
+                    endRadius: 300
+                )
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .stroke(cabinetBorder.opacity(0.65), lineWidth: 1)
+        )
     }
 
-    // MARK: - Diorama Card Builder
+    // MARK: - Tier 1: Top Shelf with Wavy Green Branch (Салаты, Веган | Другое)
 
-    private func dioramaCard<Background: View>(
-        title: String,
-        dotColor: Color,
-        items: [DioramaItem],
-        slotHeight: CGFloat,
-        shelfTopColors: (Color, Color),
-        shelfEdgeColors: (Color, Color),
-        borderColor: Color,
-        @ViewBuilder background: () -> Background
-    ) -> some View {
+    private var topBranchShelfSection: some View {
         let labelBand = shelfLabelHeight + shelfLabelGap
         let baseSpacer = shelfEdgeHeight + labelBand + 5 - shelfLabelHeight
 
-        return VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(dotColor)
-                    .frame(width: 5.5, height: 5.5)
-                Text(title.uppercased())
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(0.8)
-                    .foregroundStyle(.secondary)
-                Spacer()
+        return ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                ZStack(alignment: .top) {
+                    CoolinarPerspectiveSurface(topInset: 9)
+                        .fill(
+                            LinearGradient(
+                                colors: [oakTopBack, oakTopFront],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(height: shelfTopHeight)
+
+                    CoolinarPerspectiveSurface(topInset: 9)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.black.opacity(colorScheme == .dark ? 0.34 : 0.14), .clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(height: 5)
+                }
+                .frame(height: shelfTopHeight)
+
+                VStack(spacing: 0) {
+                    Rectangle()
+                        .fill(Color.white.opacity(colorScheme == .dark ? 0.14 : 0.42))
+                        .frame(height: 1)
+                    LinearGradient(
+                        colors: [oakEdgeTop, oakEdgeBottom],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: shelfEdgeHeight - 1)
+                }
+                .clipShape(
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 1,
+                        bottomLeadingRadius: 3.5,
+                        bottomTrailingRadius: 3.5,
+                        topTrailingRadius: 1,
+                        style: .continuous
+                    )
+                )
+                .shadow(
+                    color: .black.opacity(colorScheme == .dark ? 0.50 : 0.20),
+                    radius: 6,
+                    y: 4
+                )
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 11)
+            .padding(.bottom, labelBand)
+            .overlay(alignment: .bottomLeading) {
+                // Волнистая зелёная ветка под левыми 2/3 полки («Салаты» и «Веган»)
+                WavyGreenBranchView(isDark: colorScheme == .dark)
+                    .frame(height: 22)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, labelBand - 5)
+                    .allowsHitTesting(false)
+            }
 
-            Spacer(minLength: 4)
+            // 3 равные колонки: Салаты | Веган | Другое
+            HStack(alignment: .bottom, spacing: 2) {
+                shelfCategoryButton(
+                    .saladsAndAppetizers,
+                    label: "Салаты",
+                    useShelfAsset: false,
+                    maxWidth: 48,
+                    maxHeight: 48,
+                    shadowWidth: 34,
+                    bottomGapFraction: 0.184,
+                    baseSpacer: baseSpacer
+                )
+                shelfCategoryButton(
+                    .mainVegetarian,
+                    label: "Веган",
+                    useShelfAsset: false,
+                    maxWidth: 48,
+                    maxHeight: 48,
+                    shadowWidth: 34,
+                    bottomGapFraction: 0.189,
+                    baseSpacer: baseSpacer
+                )
+                shelfCategoryButton(
+                    .other,
+                    label: "Другое",
+                    useShelfAsset: false,
+                    maxWidth: 48,
+                    maxHeight: 48,
+                    shadowWidth: 32,
+                    bottomGapFraction: 0.207,
+                    baseSpacer: baseSpacer
+                )
+            }
+            .padding(.horizontal, 12)
+        }
+    }
 
+    // MARK: - Tier 2: Wall Bread Oven (Выпечка) + Wall Faucet & Shelf (Напитки)
+
+    private var ovenAndFaucetSection: some View {
+        HStack(alignment: .bottom, spacing: 14) {
+            builtInBreadOvenUnit
+                .frame(maxWidth: .infinity)
+
+            faucetDrinksUnit
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var builtInBreadOvenUnit: some View {
+        let isSelected = selected == .breadBaking
+        let breadGlow = RecipeCategory.breadBaking.adaptivePalette.glowColor
+
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+                selected = .breadBaking
+            }
+        } label: {
+            ZStack {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(breadGlow.opacity(colorScheme == .dark ? 0.36 : 0.28))
+                        .blur(radius: 10)
+                }
+
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(light: Color(red: 0.30, green: 0.285, blue: 0.27), dark: Color(red: 0.20, green: 0.19, blue: 0.18)),
+                                Color(light: Color(red: 0.20, green: 0.19, blue: 0.18), dark: Color(red: 0.125, green: 0.12, blue: 0.115))
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay {
+                        VStack(spacing: 0) {
+                            // Арочная топка печки с тёплым свечением и хлебом на каменном поду
+                            ZStack(alignment: .bottom) {
+                                UnevenRoundedRectangle(
+                                    topLeadingRadius: 28,
+                                    bottomLeadingRadius: 2,
+                                    bottomTrailingRadius: 2,
+                                    topTrailingRadius: 28,
+                                    style: .continuous
+                                )
+                                .fill(Color(red: 0.11, green: 0.085, blue: 0.068))
+                                .overlay {
+                                    RadialGradient(
+                                        colors: [
+                                            Color(red: 1.0, green: 0.62, blue: 0.24)
+                                                .opacity(isSelected ? 0.85 : 0.42),
+                                            Color(red: 0.72, green: 0.34, blue: 0.10)
+                                                .opacity(isSelected ? 0.45 : 0.16),
+                                            .clear
+                                        ],
+                                        center: UnitPoint(x: 0.5, y: 0.30),
+                                        startRadius: 4,
+                                        endRadius: 56
+                                    )
+                                    .clipShape(
+                                        UnevenRoundedRectangle(
+                                            topLeadingRadius: 28,
+                                            bottomLeadingRadius: 2,
+                                            bottomTrailingRadius: 2,
+                                            topTrailingRadius: 28,
+                                            style: .continuous
+                                        )
+                                    )
+                                }
+                                .overlay(alignment: .bottom) {
+                                    // Каменный под внутри печи
+                                    Rectangle()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [Color(red: 0.46, green: 0.41, blue: 0.36), Color(red: 0.30, green: 0.26, blue: 0.22)],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                        .frame(height: 6)
+                                }
+
+                                // Фронтальный каравай и круассан внутри печки
+                                Ellipse()
+                                    .fill(Color.black.opacity(0.55))
+                                    .frame(width: 66, height: 6)
+                                    .blur(radius: 2.5)
+                                    .offset(y: -4)
+
+                                Image(RecipeCategory.breadBaking.shelfSceneAssetName)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(maxWidth: 78, maxHeight: 38, alignment: .bottom)
+                                    .scaleEffect(isSelected ? 1.08 : 1.0, anchor: .bottom)
+                                    .offset(y: isSelected ? -6 : -4)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.top, 9)
+
+                            // Нижний порожек печки с подписью
+                            Text("Выпечка")
+                                .font(.system(size: 9.5, weight: isSelected ? .bold : .medium))
+                                .lineLimit(1)
+                                .padding(.horizontal, isSelected ? 7 : 3)
+                                .frame(height: 15)
+                                .background(
+                                    isSelected ? sectionAccent.accent : Color.clear,
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(isSelected ? sectionAccent.foreground : Color.white.opacity(0.86))
+                                .frame(height: 21)
+                        }
+                    }
+                    .frame(height: 84)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(
+                                isSelected ? sectionAccent.accent : Color.black.opacity(0.40),
+                                lineWidth: isSelected ? 2 : 1
+                            )
+                    )
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.50 : 0.16), radius: 5, y: 3)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(RecipeCategory.breadBaking.localizedTitle)
+    }
+
+    private var faucetDrinksUnit: some View {
+        let isSelected = selected == .drinks
+        let drinksGlow = RecipeCategory.drinks.adaptivePalette.glowColor
+        let labelBand = shelfLabelHeight + shelfLabelGap
+
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+                selected = .drinks
+            }
+        } label: {
             ZStack(alignment: .bottom) {
-                // Полка в лёгкой 3/4-перспективе с тенью на стене и фаской
+                // Полка под краном
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {
-                        CoolinarPerspectiveSurface(topInset: 9)
+                        CoolinarPerspectiveSurface(topInset: 8)
                             .fill(
                                 LinearGradient(
-                                    colors: [shelfTopColors.0, shelfTopColors.1],
+                                    colors: [oakTopBack, oakTopFront],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
                             )
                             .frame(height: shelfTopHeight)
 
-                        CoolinarPerspectiveSurface(topInset: 9)
+                        CoolinarPerspectiveSurface(topInset: 8)
                             .fill(
                                 LinearGradient(
-                                    colors: [Color.black.opacity(colorScheme == .dark ? 0.36 : 0.14), .clear],
+                                    colors: [Color.black.opacity(colorScheme == .dark ? 0.34 : 0.14), .clear],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
@@ -228,10 +488,10 @@ private struct DiningTableFlatScene: View {
 
                     VStack(spacing: 0) {
                         Rectangle()
-                            .fill(Color.white.opacity(colorScheme == .dark ? 0.14 : 0.40))
+                            .fill(Color.white.opacity(colorScheme == .dark ? 0.14 : 0.42))
                             .frame(height: 1)
                         LinearGradient(
-                            colors: [shelfEdgeColors.0, shelfEdgeColors.1],
+                            colors: [oakEdgeTop, oakEdgeBottom],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -247,77 +507,589 @@ private struct DiningTableFlatScene: View {
                         )
                     )
                     .shadow(
-                        color: .black.opacity(colorScheme == .dark ? 0.52 : 0.22),
+                        color: .black.opacity(colorScheme == .dark ? 0.50 : 0.20),
                         radius: 6,
                         y: 4
                     )
                 }
-                .padding(.horizontal, 10)
                 .padding(.bottom, labelBand)
 
-                // 4 строго равные колонки (25% каждая), подписи строго ПОД полкой
-                HStack(alignment: .bottom, spacing: 2) {
-                    ForEach(items) { item in
-                        dioramaButton(item, slotHeight: slotHeight, baseSpacer: baseSpacer)
+                // Кран + стакан строго под носиком крана + подпись под полкой
+                VStack(spacing: 0) {
+                    WallFaucetView(isActive: isSelected)
+                        .frame(width: 64, height: 26)
+                        .padding(.bottom, 2)
+
+                    ZStack(alignment: .bottom) {
+                        if isSelected {
+                            Ellipse()
+                                .fill(drinksGlow)
+                                .frame(width: 48, height: 48)
+                                .blur(radius: 12)
+                                .opacity(colorScheme == .dark ? 0.56 : 0.46)
+                                .offset(y: -4)
+                        }
+
+                        Ellipse()
+                            .fill(Color.black.opacity(colorScheme == .dark ? (isSelected ? 0.36 : 0.60) : (isSelected ? 0.18 : 0.34)))
+                            .frame(width: isSelected ? 30 : 34, height: 5.5)
+                            .blur(radius: isSelected ? 3.5 : 2.2)
+                            .offset(y: 2)
+
+                        Image(RecipeCategory.drinks.shelfSceneAssetName)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: 44, maxHeight: 46, alignment: .bottom)
+                            .scaleEffect(isSelected ? 1.09 : 1.0, anchor: .bottom)
+                            .offset(y: isSelected ? -4 : 0)
                     }
+                    .frame(height: 48, alignment: .bottom)
+
+                    Color.clear
+                        .frame(height: shelfEdgeHeight + 5 + shelfLabelGap)
+
+                    Text("Напитки")
+                        .font(.system(size: 9.5, weight: isSelected ? .bold : .medium))
+                        .lineLimit(1)
+                        .padding(.horizontal, isSelected ? 7 : 2)
+                        .frame(height: shelfLabelHeight)
+                        .background(
+                            isSelected ? sectionAccent.accent : Color.clear,
+                            in: Capsule()
+                        )
+                        .foregroundStyle(isSelected ? sectionAccent.foreground : .secondary)
                 }
-                .padding(.horizontal, 12)
             }
-            .padding(.bottom, 9)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            background()
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(borderColor, lineWidth: 1)
-        )
+        .buttonStyle(.plain)
+        .accessibilityLabel(RecipeCategory.drinks.localizedTitle)
     }
 
-    private func dioramaButton(
-        _ item: DioramaItem,
-        slotHeight: CGFloat,
-        baseSpacer: CGFloat
-    ) -> some View {
-        let isSelected = selected == item.category
-        let glow = item.category.adaptivePalette.glowColor
-        let assetName = item.useShelfAsset ? item.category.shelfSceneAssetName : item.category.illustrationAssetName
-        let baseDrop = item.bottomGapFraction * item.maxHeight
+    // MARK: - Tier 3 + 4: Countertop (Grill 3 + Burner 1 + Counter 2) + Lower Cabinet & Built-In Fridge
+
+    private var lowerKitchenUnit: some View {
+        let baseLiftFromBottom = golaRailHeight + counterEdgeHeight + 9
+        let labelBottomPadding = (golaRailHeight - counterLabelHeight) / 2
+        let baseSpacer = baseLiftFromBottom - (labelBottomPadding + counterLabelHeight)
+
+        return VStack(spacing: 0) {
+            // Столешница + встроенный гриль + 1 конфорка + Gola-рейка с 6 подписями
+            ZStack(alignment: .bottom) {
+                VStack(spacing: 0) {
+                    ZStack(alignment: .bottom) {
+                        CoolinarPerspectiveSurface(topInset: 10)
+                            .fill(
+                                LinearGradient(
+                                    colors: [stoneBack, stoneFront],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(height: counterTopHeight)
+
+                        VStack {
+                            CoolinarPerspectiveSurface(topInset: 10)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color.black.opacity(colorScheme == .dark ? 0.34 : 0.12), .clear],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                                .frame(height: 8)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(height: counterTopHeight)
+
+                        // Встроенный гриль (колонки 0–2 = 50%) и одиночная конфорка (колонка 3 = 16.7%)
+                        GeometryReader { geo in
+                            let innerW = geo.size.width - 6
+                            let colW = innerW / 6.0
+                            let grillW = colW * 3 - 4
+                            let grillCenterX = 3 + colW * 1.5
+                            let burnerW = colW - 2
+                            let burnerCenterX = 3 + colW * 3.5
+
+                            builtInGrillZone(width: grillW)
+                                .position(x: grillCenterX, y: counterTopHeight / 2 + 1)
+
+                            singleBurnerZone(width: burnerW)
+                                .position(x: burnerCenterX, y: counterTopHeight / 2 + 1)
+                        }
+                        .frame(height: counterTopHeight)
+                    }
+                    .frame(height: counterTopHeight)
+
+                    // Передний свес столешницы
+                    VStack(spacing: 0) {
+                        Rectangle()
+                            .fill(Color.white.opacity(colorScheme == .dark ? 0.16 : 0.65))
+                            .frame(height: 1)
+                        LinearGradient(
+                            colors: [stoneEdgeTop, stoneEdgeBottom],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: counterEdgeHeight - 1)
+                    }
+                    .clipShape(
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 1,
+                            bottomLeadingRadius: 3,
+                            bottomTrailingRadius: 3,
+                            topTrailingRadius: 1,
+                            style: .continuous
+                        )
+                    )
+                    .shadow(
+                        color: .black.opacity(colorScheme == .dark ? 0.45 : 0.16),
+                        radius: 4,
+                        y: 2
+                    )
+                    .zIndex(2)
+
+                    // Утопленная Gola-рейка под 6 подписей
+                    ZStack(alignment: .top) {
+                        golaRailColor
+                        LinearGradient(
+                            colors: [Color.black.opacity(colorScheme == .dark ? 0.42 : 0.16), .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 6)
+                    }
+                    .frame(height: golaRailHeight)
+                    .padding(.horizontal, 3)
+                }
+
+                // 6 строго равных колонок (по 16.67%): Мясо, Птица, Рыба | Супы | Завтраки, Гарниры
+                HStack(alignment: .bottom, spacing: 0) {
+                    counterCategoryButton(.mainMeat, label: "Мясо", useShelfAsset: false, maxWidth: 46, maxHeight: 46, shadowWidth: 32, bottomGapFraction: 0.195, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterCategoryButton(.mainPoultry, label: "Птица", useShelfAsset: false, maxWidth: 46, maxHeight: 46, shadowWidth: 34, bottomGapFraction: 0.193, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterCategoryButton(.mainFishSeafood, label: "Рыба", useShelfAsset: false, maxWidth: 46, maxHeight: 46, shadowWidth: 32, bottomGapFraction: 0.197, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterCategoryButton(.soups, label: "Супы", useShelfAsset: false, maxWidth: 44, maxHeight: 44, shadowWidth: 28, bottomGapFraction: 0.137, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterCategoryButton(.breakfast, label: "Завтрак", useShelfAsset: true, maxWidth: 48, maxHeight: 30, shadowWidth: 36, bottomGapFraction: 0, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterCategoryButton(.sidesSauces, label: "Гарниры", useShelfAsset: false, maxWidth: 46, maxHeight: 46, shadowWidth: 32, bottomGapFraction: 0.191, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                }
+                .padding(.horizontal, 3)
+                .zIndex(5)
+            }
+
+            // Нижний гарнитур: шкафчики с вентиляцией под грилем/плитой + встроенный холодильник под завтраком
+            GeometryReader { geo in
+                let outerPad: CGFloat = 6
+                let gap: CGFloat = 6
+                let innerWidth = geo.size.width - outerPad * 2
+                let fridgeWidth = max(108, innerWidth * 0.355)
+                let leftTotal = innerWidth - fridgeWidth - gap
+                let grillDoorWidth = max(56, leftTotal * 0.62)
+                let stoveDoorWidth = max(36, leftTotal - grillDoorWidth - gap)
+
+                VStack(spacing: 0) {
+                    HStack(spacing: gap) {
+                        cabinetDoor(handleOnTrailing: true, showVents: true)
+                            .frame(width: grillDoorWidth, height: 96)
+
+                        cabinetDoor(handleOnTrailing: false, showVents: false)
+                            .frame(width: stoveDoorWidth, height: 96)
+
+                        builtInFridgeUnit
+                            .frame(width: fridgeWidth, height: 96)
+                    }
+                    .padding(.horizontal, outerPad)
+                    .padding(.top, 5)
+                    .padding(.bottom, 6)
+
+                    // Нижний цоколь
+                    ZStack(alignment: .top) {
+                        plinthColor
+                        Rectangle()
+                            .fill(Color.black.opacity(0.22))
+                            .frame(height: 1.5)
+                    }
+                    .frame(height: 11)
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+            }
+            .frame(height: 118)
+            .background(
+                LinearGradient(
+                    colors: [cabinetTop, cabinetBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .clipShape(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 0,
+                    bottomLeadingRadius: 22,
+                    bottomTrailingRadius: 22,
+                    topTrailingRadius: 0,
+                    style: .continuous
+                )
+            )
+            .padding(.horizontal, 3)
+        }
+    }
+
+    // MARK: - Flush Built-In Grill & Single Induction Burner
+
+    private func builtInGrillZone(width: CGFloat) -> some View {
+        let height: CGFloat = 24
+        let isGrillActive = selected == .mainMeat || selected == .mainPoultry || selected == .mainFishSeafood
+
+        return ZStack {
+            CoolinarPerspectiveSurface(topInset: 4)
+                .fill(Color.black.opacity(colorScheme == .dark ? 0.72 : 0.42))
+                .frame(width: width + 2, height: height + 2)
+
+            CoolinarPerspectiveSurface(topInset: 4)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.14, green: 0.125, blue: 0.12),
+                            Color(red: 0.08, green: 0.075, blue: 0.075)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(width: width, height: height)
+                .overlay {
+                    // Тёплый жар углей под решёткой гриля
+                    CoolinarPerspectiveSurface(topInset: 4)
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    Color(red: 1.0, green: 0.42, blue: 0.18)
+                                        .opacity(isGrillActive ? 0.62 : 0.24),
+                                    .clear
+                                ],
+                                center: .center,
+                                startRadius: 2,
+                                endRadius: width * 0.48
+                            )
+                        )
+                }
+                .overlay {
+                    // Параллельные чугунные прутья решётки гриля
+                    Canvas { context, size in
+                        let bars = 12
+                        var path = Path()
+                        for i in 1..<bars {
+                            let t = CGFloat(i) / CGFloat(bars)
+                            let topX = 4 + (size.width - 8) * t
+                            let botX = size.width * t
+                            path.move(to: CGPoint(x: topX, y: 1))
+                            path.addLine(to: CGPoint(x: botX, y: size.height - 1))
+                        }
+                        context.stroke(path, with: .color(Color.black.opacity(0.65)), lineWidth: 1.4)
+                        context.stroke(path, with: .color(Color.white.opacity(0.14)), lineWidth: 0.5)
+                    }
+                    .clipShape(CoolinarPerspectiveSurface(topInset: 4))
+                }
+                .overlay {
+                    CoolinarPerspectiveSurface(topInset: 4)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.60), Color.white.opacity(0.24)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.9
+                        )
+                }
+        }
+        .frame(width: width, height: height)
+    }
+
+    private func singleBurnerZone(width: CGFloat) -> some View {
+        let height: CGFloat = 24
+        let isSoupActive = selected == .soups
+
+        return ZStack {
+            CoolinarPerspectiveSurface(topInset: 2.5)
+                .fill(Color.black.opacity(colorScheme == .dark ? 0.65 : 0.35))
+                .frame(width: width + 2, height: height + 2)
+
+            CoolinarPerspectiveSurface(topInset: 2.5)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.085, green: 0.090, blue: 0.102),
+                            Color(red: 0.135, green: 0.142, blue: 0.158)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(width: width, height: height)
+                .overlay {
+                    ZStack {
+                        if isSoupActive {
+                            Ellipse()
+                                .fill(Color(red: 1.0, green: 0.42, blue: 0.22).opacity(0.48))
+                                .frame(width: width * 0.72, height: 13)
+                                .blur(radius: 4)
+                        }
+                        Ellipse()
+                            .stroke(
+                                isSoupActive
+                                    ? Color(red: 1.0, green: 0.48, blue: 0.26).opacity(0.95)
+                                    : Color.white.opacity(0.24),
+                                lineWidth: isSoupActive ? 1.4 : 0.9
+                            )
+                            .frame(width: width * 0.62, height: 10)
+                    }
+                    .padding(.bottom, 3)
+                }
+                .overlay(alignment: .bottom) {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(isSoupActive ? Color(red: 1.0, green: 0.48, blue: 0.28) : Color.white.opacity(0.32))
+                            .frame(width: 2.2, height: 2.2)
+                        Circle()
+                            .fill(Color.white.opacity(0.28))
+                            .frame(width: 2.2, height: 2.2)
+                    }
+                    .padding(.bottom, 2)
+                }
+                .overlay {
+                    CoolinarPerspectiveSurface(topInset: 2.5)
+                        .stroke(Color.white.opacity(0.20), lineWidth: 0.8)
+                }
+        }
+        .frame(width: width, height: height)
+    }
+
+    // MARK: - Built-In Glass-Door Mini-Fridge (Десерты)
+
+    private var builtInFridgeUnit: some View {
+        let isSelected = selected == .desserts
+        let dessertsGlow = RecipeCategory.desserts.adaptivePalette.glowColor
 
         return Button {
             withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
-                selected = item.category
+                selected = .desserts
+            }
+        } label: {
+            ZStack {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(dessertsGlow.opacity(colorScheme == .dark ? 0.36 : 0.28))
+                        .blur(radius: 8)
+                }
+
+                // Корпус встроенного холодильника заподлицо с гарнитуром
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.20, green: 0.21, blue: 0.23),
+                                Color(red: 0.13, green: 0.14, blue: 0.155)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay {
+                        ZStack {
+                            // Охлаждённая стеклянная камера с мягкой LED-подсветкой сверху
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color(red: 0.78, green: 0.89, blue: 0.98)
+                                                .opacity(isSelected ? 0.56 : 0.34),
+                                            Color(red: 0.20, green: 0.27, blue: 0.34)
+                                                .opacity(0.88),
+                                            Color(red: 0.10, green: 0.14, blue: 0.18)
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+
+                            // Верхняя LED-полоса
+                            VStack {
+                                RoundedRectangle(cornerRadius: 1, style: .continuous)
+                                    .fill(Color.white.opacity(isSelected ? 0.95 : 0.65))
+                                    .frame(height: 2)
+                                    .padding(.horizontal, 12)
+                                    .padding(.top, 3)
+                                Spacer()
+                            }
+
+                            // Стеклянная полка и чизкейк внутри
+                            VStack(spacing: 0) {
+                                Spacer(minLength: 10)
+                                ZStack(alignment: .bottom) {
+                                    Ellipse()
+                                        .fill(Color.black.opacity(0.45))
+                                        .frame(width: 50, height: 5)
+                                        .blur(radius: 2)
+                                        .offset(y: 1)
+
+                                    Image(RecipeCategory.desserts.shelfSceneAssetName)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(maxWidth: 66, maxHeight: 42, alignment: .bottom)
+                                        .scaleEffect(isSelected ? 1.08 : 1.0, anchor: .bottom)
+                                        .offset(y: isSelected ? -3 : 0)
+                                }
+                                Rectangle()
+                                    .fill(Color.white.opacity(0.42))
+                                    .frame(height: 1.8)
+                                    .padding(.horizontal, 4)
+                                Spacer(minLength: 21)
+                            }
+
+                            // Диагональный блик стекла дверцы
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color.white.opacity(0.16), .clear, .clear],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+
+                            // Подпись в нижней рамке стекла
+                            VStack {
+                                Spacer()
+                                Text("Десерты")
+                                    .font(.system(size: 9, weight: isSelected ? .bold : .medium))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, isSelected ? 7 : 4)
+                                    .padding(.vertical, 1.5)
+                                    .background(
+                                        isSelected ? sectionAccent.accent : Color.black.opacity(0.45),
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(isSelected ? sectionAccent.foreground : Color.white.opacity(0.90))
+                                    .padding(.bottom, 4)
+                            }
+                        }
+                        .padding(.leading, 11)
+                        .padding(.trailing, 7)
+                        .padding(.vertical, 7)
+                        .overlay(alignment: .leading) {
+                            // Вертикальная металлическая ручка дверцы
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color(white: 0.88), Color(white: 0.56)],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: 3, height: 34)
+                                .padding(.leading, 4.5)
+                                .shadow(color: .black.opacity(0.55), radius: 1.5, x: 1)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(
+                                isSelected ? sectionAccent.accent : Color.black.opacity(0.45),
+                                lineWidth: isSelected ? 2 : 1
+                            )
+                    )
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.18), radius: 3, y: 1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(RecipeCategory.desserts.localizedTitle)
+    }
+
+    private func cabinetDoor(handleOnTrailing: Bool, showVents: Bool) -> some View {
+        ZStack(alignment: handleOnTrailing ? .topTrailing : .topLeading) {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.white.opacity(colorScheme == .dark ? 0.03 : 0.36))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(cabinetBorder.opacity(0.62), lineWidth: 1)
+                )
+
+            if showVents {
+                VStack(spacing: 3) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        Capsule()
+                            .fill(Color.black.opacity(colorScheme == .dark ? 0.45 : 0.12))
+                            .frame(height: 1.8)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 11)
+            } else {
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(white: 0.72), Color(white: 0.45)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 14, height: 3)
+                    .padding(.top, 10)
+                    .padding(.horizontal, 7)
+            }
+        }
+    }
+
+    // MARK: - Equal-Width Grounded Item Buttons
+
+    private func shelfCategoryButton(
+        _ category: RecipeCategory,
+        label: String,
+        useShelfAsset: Bool,
+        maxWidth: CGFloat,
+        maxHeight: CGFloat,
+        shadowWidth: CGFloat,
+        bottomGapFraction: CGFloat,
+        baseSpacer: CGFloat
+    ) -> some View {
+        let isSelected = selected == category
+        let glow = category.adaptivePalette.glowColor
+        let assetName = useShelfAsset ? category.shelfSceneAssetName : category.illustrationAssetName
+        let baseDrop = bottomGapFraction * maxHeight
+
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+                selected = category
             }
         } label: {
             VStack(spacing: 0) {
                 Color.clear
                     .frame(maxWidth: .infinity)
-                    .frame(height: slotHeight)
+                    .frame(height: maxHeight + 2)
                     .overlay(alignment: .bottom) {
                         ZStack(alignment: .bottom) {
                             if isSelected {
                                 Ellipse()
                                     .fill(glow)
-                                    .frame(width: item.maxWidth, height: max(28, item.maxHeight * 0.85))
-                                    .blur(radius: 12)
+                                    .frame(width: maxWidth, height: max(26, maxHeight * 0.85))
+                                    .blur(radius: 11)
                                     .opacity(colorScheme == .dark ? 0.56 : 0.44)
                                     .offset(y: -4)
                             }
 
                             Ellipse()
-                                .fill(Color.black.opacity(colorScheme == .dark ? (isSelected ? 0.36 : 0.62) : (isSelected ? 0.18 : 0.34)))
-                                .frame(width: isSelected ? item.shadowWidth * 0.90 : item.shadowWidth, height: 5.5)
+                                .fill(Color.black.opacity(colorScheme == .dark ? (isSelected ? 0.36 : 0.60) : (isSelected ? 0.18 : 0.34)))
+                                .frame(width: isSelected ? shadowWidth * 0.90 : shadowWidth, height: 5)
                                 .blur(radius: isSelected ? 3.5 : 2.2)
                                 .offset(y: 1.5)
 
                             Image(assetName)
                                 .resizable()
                                 .scaledToFit()
-                                .frame(maxWidth: item.maxWidth, maxHeight: item.maxHeight, alignment: .bottom)
+                                .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .bottom)
                                 .opacity(isSelected ? 1.0 : 0.96)
-                                .scaleEffect(isSelected ? 1.09 : 1.0, anchor: .bottom)
+                                .scaleEffect(isSelected ? 1.10 : 1.0, anchor: .bottom)
                                 .offset(y: baseDrop + (isSelected ? -4 : 0))
                         }
                     }
@@ -325,115 +1097,209 @@ private struct DiningTableFlatScene: View {
                 Color.clear
                     .frame(height: baseSpacer)
 
-                Text(item.label)
-                    .font(.system(size: 10, weight: isSelected ? .bold : .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.74)
-                    .padding(.horizontal, isSelected ? 7 : 2)
-                    .frame(height: shelfLabelHeight)
-                    .background(
-                        isSelected ? sectionAccent.accent : Color.clear,
-                        in: Capsule()
-                    )
-                    .foregroundStyle(isSelected ? sectionAccent.foreground : .secondary)
+                labelPill(label, isSelected: isSelected, height: shelfLabelHeight, fontSize: 9.5)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(item.category.localizedTitle)
+        .accessibilityLabel(category.localizedTitle)
     }
 
-    // MARK: - Subtle Minimalist Atmosphere Backdrops
+    private func counterCategoryButton(
+        _ category: RecipeCategory,
+        label: String,
+        useShelfAsset: Bool,
+        maxWidth: CGFloat,
+        maxHeight: CGFloat,
+        shadowWidth: CGFloat,
+        bottomGapFraction: CGFloat,
+        baseSpacer: CGFloat,
+        labelBottomPadding: CGFloat
+    ) -> some View {
+        let isSelected = selected == category
+        let glow = category.adaptivePalette.glowColor
+        let assetName = useShelfAsset ? category.shelfSceneAssetName : category.illustrationAssetName
+        let baseDrop = bottomGapFraction * maxHeight
 
-    private var terraceBackground: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(light: Color(red: 0.980, green: 0.957, blue: 0.910), dark: Color(red: 0.133, green: 0.114, blue: 0.086)),
-                    Color(light: Color(red: 0.937, green: 0.886, blue: 0.800), dark: Color(red: 0.086, green: 0.075, blue: 0.055))
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            // Мягкие диагональные лучи от перголы
-            Canvas { context, size in
-                let beamColor = Color.white.opacity(colorScheme == .dark ? 0.04 : 0.28)
-                for i in 0..<4 {
-                    let x = size.width * (0.06 + CGFloat(i) * 0.25)
-                    var path = Path()
-                    path.move(to: CGPoint(x: x, y: 0))
-                    path.addLine(to: CGPoint(x: x + 36, y: 0))
-                    path.addLine(to: CGPoint(x: x - 28, y: size.height))
-                    path.addLine(to: CGPoint(x: x - 64, y: size.height))
-                    path.closeSubpath()
-                    context.fill(path, with: .color(beamColor))
-                }
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+                selected = category
             }
-            RadialGradient(
-                colors: [Color(red: 1.0, green: 0.93, blue: 0.78).opacity(colorScheme == .dark ? 0.10 : 0.34), .clear],
-                center: .topLeading,
-                startRadius: 8,
-                endRadius: 240
-            )
+        } label: {
+            VStack(spacing: 0) {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .overlay(alignment: .bottom) {
+                        ZStack(alignment: .bottom) {
+                            if isSelected {
+                                Ellipse()
+                                    .fill(glow)
+                                    .frame(width: maxWidth, height: max(26, maxHeight * 0.85))
+                                    .blur(radius: 11)
+                                    .opacity(colorScheme == .dark ? 0.56 : 0.44)
+                                    .offset(y: -4)
+                            }
+
+                            Ellipse()
+                                .fill(Color.black.opacity(colorScheme == .dark ? (isSelected ? 0.36 : 0.62) : (isSelected ? 0.18 : 0.34)))
+                                .frame(width: isSelected ? shadowWidth * 0.90 : shadowWidth, height: 5)
+                                .blur(radius: isSelected ? 3.5 : 2.2)
+                                .offset(y: 1.5)
+
+                            Image(assetName)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .bottom)
+                                .opacity(isSelected ? 1.0 : 0.96)
+                                .scaleEffect(isSelected ? 1.10 : 1.0, anchor: .bottom)
+                                .offset(y: baseDrop + (isSelected ? -4 : 0))
+                        }
+                    }
+
+                Color.clear
+                    .frame(height: baseSpacer)
+
+                labelPill(label, isSelected: isSelected, height: counterLabelHeight, fontSize: 9)
+                    .padding(.bottom, labelBottomPadding)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(category.localizedTitle)
     }
 
-    private var hearthBackground: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(light: Color(red: 0.918, green: 0.902, blue: 0.878), dark: Color(red: 0.114, green: 0.106, blue: 0.102)),
-                    Color(light: Color(red: 0.863, green: 0.839, blue: 0.808), dark: Color(red: 0.075, green: 0.067, blue: 0.063))
-                ],
-                startPoint: .top,
-                endPoint: .bottom
+    private func labelPill(_ label: String, isSelected: Bool, height: CGFloat, fontSize: CGFloat) -> some View {
+        Text(label)
+            .font(.system(size: fontSize, weight: isSelected ? .bold : .medium))
+            .lineLimit(1)
+            .minimumScaleFactor(0.68)
+            .padding(.horizontal, isSelected ? 5 : 1.5)
+            .frame(height: height)
+            .background(
+                isSelected ? sectionAccent.accent : Color.clear,
+                in: Capsule()
             )
-            // Деликатный тёплый отблеск очага по центру за каменной полкой
-            RadialGradient(
-                colors: [
-                    Color(red: 1.0, green: 0.56, blue: 0.24).opacity(colorScheme == .dark ? 0.16 : 0.11),
-                    .clear
-                ],
-                center: UnitPoint(x: 0.5, y: 0.74),
-                startRadius: 12,
-                endRadius: 190
+            .foregroundStyle(isSelected ? sectionAccent.foreground : .secondary)
+    }
+}
+
+// MARK: - Minimalist Botanical Wavy Branch (under Салаты & Веган)
+
+private struct WavyGreenBranchView: View {
+    let isDark: Bool
+
+    var body: some View {
+        Canvas { context, size in
+            let maxX = size.width * 0.66
+            let midY = size.height * 0.45
+
+            // Изящный волнистый стебель вдоль левых 2/3 полки
+            var stem = Path()
+            stem.move(to: CGPoint(x: 6, y: midY + 1))
+            stem.addCurve(
+                to: CGPoint(x: maxX * 0.50, y: midY + 2),
+                control1: CGPoint(x: maxX * 0.16, y: midY - 6),
+                control2: CGPoint(x: maxX * 0.34, y: midY + 8)
             )
+            stem.addCurve(
+                to: CGPoint(x: maxX, y: midY),
+                control1: CGPoint(x: maxX * 0.68, y: midY - 5),
+                control2: CGPoint(x: maxX * 0.86, y: midY + 5)
+            )
+
+            let stemColor = isDark
+                ? Color(red: 0.35, green: 0.55, blue: 0.33)
+                : Color(red: 0.28, green: 0.48, blue: 0.26)
+            context.stroke(stem, with: .color(stemColor), style: StrokeStyle(lineWidth: 2.0, lineCap: .round))
+
+            // Небольшие органические листочки вдоль ветки
+            let leaves: [(x: CGFloat, y: CGFloat, angle: Double, len: CGFloat, shade: Int)] = [
+                (0.09, -2.5, -0.55, 9, 0),
+                (0.18, 2.0, 0.55, 8.5, 1),
+                (0.29, -1.5, -0.45, 9.5, 2),
+                (0.41, 3.5, 0.50, 9, 0),
+                (0.53, -1.0, -0.50, 9.5, 1),
+                (0.65, -2.0, -0.40, 8.5, 2),
+                (0.77, 2.5, 0.45, 8.5, 0),
+                (0.89, -0.5, -0.42, 7.5, 1)
+            ]
+
+            let palette: [Color] = isDark
+                ? [
+                    Color(red: 0.36, green: 0.58, blue: 0.34),
+                    Color(red: 0.46, green: 0.68, blue: 0.40),
+                    Color(red: 0.27, green: 0.46, blue: 0.28)
+                ]
+                : [
+                    Color(red: 0.34, green: 0.58, blue: 0.31),
+                    Color(red: 0.45, green: 0.69, blue: 0.38),
+                    Color(red: 0.25, green: 0.46, blue: 0.25)
+                ]
+
+            for leaf in leaves {
+                let pt = CGPoint(x: 6 + (maxX - 6) * leaf.x, y: midY + leaf.y)
+                var leafPath = Path()
+                leafPath.move(to: .zero)
+                leafPath.addQuadCurve(to: CGPoint(x: leaf.len, y: 0), control: CGPoint(x: leaf.len * 0.45, y: -leaf.len * 0.45))
+                leafPath.addQuadCurve(to: .zero, control: CGPoint(x: leaf.len * 0.45, y: leaf.len * 0.45))
+                leafPath.closeSubpath()
+
+                var transform = CGAffineTransform(translationX: pt.x, y: pt.y)
+                transform = transform.rotated(by: leaf.angle)
+                context.fill(leafPath.applying(transform), with: .color(palette[leaf.shade]))
+            }
         }
     }
+}
 
-    private var gardenBackground: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(light: Color(red: 0.933, green: 0.949, blue: 0.910), dark: Color(red: 0.094, green: 0.118, blue: 0.090)),
-                    Color(light: Color(red: 0.875, green: 0.902, blue: 0.839), dark: Color(red: 0.063, green: 0.082, blue: 0.059))
-                ],
-                startPoint: .top,
-                endPoint: .bottom
+// MARK: - Minimalist Wall-Mounted Brushed-Steel Faucet (above Напитки)
+
+private struct WallFaucetView: View {
+    let isActive: Bool
+
+    var body: some View {
+        Canvas { context, size in
+            let cx = size.width * 0.5
+            let metal = GraphicsContext.Shading.linearGradient(
+                Gradient(colors: [Color(white: 0.86), Color(white: 0.55), Color(white: 0.72)]),
+                startPoint: CGPoint(x: cx - 10, y: 0),
+                endPoint: CGPoint(x: cx + 10, y: size.height)
             )
-            // Еле заметные вертикальные рейки шпалеры
-            Canvas { context, size in
-                let step: CGFloat = 34
-                var path = Path()
-                var x: CGFloat = step
-                while x < size.width {
-                    path.move(to: CGPoint(x: x, y: 0))
-                    path.addLine(to: CGPoint(x: x, y: size.height))
-                    x += step
-                }
+
+            // Круглая розетка крепления на стене
+            let plate = Path(ellipseIn: CGRect(x: cx - 7, y: 2, width: 14, height: 14))
+            context.fill(plate, with: metal)
+            context.stroke(plate, with: .color(.black.opacity(0.28)), lineWidth: 0.75)
+
+            // Изогнутый вниз носик крана
+            var spout = Path()
+            spout.move(to: CGPoint(x: cx, y: 9))
+            spout.addQuadCurve(
+                to: CGPoint(x: cx, y: size.height - 2),
+                control: CGPoint(x: cx, y: size.height * 0.58)
+            )
+            context.stroke(spout, with: metal, style: StrokeStyle(lineWidth: 5.5, lineCap: .round))
+
+            // Маленькая ручка-рычаг справа
+            var lever = Path()
+            lever.move(to: CGPoint(x: cx + 6, y: 8))
+            lever.addLine(to: CGPoint(x: cx + 16, y: 5))
+            context.stroke(lever, with: metal, style: StrokeStyle(lineWidth: 2.8, lineCap: .round))
+
+            // Лёгкая капелька/струйка воды при выборе «Напитки»
+            if isActive {
+                var stream = Path()
+                stream.move(to: CGPoint(x: cx, y: size.height))
+                stream.addLine(to: CGPoint(x: cx, y: size.height + 3))
                 context.stroke(
-                    path,
-                    with: .color(colorScheme == .dark ? Color.white.opacity(0.035) : Color.black.opacity(0.04)),
-                    lineWidth: 0.8
+                    stream,
+                    with: .color(Color(red: 0.55, green: 0.82, blue: 0.98).opacity(0.85)),
+                    style: StrokeStyle(lineWidth: 2, lineCap: .round)
                 )
             }
-            RadialGradient(
-                colors: [Color(red: 0.84, green: 0.95, blue: 0.78).opacity(colorScheme == .dark ? 0.08 : 0.28), .clear],
-                center: .topTrailing,
-                startRadius: 10,
-                endRadius: 230
-            )
         }
     }
 }
