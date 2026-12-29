@@ -87,7 +87,7 @@ struct PantryView: View {
                 }
             )
         }
-        .sheet(item: $selectedItem) { item in
+        .fullScreenCover(item: $selectedItem) { item in
             ProductDetailSheet(
                 item: item,
                 variants: viewModel.variantsByProductID[item.product.id] ?? [],
@@ -431,52 +431,37 @@ private struct ProductDetailSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ProductCardEditorView(
-                product: item.product,
-                variants: variants,
-                stores: stores,
-                storePrices: storePrices,
-                preferredStoreID: preferredStoreID,
-                initialVariantID: item.fridgeItem.variantID,
-                initialQuantityInBaseUnit: item.fridgeItem.quantityInBaseUnit,
-                initialPricePerBaseUnit: item.fridgeItem.lastPricePerBaseUnit,
-                initialExpiresAt: item.fridgeItem.expiresAt,
-                primaryButtonTitle: "Сохранить",
-                showDeleteButton: true,
-                onSave: { variantID, qty, unit, pricePerBase, priceStoreID, expiresAt in
-                    await onSave(variantID, qty, unit, pricePerBase, priceStoreID, expiresAt)
-                    dismiss()
-                },
-                onDelete: {
-                    await onDelete()
-                    dismiss()
-                },
-                onMarkSpoiled: {
-                    await onMarkSpoiled()
-                    dismiss()
-                },
-                onCreateVariant: onCreateVariant,
-                onToggleDefaultVariant: onToggleDefaultVariant,
-                onDeleteVariant: onDeleteVariant,
-                onContentHeightChange: { height in
-                    if measuredContentHeight == 0 || abs(height - measuredContentHeight) > 8 {
-                        measuredContentHeight = height
-                    }
-                }
-            )
-            .id(item.id)
-            .animation(nil, value: item.id)
-            .navigationBarTitleDisplayMode(.inline)
-            .scrollDismissesKeyboard(.interactively)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { dismiss() }
-                        .foregroundStyle(.primary)
-                        .accessibilityIdentifier("productCard.closeButton")
-                }
-            }
-        }
-        .presentationDetents(adaptiveDetents)
+        ProductCardEditorView(
+            product: item.product,
+            variants: variants,
+            stores: stores,
+            storePrices: storePrices,
+            preferredStoreID: preferredStoreID,
+            initialVariantID: item.fridgeItem.variantID,
+            initialQuantityInBaseUnit: item.fridgeItem.quantityInBaseUnit,
+            initialPricePerBaseUnit: item.fridgeItem.lastPricePerBaseUnit,
+            initialExpiresAt: item.fridgeItem.expiresAt,
+            primaryButtonTitle: "Сохранить",
+            showDeleteButton: true,
+            closeIcon: .close,
+            onClose: { dismiss() },
+            onSave: { variantID, qty, unit, pricePerBase, priceStoreID, expiresAt in
+                await onSave(variantID, qty, unit, pricePerBase, priceStoreID, expiresAt)
+                dismiss()
+            },
+            onDelete: {
+                await onDelete()
+                dismiss()
+            },
+            onMarkSpoiled: {
+                await onMarkSpoiled()
+                dismiss()
+            },
+            onCreateVariant: onCreateVariant,
+            onToggleDefaultVariant: onToggleDefaultVariant,
+            onDeleteVariant: onDeleteVariant
+        )
+        .id(item.id)
+        .animation(nil, value: item.id)
     }
 }

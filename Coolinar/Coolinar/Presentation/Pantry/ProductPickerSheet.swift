@@ -39,36 +39,7 @@ struct ProductPickerSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let product = selectedProduct {
-                    ProductCardEditorView(
-                        product: product,
-                        variants: variantsByProductID[product.id] ?? [],
-                        stores: stores,
-                        storePrices: storePrices,
-                        preferredStoreID: preferredStoreID,
-                        initialVariantID: nil,
-                        initialQuantityInBaseUnit: {
-                            if let gppkg = product.gramsPerPackage, gppkg > 0, product.packageUnit != nil {
-                                return gppkg
-                            }
-                            return product.baseUnit == .piece ? 1 : 500
-                        }(),
-                        initialPricePerBaseUnit: selectedInitialPricePerBaseUnit,
-                        initialExpiresAt: nil,
-                        primaryButtonTitle: "Добавить в холодильник",
-                        showDeleteButton: false,
-                        onSave: { variantID, qty, unit, pricePerBase, priceStoreID, expiresAt in
-                            await onSelect(product, variantID, qty, unit, pricePerBase, priceStoreID, expiresAt)
-                            dismiss()
-                        },
-                        onCreateVariant: { name, brand, kcal, p, f, c in
-                            await onCreateVariant(product, name, brand, kcal, p, f, c)
-                        },
-                        onToggleDefaultVariant: onToggleDefaultVariant,
-                        onDeleteVariant: onDeleteVariant
-                    )
-                    .id(product.id)
-                } else if isCreatingCustom {
+                if isCreatingCustom {
                     customProductForm
                 } else {
                     catalogList
@@ -79,11 +50,8 @@ struct ProductPickerSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(selectedProduct != nil || isCreatingCustom ? "Назад" : "Закрыть") {
-                        if selectedProduct != nil {
-                            selectedProduct = nil
-                            selectedInitialPricePerBaseUnit = nil
-                        } else if isCreatingCustom {
+                    Button(isCreatingCustom ? "Назад" : "Закрыть") {
+                        if isCreatingCustom {
                             isCreatingCustom = false
                         } else {
                             dismiss()
@@ -92,7 +60,7 @@ struct ProductPickerSheet: View {
                     .foregroundStyle(.primary)
                 }
 
-                if selectedProduct == nil && !isCreatingCustom {
+                if !isCreatingCustom {
                     DefaultToolbarItem(kind: .search, placement: .bottomBar)
                     ToolbarSpacer(.flexible, placement: .bottomBar)
                     ToolbarItem(placement: .bottomBar) {
@@ -106,11 +74,46 @@ struct ProductPickerSheet: View {
                     }
                 }
             }
+            .fullScreenCover(item: $selectedProduct) { product in
+                ProductCardEditorView(
+                    product: product,
+                    variants: variantsByProductID[product.id] ?? [],
+                    stores: stores,
+                    storePrices: storePrices,
+                    preferredStoreID: preferredStoreID,
+                    initialVariantID: nil,
+                    initialQuantityInBaseUnit: {
+                        if let gppkg = product.gramsPerPackage, gppkg > 0, product.packageUnit != nil {
+                            return gppkg
+                        }
+                        return product.baseUnit == .piece ? 1 : 500
+                    }(),
+                    initialPricePerBaseUnit: selectedInitialPricePerBaseUnit,
+                    initialExpiresAt: nil,
+                    primaryButtonTitle: "Добавить в холодильник",
+                    showDeleteButton: false,
+                    closeIcon: .back,
+                    onClose: {
+                        selectedProduct = nil
+                        selectedInitialPricePerBaseUnit = nil
+                    },
+                    onSave: { variantID, qty, unit, pricePerBase, priceStoreID, expiresAt in
+                        await onSelect(product, variantID, qty, unit, pricePerBase, priceStoreID, expiresAt)
+                        selectedProduct = nil
+                        dismiss()
+                    },
+                    onCreateVariant: { name, brand, kcal, p, f, c in
+                        await onCreateVariant(product, name, brand, kcal, p, f, c)
+                    },
+                    onToggleDefaultVariant: onToggleDefaultVariant,
+                    onDeleteVariant: onDeleteVariant
+                )
+                .id(product.id)
+            }
         }
     }
 
     private var navigationTitle: String {
-        if selectedProduct != nil { return "" }
         if isCreatingCustom { return "Новый продукт" }
         return "Добавить в запасы"
     }
