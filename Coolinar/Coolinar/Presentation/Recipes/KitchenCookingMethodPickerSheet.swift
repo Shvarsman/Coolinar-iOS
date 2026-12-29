@@ -137,7 +137,7 @@ private struct KitchenFlatScene: View {
         VStack(spacing: 0) {
             // 1. Верхняя полка с приборами
             VStack(spacing: 0) {
-                HStack(alignment: .bottom, spacing: 12) {
+                HStack(alignment: .bottom, spacing: 6) {
                     applianceButton(.microwave, label: "СВЧ") {
                         microwaveIcon(isSelected: selected == .microwave)
                     }
@@ -153,8 +153,12 @@ private struct KitchenFlatScene: View {
                     applianceButton(.grill, label: "Гриль") {
                         grillIcon(isSelected: selected == .grill)
                     }
+
+                    applianceButton(.blender, label: "Блендер") {
+                        blenderIcon(isSelected: selected == .blender)
+                    }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 10)
 
                 // Полка
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -296,7 +300,8 @@ private struct KitchenFlatScene: View {
                     .font(.system(size: 10, weight: isSelected ? .bold : .medium))
                     .foregroundStyle(isSelected ? CoolinarTheme.accent : .secondary)
                     .lineLimit(1)
-                    .padding(.horizontal, 6)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 5)
                     .padding(.vertical, 2)
                     .background(
                         isSelected ? CoolinarTheme.accent.opacity(0.14) : Color.clear,
@@ -318,21 +323,21 @@ private struct KitchenFlatScene: View {
         ZStack {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(isSelected ? CoolinarTheme.accent : darkBody)
-                .frame(width: 78, height: 46)
+                .frame(width: 68, height: 42)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(Color.black.opacity(0.35))
-                    .frame(width: 46, height: 32)
+                    .frame(width: 40, height: 28)
                     .overlay(
                         RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .stroke(Color.white.opacity(0.15), lineWidth: 1)
                     )
 
-                VStack(spacing: 5) {
-                    Circle().fill(Color.white.opacity(0.85)).frame(width: 6, height: 6)
-                    Circle().fill(Color.white.opacity(0.85)).frame(width: 6, height: 6)
-                    RoundedRectangle(cornerRadius: 2).fill(CoolinarTheme.warning).frame(width: 8, height: 4)
+                VStack(spacing: 4) {
+                    Circle().fill(Color.white.opacity(0.85)).frame(width: 5, height: 5)
+                    Circle().fill(Color.white.opacity(0.85)).frame(width: 5, height: 5)
+                    RoundedRectangle(cornerRadius: 2).fill(CoolinarTheme.warning).frame(width: 7, height: 3.5)
                 }
             }
         }
@@ -392,19 +397,76 @@ private struct KitchenFlatScene: View {
         VStack(spacing: 2) {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
                 .fill(isSelected ? CoolinarTheme.accent : midBody)
-                .frame(width: 64, height: 12)
+                .frame(width: 56, height: 11)
             Capsule()
                 .fill(Color.white.opacity(0.5))
-                .frame(width: 24, height: 3)
+                .frame(width: 22, height: 3)
             RoundedRectangle(cornerRadius: 4, style: .continuous)
                 .fill(darkBody)
-                .frame(width: 68, height: 11)
+                .frame(width: 60, height: 10)
                 .overlay(alignment: .trailing) {
                     Circle()
                         .fill(isSelected ? CoolinarTheme.warning : Color.white.opacity(0.4))
                         .frame(width: 4, height: 4)
-                        .padding(.trailing, 6)
+                        .padding(.trailing, 5)
                 }
+        }
+    }
+
+    private func blenderIcon(isSelected: Bool) -> some View {
+        VStack(spacing: 0) {
+            Capsule()
+                .fill(darkBody)
+                .frame(width: 14, height: 4)
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(isSelected ? CoolinarTheme.accent : darkBody)
+                .frame(width: 30, height: 5)
+            HStack(alignment: .center, spacing: 0) {
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 4,
+                    bottomLeadingRadius: 6,
+                    bottomTrailingRadius: 6,
+                    topTrailingRadius: 4
+                )
+                .fill(isSelected ? CoolinarTheme.accent.opacity(0.28) : Color.white.opacity(0.55))
+                .overlay(
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 4,
+                        bottomLeadingRadius: 6,
+                        bottomTrailingRadius: 6,
+                        topTrailingRadius: 4
+                    )
+                    .stroke(isSelected ? CoolinarTheme.accent : midBody, lineWidth: 1.5)
+                )
+                .overlay(alignment: .leading) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Capsule().fill(midBody.opacity(0.6)).frame(width: 8, height: 1.5)
+                        Capsule().fill(midBody.opacity(0.6)).frame(width: 6, height: 1.5)
+                        Capsule().fill(midBody.opacity(0.6)).frame(width: 8, height: 1.5)
+                    }
+                    .padding(.leading, 5)
+                }
+                .frame(width: 26, height: 28)
+
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .stroke(isSelected ? CoolinarTheme.accent : midBody, lineWidth: 2)
+                    .frame(width: 7, height: 16)
+                    .offset(x: -1)
+            }
+            UnevenRoundedRectangle(
+                topLeadingRadius: 4,
+                bottomLeadingRadius: 6,
+                bottomTrailingRadius: 6,
+                topTrailingRadius: 4
+            )
+            .fill(isSelected ? CoolinarTheme.accent : darkBody)
+            .frame(width: 32, height: 16)
+            .overlay {
+                Circle()
+                    .fill(isSelected ? CoolinarTheme.warning : Color.white.opacity(0.8))
+                    .frame(width: 5, height: 5)
+            }
+            .offset(x: -3)
         }
     }
 
@@ -710,6 +772,57 @@ struct KitchenApplianceIllustration: View {
                         }
                         .padding(.bottom, 8)
                     }
+            }
+        case .blender:
+            VStack(spacing: 0) {
+                Capsule().fill(darkBody).frame(width: 12, height: 3.5)
+                RoundedRectangle(cornerRadius: 3).fill(isAccent ? CoolinarTheme.accent : darkBody).frame(width: 28, height: 5)
+                HStack(alignment: .center, spacing: 0) {
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 4,
+                        bottomLeadingRadius: 6,
+                        bottomTrailingRadius: 6,
+                        topTrailingRadius: 4
+                    )
+                    .fill(isAccent ? CoolinarTheme.accent.opacity(0.28) : Color.white.opacity(0.55))
+                    .overlay(
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 4,
+                            bottomLeadingRadius: 6,
+                            bottomTrailingRadius: 6,
+                            topTrailingRadius: 4
+                        )
+                        .stroke(isAccent ? CoolinarTheme.accent : midBody, lineWidth: 1.5)
+                    )
+                    .overlay(alignment: .leading) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Capsule().fill(midBody.opacity(0.6)).frame(width: 7, height: 1.5)
+                            Capsule().fill(midBody.opacity(0.6)).frame(width: 5, height: 1.5)
+                            Capsule().fill(midBody.opacity(0.6)).frame(width: 7, height: 1.5)
+                        }
+                        .padding(.leading, 4)
+                    }
+                    .frame(width: 24, height: 26)
+
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .stroke(isAccent ? CoolinarTheme.accent : midBody, lineWidth: 2)
+                        .frame(width: 6, height: 15)
+                        .offset(x: -1)
+                }
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 4,
+                    bottomLeadingRadius: 6,
+                    bottomTrailingRadius: 6,
+                    topTrailingRadius: 4
+                )
+                .fill(isAccent ? CoolinarTheme.accent : darkBody)
+                .frame(width: 30, height: 15)
+                .overlay {
+                    Circle()
+                        .fill(CoolinarTheme.warning)
+                        .frame(width: 5, height: 5)
+                }
+                .offset(x: -2.5)
             }
         case .noCook:
             VStack(spacing: 2) {

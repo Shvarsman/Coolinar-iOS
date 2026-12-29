@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Интерактивный выбор категории блюда на минималистичном flat-столе и верхней полке:
-/// печь (выпечка) + барная полка (десерты, напитки, алкоголь) и обеденный стол с блюдами.
+/// печь (выпечка) + верхняя полка (завтраки, десерты, напитки) и обеденный стол с блюдами.
 struct DiningTableCategoryPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var selected: RecipeCategory
@@ -86,7 +86,7 @@ private struct DiningTableFlatScene: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // 1. Верхняя зона: Печь (Выпечка) + Барная полка (Десерты, Напитки, Алкоголь)
+            // 1. Верхняя зона: Печь (Выпечка) + Верхняя полка (Завтраки, Десерты, Напитки)
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(spacing: 0) {
                     dishButton(.breadBaking, label: "Выпечка")
@@ -98,9 +98,9 @@ private struct DiningTableFlatScene: View {
 
                 VStack(spacing: 0) {
                     HStack(alignment: .bottom, spacing: 8) {
+                        dishButton(.breakfast, label: "Завтраки")
                         dishButton(.desserts, label: "Десерты")
-                        dishButton(.drinksNonAlcohol, label: "Напитки")
-                        dishButton(.drinksAlcohol, label: "Алкоголь")
+                        dishButton(.drinks, label: "Напитки")
                     }
                     .padding(.horizontal, 8)
 
@@ -232,6 +232,32 @@ struct DishCategoryIllustration: View {
 
     var body: some View {
         switch category {
+        case .breakfast:
+            VStack(spacing: 2) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(isAccent ? CoolinarTheme.warning.opacity(0.9) : midBody)
+                        .frame(width: 24, height: 18)
+                        .offset(x: 11, y: -5)
+                        .rotationEffect(.degrees(10))
+
+                    Circle()
+                        .fill(Color.white.opacity(0.94))
+                        .overlay(
+                            Circle()
+                                .stroke(darkBody.opacity(0.2), lineWidth: 1)
+                        )
+                        .frame(width: 24, height: 22)
+                        .offset(x: -7, y: 0)
+
+                    Circle()
+                        .fill(CoolinarTheme.warning)
+                        .frame(width: 10, height: 10)
+                        .offset(x: -6, y: 0)
+                }
+                Capsule().fill(darkBody).frame(width: 50, height: 5)
+            }
+
         case .breadBaking:
             ZStack {
                 UnevenRoundedRectangle(
@@ -278,7 +304,7 @@ struct DishCategoryIllustration: View {
                 Capsule().fill(darkBody).frame(width: 24, height: 4)
             }
 
-        case .drinksNonAlcohol:
+        case .drinks:
             ZStack(alignment: .topTrailing) {
                 Rectangle()
                     .fill(CoolinarTheme.warning)
@@ -292,25 +318,6 @@ struct DishCategoryIllustration: View {
                     .overlay(alignment: .top) {
                         Circle().fill(Color.white.opacity(0.3)).frame(width: 7, height: 7).padding(.top, 5)
                     }
-            }
-
-        case .drinksAlcohol:
-            VStack(spacing: 0) {
-                UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 12, bottomTrailingRadius: 12, topTrailingRadius: 2)
-                    .fill(isAccent ? category.accentColor.opacity(0.25) : midBody.opacity(0.25))
-                    .overlay(
-                        UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 12, bottomTrailingRadius: 12, topTrailingRadius: 2)
-                            .stroke(darkBody, lineWidth: 2)
-                    )
-                    .overlay(alignment: .bottom) {
-                        UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 0)
-                            .fill(isAccent ? CoolinarTheme.favorite : darkBody)
-                            .frame(height: 12)
-                            .padding(2)
-                    }
-                    .frame(width: 22, height: 24)
-                Rectangle().fill(darkBody).frame(width: 3, height: 14)
-                Capsule().fill(darkBody).frame(width: 18, height: 3)
             }
 
         case .soups:

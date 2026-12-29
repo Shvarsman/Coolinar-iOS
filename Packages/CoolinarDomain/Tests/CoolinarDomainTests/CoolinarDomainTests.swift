@@ -205,15 +205,29 @@ struct CoolinarDomainTests {
         #expect(updatedByID[milk.id]?.quantityInBaseUnit == 0)
     }
 
-    @Test("Maps legacy RecipeCategory raw values to the 12 current categories")
+    @Test("Maps legacy RecipeCategory raw values to the 12 current categories and verifies localized titles")
     func legacyRecipeCategoryMapping() {
-        #expect(RecipeCategory(legacyRawValue: "breakfast") == .breadBaking)
+        #expect(RecipeCategory.allCases.count == 12)
+        #expect(RecipeCategory(legacyRawValue: "breakfast") == .breakfast)
         #expect(RecipeCategory(legacyRawValue: "soup") == .soups)
         #expect(RecipeCategory(legacyRawValue: "main") == .mainMeat)
         #expect(RecipeCategory(legacyRawValue: "salad") == .saladsAndAppetizers)
         #expect(RecipeCategory(legacyRawValue: "dessert") == .desserts)
+        #expect(RecipeCategory(legacyRawValue: "drinks") == .drinks)
+        #expect(RecipeCategory(legacyRawValue: "drinks_alcohol") == .drinks)
+        #expect(RecipeCategory(legacyRawValue: "drinks_non_alcohol") == .drinks)
         #expect(RecipeCategory(legacyRawValue: "snack") == .other)
         #expect(RecipeCategory(legacyRawValue: "main_fish_seafood") == .mainFishSeafood)
+
+        #expect(RecipeCategory.breakfast.localizedTitle == "Завтраки")
+        #expect(RecipeCategory.mainMeat.localizedTitle == "Мясо")
+        #expect(RecipeCategory.mainPoultry.localizedTitle == "Птица")
+        #expect(RecipeCategory.mainFishSeafood.localizedTitle == "Рыба и морепродукты")
+        #expect(RecipeCategory.drinks.localizedTitle == "Напитки")
+
+        #expect(CookingMethod(rawValue: "blender") == .blender)
+        #expect(CookingMethod.stovetop.localizedTitle == "Варка")
+        #expect(CookingMethod.blender.localizedTitle == "Блендер")
     }
 
     // MARK: - NutritionEngine
@@ -1131,7 +1145,7 @@ struct CoolinarDomainTests {
         let strictMilkRecipe = Recipe(
             householdID: householdID,
             title: "Кофе на 2.5%",
-            category: .drinksNonAlcohol,
+            category: .drinks,
             baseServings: 1,
             ingredients: [RecipeIngredient(productID: milk.id, variantID: milk25.id, quantity: 200, unit: .milliliter)]
         )
@@ -1275,7 +1289,7 @@ struct CoolinarDomainTests {
         let recipe = Recipe(
             householdID: householdID,
             title: "Какао",
-            category: .drinksNonAlcohol,
+            category: .drinks,
             baseServings: 1,
             ingredients: [RecipeIngredient(productID: milk.id, variantID: milkLF.id, quantity: 500, unit: .milliliter)]
         )
@@ -1439,7 +1453,7 @@ struct CoolinarDomainTests {
             householdID: householdID,
             title: "Яблочный коктейль",
             descriptionText: "Быстрый перекус",
-            category: .drinksNonAlcohol,
+            category: .drinks,
             difficulty: .easy,
             prepTimeMinutes: 10,
             baseServings: 2,
