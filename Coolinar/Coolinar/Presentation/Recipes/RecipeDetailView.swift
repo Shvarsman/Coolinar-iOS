@@ -304,6 +304,7 @@ struct RecipeDetailView: View {
             Divider()
         }
         .background(CoolinarTheme.warmBackground)
+        .animation(.snappy(duration: 0.25), value: selectedTab)
     }
 
     private func unifiedLayout(coverPath: String?) -> some View {
@@ -343,35 +344,45 @@ struct RecipeDetailView: View {
 
                 // Слой 1: Контейнер с обрезкой ровно по нижней границе топбара
                 ZStack(alignment: .top) {
-                    TabView(selection: $selectedTab) {
-                        heroScrollTab(
-                            tab: .overview,
-                            scrollPosition: $overviewScrollPosition,
-                            viewportHeight: rootGeo.size.height
-                        ) {
-                            overviewTabContent
-                        }
-                        .tag(RecipeDetailTab.overview)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 0) {
+                            heroScrollTab(
+                                tab: .overview,
+                                scrollPosition: $overviewScrollPosition,
+                                viewportHeight: rootGeo.size.height
+                            ) {
+                                overviewTabContent
+                            }
+                            .frame(width: rootGeo.size.width, height: rootGeo.size.height)
+                            .id(RecipeDetailTab.overview)
 
-                        heroScrollTab(
-                            tab: .ingredients,
-                            scrollPosition: $ingredientsScrollPosition,
-                            viewportHeight: rootGeo.size.height
-                        ) {
-                            ingredientsTabContent
-                        }
-                        .tag(RecipeDetailTab.ingredients)
+                            heroScrollTab(
+                                tab: .ingredients,
+                                scrollPosition: $ingredientsScrollPosition,
+                                viewportHeight: rootGeo.size.height
+                            ) {
+                                ingredientsTabContent
+                            }
+                            .frame(width: rootGeo.size.width, height: rootGeo.size.height)
+                            .id(RecipeDetailTab.ingredients)
 
-                        heroScrollTab(
-                            tab: .steps,
-                            scrollPosition: $stepsScrollPosition,
-                            viewportHeight: rootGeo.size.height
-                        ) {
-                            stepsTabContent
+                            heroScrollTab(
+                                tab: .steps,
+                                scrollPosition: $stepsScrollPosition,
+                                viewportHeight: rootGeo.size.height
+                            ) {
+                                stepsTabContent
+                            }
+                            .frame(width: rootGeo.size.width, height: rootGeo.size.height)
+                            .id(RecipeDetailTab.steps)
                         }
-                        .tag(RecipeDetailTab.steps)
+                        .scrollTargetLayout()
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .scrollTargetBehavior(.paging)
+                    .scrollPosition(id: Binding<RecipeDetailTab?>(
+                        get: { selectedTab },
+                        set: { if let newTab = $0, newTab != selectedTab { selectedTab = newTab } }
+                    ))
                     .frame(width: rootGeo.size.width, height: rootGeo.size.height)
 
                     // Название и кнопка «Добавить в меню» прокручиваются вверх под топбар; закрепляется только tabBar
