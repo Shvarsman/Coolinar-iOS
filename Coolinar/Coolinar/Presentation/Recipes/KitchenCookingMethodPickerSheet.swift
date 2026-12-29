@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// Интерактивный выбор способа готовки на скандинавской кухне с 3D-миниатюрами:
-/// верхняя дубовая полка (СВЧ, пароварка, тушение, гриль, блендер),
-/// столешница и индукционная плита (аэрогриль, варка, жарка, мультиварка)
-/// и нижний шкаф со встроенной духовкой.
+/// верхняя дубовая полка в перспективе (СВЧ, пароварка, тушение, гриль, блендер),
+/// каменная столешница со встроенной чёрной индукционной панелью
+/// (аэрогриль, варка, жарка, мультиварка) и нижний гарнитур со встроенной духовкой.
 struct KitchenCookingMethodPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.coolinarAccent) private var sectionAccent
@@ -36,7 +36,8 @@ struct KitchenCookingMethodPickerSheet: View {
                             KitchenApplianceIllustration(
                                 method: .noCook,
                                 isAccent: selected == .noCook,
-                                size: 24
+                                size: 24,
+                                showShadow: false
                             )
                             Text("Без готовки")
                                 .font(.subheadline.weight(selected == .noCook ? .semibold : .medium))
@@ -111,6 +112,24 @@ struct KitchenCookingMethodPickerSheet: View {
     }
 }
 
+// MARK: - Perspective Surface Shape
+
+/// Трапеция для отображения горизонтальных поверхностей (полка, столешница, стол) в 3/4-перспективе.
+struct CoolinarPerspectiveSurface: Shape {
+    var topInset: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let inset = min(topInset, rect.width * 0.2)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + inset, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - inset, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
 // MARK: - Scandinavian Kitchen Scene
 
 private struct KitchenFlatScene: View {
@@ -119,162 +138,94 @@ private struct KitchenFlatScene: View {
     @Binding var selected: CookingMethod?
 
     private let wallTop = Color(
-        light: Color(red: 0.962, green: 0.958, blue: 0.948),
-        dark: Color(red: 0.125, green: 0.125, blue: 0.122)
+        light: Color(red: 0.965, green: 0.960, blue: 0.950),
+        dark: Color(red: 0.128, green: 0.128, blue: 0.125)
     )
     private let wallBottom = Color(
-        light: Color(red: 0.922, green: 0.916, blue: 0.902),
-        dark: Color(red: 0.095, green: 0.095, blue: 0.093)
+        light: Color(red: 0.916, green: 0.910, blue: 0.896),
+        dark: Color(red: 0.092, green: 0.092, blue: 0.090)
     )
     private let tileLine = Color(
         light: Color.black.opacity(0.045),
         dark: Color.white.opacity(0.045)
     )
-    private let oakTop = Color(
-        light: Color(red: 0.825, green: 0.720, blue: 0.590),
-        dark: Color(red: 0.365, green: 0.300, blue: 0.235)
+    private let oakTopBack = Color(
+        light: Color(red: 0.725, green: 0.610, blue: 0.475),
+        dark: Color(red: 0.285, green: 0.232, blue: 0.180)
     )
-    private let oakEdge = Color(
-        light: Color(red: 0.690, green: 0.575, blue: 0.440),
-        dark: Color(red: 0.265, green: 0.215, blue: 0.165)
+    private let oakTopFront = Color(
+        light: Color(red: 0.855, green: 0.750, blue: 0.620),
+        dark: Color(red: 0.395, green: 0.322, blue: 0.252)
     )
-    private let stoneTop = Color(
-        light: Color(red: 0.900, green: 0.896, blue: 0.886),
-        dark: Color(red: 0.240, green: 0.240, blue: 0.238)
+    private let oakEdgeTop = Color(
+        light: Color(red: 0.740, green: 0.625, blue: 0.490),
+        dark: Color(red: 0.295, green: 0.238, blue: 0.185)
     )
-    private let stoneBottom = Color(
-        light: Color(red: 0.825, green: 0.820, blue: 0.808),
-        dark: Color(red: 0.180, green: 0.180, blue: 0.178)
+    private let oakEdgeBottom = Color(
+        light: Color(red: 0.610, green: 0.495, blue: 0.368),
+        dark: Color(red: 0.215, green: 0.172, blue: 0.132)
+    )
+    private let stoneBack = Color(
+        light: Color(red: 0.828, green: 0.824, blue: 0.812),
+        dark: Color(red: 0.195, green: 0.196, blue: 0.194)
+    )
+    private let stoneFront = Color(
+        light: Color(red: 0.918, green: 0.914, blue: 0.904),
+        dark: Color(red: 0.275, green: 0.276, blue: 0.273)
+    )
+    private let stoneEdgeTop = Color(
+        light: Color(red: 0.855, green: 0.850, blue: 0.838),
+        dark: Color(red: 0.220, green: 0.220, blue: 0.218)
+    )
+    private let stoneEdgeBottom = Color(
+        light: Color(red: 0.760, green: 0.755, blue: 0.742),
+        dark: Color(red: 0.155, green: 0.156, blue: 0.154)
+    )
+    private let golaRailColor = Color(
+        light: Color(red: 0.790, green: 0.785, blue: 0.774),
+        dark: Color(red: 0.105, green: 0.106, blue: 0.104)
     )
     private let cabinetTop = Color(
-        light: Color(red: 0.915, green: 0.912, blue: 0.904),
-        dark: Color(red: 0.168, green: 0.170, blue: 0.168)
+        light: Color(red: 0.922, green: 0.918, blue: 0.910),
+        dark: Color(red: 0.175, green: 0.176, blue: 0.174)
     )
     private let cabinetBottom = Color(
-        light: Color(red: 0.868, green: 0.864, blue: 0.854),
-        dark: Color(red: 0.130, green: 0.132, blue: 0.130)
+        light: Color(red: 0.865, green: 0.861, blue: 0.852),
+        dark: Color(red: 0.128, green: 0.130, blue: 0.128)
     )
     private let cabinetBorder = Color(
-        light: Color(red: 0.805, green: 0.800, blue: 0.788),
+        light: Color(red: 0.795, green: 0.790, blue: 0.778),
         dark: Color(red: 0.245, green: 0.248, blue: 0.244)
     )
+    private let plinthColor = Color(
+        light: Color(red: 0.720, green: 0.715, blue: 0.702),
+        dark: Color(red: 0.085, green: 0.086, blue: 0.085)
+    )
+
+    // Геометрия ярусов (единая система координат: подписи строго ПОД передней кромкой)
+    private let shelfTopHeight: CGFloat = 22
+    private let shelfEdgeHeight: CGFloat = 9
+    private let shelfLabelHeight: CGFloat = 18
+    private let shelfLabelGap: CGFloat = 4
+
+    private let counterTopHeight: CGFloat = 48
+    private let counterEdgeHeight: CGFloat = 11
+    private let golaRailHeight: CGFloat = 22
+    private let counterLabelHeight: CGFloat = 18
 
     var body: some View {
         VStack(spacing: 0) {
-            // 1. Верхняя дубовая полка с приборами
-            VStack(spacing: 0) {
-                HStack(alignment: .bottom, spacing: 2) {
-                    applianceButton(.microwave, label: "СВЧ", size: 50)
-                    applianceButton(.steaming, label: "Пароварка", size: 52)
-                    applianceButton(.stewing, label: "Тушение", size: 50)
-                    applianceButton(.grill, label: "Гриль", size: 52)
-                    applianceButton(.blender, label: "Блендер", size: 52)
-                }
+            // 1. Верхняя дубовая полка в перспективе (приборы стоят прямо на дереве)
+            upperShelfSection
+                .padding(.horizontal, 12)
+                .padding(.top, 22)
+
+            Spacer(minLength: 24)
+
+            // 2. Столешница + встроенная чёрная индукция + нижний гарнитур со встроенной духовкой
+            lowerKitchenUnit
                 .padding(.horizontal, 8)
-                .padding(.bottom, 4)
-
-                VStack(spacing: 0) {
-                    Rectangle()
-                        .fill(Color.white.opacity(colorScheme == .dark ? 0.12 : 0.45))
-                        .frame(height: 1)
-                    LinearGradient(
-                        colors: [oakTop, oakEdge],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 9)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .shadow(color: .black.opacity(colorScheme == .dark ? 0.45 : 0.16), radius: 6, y: 4)
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 20)
-
-            Spacer(minLength: 28)
-
-            // 2. Столешница + индукционная плита
-            VStack(spacing: 0) {
-                HStack(alignment: .bottom, spacing: 6) {
-                    applianceButton(.airFryer, label: "Аэрогриль", size: 60)
-
-                    // Индукционная варочная панель с кастрюлей и сковородой
-                    VStack(spacing: 3) {
-                        HStack(alignment: .bottom, spacing: 4) {
-                            applianceButton(.stovetop, label: "Варка", size: 56)
-                            applianceButton(.frying, label: "Жарка", size: 58)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.top, 6)
-                        .padding(.bottom, 4)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color(red: 0.12, green: 0.125, blue: 0.13).opacity(colorScheme == .dark ? 0.85 : 0.10))
-                        )
-                    }
-
-                    applianceButton(.slowCooker, label: "Мультиварка", size: 58)
-                }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 4)
-
-                // Каменная столешница
-                VStack(spacing: 0) {
-                    Rectangle()
-                        .fill(Color.white.opacity(colorScheme == .dark ? 0.14 : 0.60))
-                        .frame(height: 1)
-                    LinearGradient(
-                        colors: [stoneTop, stoneBottom],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 13)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .shadow(color: .black.opacity(colorScheme == .dark ? 0.40 : 0.12), radius: 6, y: 3)
-            }
-            .padding(.horizontal, 8)
-
-            // 3. Нижний шкаф со встроенной 3D-духовкой
-            HStack(spacing: 8) {
-                cabinetDoor
-                    .frame(maxWidth: .infinity)
-
-                VStack(spacing: 4) {
-                    applianceButton(.oven, label: "Духовка", size: 84, insideNiche: true)
-                }
-                .frame(width: 118, height: 118)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color.black.opacity(colorScheme == .dark ? 0.34 : 0.06))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(selected == .oven ? sectionAccent.accent.opacity(0.65) : cabinetBorder.opacity(0.6), lineWidth: selected == .oven ? 1.5 : 1)
-                )
-
-                cabinetDoor
-                    .frame(maxWidth: .infinity)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 12)
-            .background(
-                LinearGradient(
-                    colors: [cabinetTop, cabinetBottom],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-            .clipShape(
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 4,
-                    bottomLeadingRadius: 24,
-                    bottomTrailingRadius: 24,
-                    topTrailingRadius: 4,
-                    style: .continuous
-                )
-            )
-            .padding(.horizontal, 8)
-            .padding(.bottom, 10)
+                .padding(.bottom, 10)
         }
         .background {
             ZStack {
@@ -283,18 +234,18 @@ private struct KitchenFlatScene: View {
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                // Деликатный скандинавский фартук (плиточная сетка)
+                // Скандинавский плиточный фартук
                 Canvas { context, size in
                     let stepX: CGFloat = 28
-                    let stepY: CGFloat = 28
+                    let stepY: CGFloat = 26
                     var path = Path()
                     var x: CGFloat = stepX
                     while x < size.width {
-                        path.move(to: CGPoint(x: x, y: size.height * 0.24))
+                        path.move(to: CGPoint(x: x, y: size.height * 0.20))
                         path.addLine(to: CGPoint(x: x, y: size.height * 0.68))
                         x += stepX
                     }
-                    var y: CGFloat = size.height * 0.28
+                    var y: CGFloat = size.height * 0.24
                     while y < size.height * 0.68 {
                         path.move(to: CGPoint(x: 0, y: y))
                         path.addLine(to: CGPoint(x: size.width, y: y))
@@ -303,7 +254,7 @@ private struct KitchenFlatScene: View {
                     context.stroke(path, with: .color(tileLine), lineWidth: 0.75)
                 }
                 RadialGradient(
-                    colors: [Color.white.opacity(colorScheme == .dark ? 0.06 : 0.42), .clear],
+                    colors: [Color.white.opacity(colorScheme == .dark ? 0.06 : 0.44), .clear],
                     center: .top,
                     startRadius: 10,
                     endRadius: 300
@@ -317,72 +268,682 @@ private struct KitchenFlatScene: View {
         )
     }
 
-    private var cabinetDoor: some View {
-        ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.white.opacity(colorScheme == .dark ? 0.03 : 0.35))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(cabinetBorder.opacity(0.55), lineWidth: 1)
+    // MARK: - Tier 1: Upper Oak Wall Shelf
+
+    private var upperShelfSection: some View {
+        let labelBand = shelfLabelHeight + shelfLabelGap
+        // Опорная точка приборов внутри плоскости полки (7pt от передней кромки, 15pt до стены)
+        let baseSpacer = shelfEdgeHeight + labelBand + 7 - shelfLabelHeight
+
+        return ZStack(alignment: .bottom) {
+            // Фоновый слой: 3D-полка с глубиной, кромкой и тенью на стене
+            VStack(spacing: 0) {
+                ZStack(alignment: .top) {
+                    CoolinarPerspectiveSurface(topInset: 14)
+                        .fill(
+                            LinearGradient(
+                                colors: [oakTopBack, oakTopFront],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(height: shelfTopHeight)
+
+                    // Мягкая тень в стыке со стеной (ambient occlusion)
+                    CoolinarPerspectiveSurface(topInset: 14)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.black.opacity(colorScheme == .dark ? 0.36 : 0.16), .clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(height: 8)
+                }
+                .frame(height: shelfTopHeight)
+
+                VStack(spacing: 0) {
+                    Rectangle()
+                        .fill(Color.white.opacity(colorScheme == .dark ? 0.14 : 0.42))
+                        .frame(height: 1)
+                    LinearGradient(
+                        colors: [oakEdgeTop, oakEdgeBottom],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: shelfEdgeHeight - 1)
+                }
+                .clipShape(
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 1,
+                        bottomLeadingRadius: 3.5,
+                        bottomTrailingRadius: 3.5,
+                        topTrailingRadius: 1,
+                        style: .continuous
+                    )
                 )
-            Capsule()
-                .fill(Color.secondary.opacity(0.35))
-                .frame(width: 24, height: 3.5)
-                .padding(.top, 12)
+                .shadow(
+                    color: .black.opacity(colorScheme == .dark ? 0.50 : 0.20),
+                    radius: 7,
+                    y: 5
+                )
+            }
+            .padding(.bottom, labelBand)
+
+            // Передний слой: 5 приборов физически стоят НА дубовой поверхности, подписи строго ПОД полкой
+            HStack(alignment: .bottom, spacing: 2) {
+                shelfApplianceButton(.microwave, label: "СВЧ", size: 50, baseSpacer: baseSpacer, bottomOffset: 2)
+                shelfApplianceButton(.steaming, label: "Пароварка", size: 52, baseSpacer: baseSpacer, bottomOffset: 2)
+                shelfApplianceButton(.stewing, label: "Тушение", size: 50, baseSpacer: baseSpacer, bottomOffset: 2)
+                shelfApplianceButton(.grill, label: "Гриль", size: 52, baseSpacer: baseSpacer, bottomOffset: 2)
+                shelfApplianceButton(.blender, label: "Блендер", size: 54, baseSpacer: baseSpacer, bottomOffset: 2)
+            }
+            .padding(.horizontal, 10)
         }
-        .frame(height: 112)
     }
 
-    private func applianceButton(
+    // MARK: - Tier 2 + 3: Countertop + Flush Induction + Built-In Oven Cabinetry
+
+    private var lowerKitchenUnit: some View {
+        // Опорная точка приборов: ~11pt выше переднего края каменной столешницы,
+        // прямо на уровне конфорок индукционной панели.
+        let baseLiftFromBottom = golaRailHeight + counterEdgeHeight + 11
+        let labelBottomPadding = (golaRailHeight - counterLabelHeight) / 2
+        let baseSpacer = baseLiftFromBottom - (labelBottomPadding + counterLabelHeight)
+
+        return VStack(spacing: 0) {
+            // Столешница + встроенная панель + Gola-профиль с подписями
+            ZStack(alignment: .bottom) {
+                // Архитектурный слой столешницы
+                VStack(spacing: 0) {
+                    ZStack(alignment: .bottom) {
+                        // Каменная плоскость в 3/4-перспективе
+                        CoolinarPerspectiveSurface(topInset: 14)
+                            .fill(
+                                LinearGradient(
+                                    colors: [stoneBack, stoneFront],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(height: counterTopHeight)
+
+                        // Тень в стыке столешницы с фартуком
+                        VStack {
+                            CoolinarPerspectiveSurface(topInset: 14)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color.black.opacity(colorScheme == .dark ? 0.34 : 0.12), .clear],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                                .frame(height: 10)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(height: counterTopHeight)
+
+                        // Встроенная заподлицо чёрная стеклянная индукционная панель (ровно 50% ширины — над духовкой!)
+                        GeometryReader { geo in
+                            let cooktopWidth = geo.size.width * 0.50
+                            inductionCooktop(width: cooktopWidth)
+                                .position(x: geo.size.width / 2, y: counterTopHeight / 2 + 1)
+                        }
+                        .frame(height: counterTopHeight)
+                    }
+                    .frame(height: counterTopHeight)
+
+                    // Передний свес каменной столешницы
+                    VStack(spacing: 0) {
+                        Rectangle()
+                            .fill(Color.white.opacity(colorScheme == .dark ? 0.16 : 0.65))
+                            .frame(height: 1)
+                        LinearGradient(
+                            colors: [stoneEdgeTop, stoneEdgeBottom],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: counterEdgeHeight - 1)
+                    }
+                    .clipShape(
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 1,
+                            bottomLeadingRadius: 3,
+                            bottomTrailingRadius: 3,
+                            topTrailingRadius: 1,
+                            style: .continuous
+                        )
+                    )
+                    .shadow(
+                        color: .black.opacity(colorScheme == .dark ? 0.45 : 0.16),
+                        radius: 4,
+                        y: 2
+                    )
+                    .zIndex(2)
+
+                    // Утопленная Gola-рейка между столешницей и фасадами (чистое место под подписи)
+                    ZStack(alignment: .top) {
+                        golaRailColor
+                        LinearGradient(
+                            colors: [Color.black.opacity(colorScheme == .dark ? 0.42 : 0.16), .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 7)
+                    }
+                    .frame(height: golaRailHeight)
+                    .padding(.horizontal, 3)
+                }
+
+                // Интерактивный слой: 4 прибора на столешнице/плите (основание касается поверхности!)
+                HStack(alignment: .bottom, spacing: 0) {
+                    counterApplianceButton(.airFryer, label: "Аэрогриль", size: 60, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterApplianceButton(.stovetop, label: "Варка", size: 58, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterApplianceButton(.frying, label: "Жарка", size: 60, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterApplianceButton(.slowCooker, label: "Мультиварка", size: 58, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                }
+                .padding(.horizontal, 3)
+                .zIndex(5)
+            }
+
+            // Нижний гарнитур вплотную под Gola-рейкой: две дверцы + встроенный духовой шкаф
+            GeometryReader { geo in
+                let gap: CGFloat = 6
+                let outerPad: CGFloat = 6
+                let innerWidth = geo.size.width - outerPad * 2
+                let ovenWidth = innerWidth * 0.50
+                let sideWidth = max(44, (innerWidth - ovenWidth - gap * 2) / 2)
+
+                VStack(spacing: 0) {
+                    HStack(spacing: gap) {
+                        cabinetDoor(handleOnTrailing: true)
+                            .frame(width: sideWidth, height: 112)
+
+                        builtInOvenUnit
+                            .frame(width: ovenWidth, height: 112)
+
+                        cabinetDoor(handleOnTrailing: false)
+                            .frame(width: sideWidth, height: 112)
+                    }
+                    .padding(.horizontal, outerPad)
+                    .padding(.top, 5)
+                    .padding(.bottom, 6)
+
+                    // Нижний цоколь гарнитура
+                    ZStack(alignment: .top) {
+                        plinthColor
+                        Rectangle()
+                            .fill(Color.black.opacity(0.22))
+                            .frame(height: 1.5)
+                    }
+                    .frame(height: 12)
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+            }
+            .frame(height: 135)
+            .background(
+                LinearGradient(
+                    colors: [cabinetTop, cabinetBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .clipShape(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 0,
+                    bottomLeadingRadius: 22,
+                    bottomTrailingRadius: 22,
+                    topTrailingRadius: 0,
+                    style: .continuous
+                )
+            )
+            .padding(.horizontal, 3)
+        }
+    }
+
+    // MARK: - Flush Embedded Black-Glass Induction Cooktop
+
+    private func inductionCooktop(width: CGFloat) -> some View {
+        let height: CGFloat = 36
+        let stovetopActive = selected == .stovetop
+        let fryingActive = selected == .frying
+
+        return ZStack {
+            // Заглубление/фаска посадочного места в камне
+            CoolinarPerspectiveSurface(topInset: 6.5)
+                .fill(Color.black.opacity(colorScheme == .dark ? 0.65 : 0.35))
+                .frame(width: width + 2, height: height + 2)
+
+            // Чёрная глянцевая стеклокерамика заподлицо со столешницей
+            CoolinarPerspectiveSurface(topInset: 6.5)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.085, green: 0.090, blue: 0.102),
+                            Color(red: 0.135, green: 0.142, blue: 0.158)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(width: width, height: height)
+                .overlay {
+                    // Лёгкий диагональный блик стекла
+                    CoolinarPerspectiveSurface(topInset: 6.5)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.09), .clear, Color.white.opacity(0.04)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                }
+                .overlay {
+                    // Две перспективные конфорки ровно под кастрюлей и сковородой
+                    HStack(spacing: 0) {
+                        burnerZone(isActive: stovetopActive, width: width * 0.36)
+                            .frame(maxWidth: .infinity)
+                        burnerZone(isActive: fryingActive, width: width * 0.38)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 5)
+                }
+                .overlay(alignment: .bottom) {
+                    // Минималистичная сенсорная панель на переднем крае стекла
+                    HStack(spacing: 5) {
+                        ForEach(0..<4, id: \.self) { index in
+                            Circle()
+                                .fill(
+                                    (index == 1 && stovetopActive) || (index == 2 && fryingActive)
+                                        ? Color(red: 1.0, green: 0.48, blue: 0.28)
+                                        : Color.white.opacity(0.32)
+                                )
+                                .frame(width: 2.5, height: 2.5)
+                        }
+                    }
+                    .padding(.bottom, 3)
+                }
+                .overlay {
+                    // Тонкая металлическая фаска заподлицо со столешницей
+                    CoolinarPerspectiveSurface(topInset: 6.5)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.55), Color.white.opacity(0.24)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.9
+                        )
+                }
+        }
+        .frame(width: width, height: height)
+    }
+
+    private func burnerZone(isActive: Bool, width: CGFloat) -> some View {
+        ZStack {
+            if isActive {
+                Ellipse()
+                    .fill(Color(red: 1.0, green: 0.40, blue: 0.20).opacity(0.45))
+                    .frame(width: width * 1.15, height: 20)
+                    .blur(radius: 5)
+            }
+            Ellipse()
+                .stroke(
+                    isActive
+                        ? Color(red: 1.0, green: 0.48, blue: 0.26).opacity(0.95)
+                        : Color.white.opacity(0.22),
+                    lineWidth: isActive ? 1.6 : 1.0
+                )
+                .frame(width: width, height: 15)
+        }
+    }
+
+    // MARK: - Truly Built-In Matte-Charcoal Oven
+
+    private var builtInOvenUnit: some View {
+        let isSelected = selected == .oven
+        let ovenGlow = CookingMethod.oven.adaptivePalette.glowColor
+
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+                selected = isSelected ? nil : .oven
+            }
+        } label: {
+            ZStack {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(ovenGlow.opacity(colorScheme == .dark ? 0.35 : 0.28))
+                        .blur(radius: 8)
+                }
+
+                // Ниша-вырез в фасаде гарнитура
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.165, green: 0.172, blue: 0.184),
+                                Color(red: 0.115, green: 0.120, blue: 0.130)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay(
+                        VStack(spacing: 4) {
+                            // Верхняя панель управления с 2 металлическими регуляторами и дисплеем
+                            HStack(spacing: 0) {
+                                ovenKnob
+                                Spacer()
+                                ZStack {
+                                    Capsule()
+                                        .fill(Color.black.opacity(0.55))
+                                        .frame(width: 40, height: 11)
+                                    Text(isSelected ? "180°" : "• • •")
+                                        .font(.system(size: isSelected ? 7.5 : 6, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(
+                                            isSelected
+                                                ? Color(red: 1.0, green: 0.76, blue: 0.42)
+                                                : Color.white.opacity(0.32)
+                                        )
+                                }
+                                Spacer()
+                                ovenKnob
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(height: 22)
+                            .background(Color.white.opacity(0.03))
+                            .overlay(alignment: .bottom) {
+                                Rectangle()
+                                    .fill(Color.black.opacity(0.60))
+                                    .frame(height: 1)
+                            }
+
+                            // Ручка дверцы + тонированное стекло с тёплой подсветкой и решётками
+                            VStack(spacing: 5) {
+                                RoundedRectangle(cornerRadius: 2.2, style: .continuous)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [
+                                                Color(white: 0.86),
+                                                Color(white: 0.62),
+                                                Color(white: 0.76)
+                                            ],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                    .frame(height: 4.5)
+                                    .padding(.horizontal, 14)
+                                    .shadow(color: .black.opacity(0.65), radius: 2, y: 2)
+
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(Color(red: 0.06, green: 0.055, blue: 0.052))
+
+                                    // Тёплый внутренний свет духовки
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(
+                                            RadialGradient(
+                                                colors: [
+                                                    Color(red: 1.0, green: 0.66, blue: 0.28)
+                                                        .opacity(isSelected ? 0.85 : 0.30),
+                                                    Color(red: 0.72, green: 0.36, blue: 0.12)
+                                                        .opacity(isSelected ? 0.45 : 0.12),
+                                                    .clear
+                                                ],
+                                                center: UnitPoint(x: 0.5, y: 0.22),
+                                                startRadius: 2,
+                                                endRadius: 56
+                                            )
+                                        )
+
+                                    // Две металлические решётки внутри камеры
+                                    VStack(spacing: 11) {
+                                        wireRack
+                                        wireRack
+                                    }
+                                    .padding(.horizontal, 9)
+                                    .padding(.top, 8)
+
+                                    // Диагональный блик на стекле
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [Color.white.opacity(0.11), .clear, .clear],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+
+                                    // Подпись внутри нижней полосы дверцы (не закрывает стекло)
+                                    VStack {
+                                        Spacer()
+                                        Text("Духовка")
+                                            .font(.system(size: 9.5, weight: isSelected ? .bold : .medium))
+                                            .lineLimit(1)
+                                            .padding(.horizontal, isSelected ? 7 : 3)
+                                            .padding(.vertical, 1.5)
+                                            .background(
+                                                isSelected ? sectionAccent.accent : Color.black.opacity(0.45),
+                                                in: Capsule()
+                                            )
+                                            .foregroundStyle(isSelected ? sectionAccent.foreground : Color.white.opacity(0.88))
+                                            .padding(.bottom, 4)
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.bottom, 8)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .stroke(Color.white.opacity(0.08), lineWidth: 0.75)
+                                        .padding(.horizontal, 10)
+                                        .padding(.bottom, 8)
+                                )
+                            }
+                            .frame(maxHeight: .infinity)
+                        }
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(
+                                isSelected ? sectionAccent.accent : Color.black.opacity(0.45),
+                                lineWidth: isSelected ? 2 : 1
+                            )
+                    )
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.18), radius: 3, y: 1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(CookingMethod.oven.localizedTitle)
+    }
+
+    private var ovenKnob: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [Color(white: 0.88), Color(white: 0.50)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: 11, height: 11)
+                .shadow(color: .black.opacity(0.55), radius: 1.5, y: 1)
+            Circle()
+                .fill(Color.black.opacity(0.55))
+                .frame(width: 1.6, height: 1.6)
+                .offset(y: -2.8)
+        }
+    }
+
+    private var wireRack: some View {
+        ZStack {
+            Rectangle()
+                .fill(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.65), Color.white.opacity(0.28)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(height: 1.3)
+        }
+    }
+
+    private func cabinetDoor(handleOnTrailing: Bool) -> some View {
+        ZStack(alignment: handleOnTrailing ? .topTrailing : .topLeading) {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.white.opacity(colorScheme == .dark ? 0.03 : 0.36))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(cabinetBorder.opacity(0.62), lineWidth: 1)
+                )
+
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [Color(white: 0.72), Color(white: 0.45)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(width: 18, height: 3.2)
+                .padding(.top, 11)
+                .padding(.horizontal, 9)
+        }
+    }
+
+    // MARK: - Grounded Appliance Buttons
+
+    private func shelfApplianceButton(
         _ method: CookingMethod,
         label: String,
         size: CGFloat,
-        insideNiche: Bool = false
+        baseSpacer: CGFloat,
+        bottomOffset: CGFloat
     ) -> some View {
         let isSelected = selected == method
         let glow = method.adaptivePalette.glowColor
 
         return Button {
             withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
-                selected = (selected == method) ? nil : method
+                selected = isSelected ? nil : method
             }
         } label: {
-            VStack(spacing: insideNiche ? 2 : 4) {
-                ZStack {
+            VStack(spacing: 0) {
+                ZStack(alignment: .bottom) {
                     if isSelected {
                         Circle()
                             .fill(glow)
                             .frame(width: size, height: size)
                             .blur(radius: 12)
-                            .opacity(colorScheme == .dark ? 0.55 : 0.45)
+                            .opacity(colorScheme == .dark ? 0.55 : 0.42)
+                            .offset(y: -4)
                     }
+
+                    // Контактная тень, прижимающая прибор к дубовой полке
+                    contactShadow(width: size * 0.76, height: 8, isSelected: isSelected)
+                        .offset(y: 3)
+
                     KitchenApplianceIllustration(
                         method: method,
                         isAccent: isSelected,
-                        size: size
+                        size: size,
+                        showShadow: false
                     )
-                    .scaleEffect(isSelected ? 1.12 : 1.0)
-                    .offset(y: isSelected ? -3 : 0)
+                    .scaleEffect(isSelected ? 1.10 : 1.0)
+                    .offset(y: isSelected ? -4 : bottomOffset)
                 }
-                .frame(height: insideNiche ? size : size + 4)
+                .frame(height: size + 2, alignment: .bottom)
 
-                Text(label)
-                    .font(.system(size: 9.5, weight: isSelected ? .bold : .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                    .padding(.horizontal, isSelected ? 6 : 2)
-                    .padding(.vertical, 2)
-                    .background(
-                        isSelected ? sectionAccent.accent : Color.clear,
-                        in: Capsule()
-                    )
-                    .foregroundStyle(isSelected ? sectionAccent.foreground : .secondary)
+                // Прозрачный зазор над передней кромкой полки (текст НИКОГДА не лежит под ногами прибора)
+                Color.clear
+                    .frame(height: baseSpacer)
+
+                labelPill(label, isSelected: isSelected, height: shelfLabelHeight)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(method.localizedTitle)
+    }
+
+    private func counterApplianceButton(
+        _ method: CookingMethod,
+        label: String,
+        size: CGFloat,
+        baseSpacer: CGFloat,
+        labelBottomPadding: CGFloat
+    ) -> some View {
+        let isSelected = selected == method
+        let glow = method.adaptivePalette.glowColor
+
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+                selected = isSelected ? nil : method
+            }
+        } label: {
+            VStack(spacing: 0) {
+                ZStack(alignment: .bottom) {
+                    if isSelected {
+                        Circle()
+                            .fill(glow)
+                            .frame(width: size, height: size)
+                            .blur(radius: 12)
+                            .opacity(colorScheme == .dark ? 0.55 : 0.42)
+                            .offset(y: -4)
+                    }
+
+                    contactShadow(width: size * 0.78, height: 9, isSelected: isSelected)
+                        .offset(y: 4)
+
+                    KitchenApplianceIllustration(
+                        method: method,
+                        isAccent: isSelected,
+                        size: size,
+                        showShadow: false
+                    )
+                    .scaleEffect(isSelected ? 1.10 : 1.0)
+                    .offset(y: isSelected ? -4 : 3)
+                }
+                .frame(height: size + 2, alignment: .bottom)
+
+                Color.clear
+                    .frame(height: baseSpacer)
+
+                labelPill(label, isSelected: isSelected, height: counterLabelHeight)
+                    .padding(.bottom, labelBottomPadding)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(method.localizedTitle)
+    }
+
+    private func contactShadow(width: CGFloat, height: CGFloat, isSelected: Bool) -> some View {
+        Ellipse()
+            .fill(Color.black.opacity(colorScheme == .dark ? (isSelected ? 0.40 : 0.58) : (isSelected ? 0.20 : 0.34)))
+            .frame(width: isSelected ? width * 0.90 : width, height: height)
+            .blur(radius: isSelected ? 4.5 : 2.8)
+    }
+
+    private func labelPill(_ label: String, isSelected: Bool, height: CGFloat) -> some View {
+        Text(label)
+            .font(.system(size: 9.5, weight: isSelected ? .bold : .medium))
+            .lineLimit(1)
+            .minimumScaleFactor(0.72)
+            .padding(.horizontal, isSelected ? 6 : 2)
+            .frame(height: height)
+            .background(
+                isSelected ? sectionAccent.accent : Color.clear,
+                in: Capsule()
+            )
+            .foregroundStyle(isSelected ? sectionAccent.foreground : .secondary)
     }
 }
 
@@ -392,11 +953,13 @@ struct KitchenApplianceIllustration: View {
     let method: CookingMethod
     let isAccent: Bool
     var size: CGFloat = 68
+    var showShadow: Bool = true
 
-    init(method: CookingMethod, isAccent: Bool = true, size: CGFloat = 68) {
+    init(method: CookingMethod, isAccent: Bool = true, size: CGFloat = 68, showShadow: Bool = true) {
         self.method = method
         self.isAccent = isAccent
         self.size = size
+        self.showShadow = showShadow
     }
 
     var body: some View {
@@ -404,11 +967,11 @@ struct KitchenApplianceIllustration: View {
             .resizable()
             .scaledToFit()
             .frame(width: size, height: size)
-            .opacity(isAccent ? 1.0 : 0.90)
+            .opacity(isAccent ? 1.0 : 0.94)
             .shadow(
-                color: .black.opacity(isAccent ? 0.22 : 0.12),
-                radius: max(2, size * 0.08),
-                y: max(1, size * 0.04)
+                color: showShadow ? .black.opacity(isAccent ? 0.22 : 0.12) : .clear,
+                radius: showShadow ? max(2, size * 0.08) : 0,
+                y: showShadow ? max(1, size * 0.04) : 0
             )
     }
 }
