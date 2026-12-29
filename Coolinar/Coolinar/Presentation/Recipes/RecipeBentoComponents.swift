@@ -196,6 +196,18 @@ extension RecipeCategory {
         }
     }
 
+    /// Фронтальные рендеры (на уровне глаз) специально для верхних полок сцены выбора категории.
+    /// Бенто-карточки и заглушки рецептов продолжают использовать 3/4-миниатюры `illustrationAssetName`.
+    var shelfSceneAssetName: String {
+        switch self {
+        case .breadBaking: return "illus_shelf_bread"
+        case .breakfast: return "illus_shelf_breakfast"
+        case .desserts: return "illus_shelf_desserts"
+        case .drinks: return "illus_shelf_drinks"
+        default: return illustrationAssetName
+        }
+    }
+
     @MainActor
     var adaptivePalette: ProductAdaptivePalette {
         ProductAdaptiveColor.palette(assetName: illustrationAssetName)
