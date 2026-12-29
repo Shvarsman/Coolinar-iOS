@@ -11,8 +11,10 @@ enum CoolinarIconSize {
     static let control: CGFloat = 17
     /// Все кнопки в топ-барах, тулбарах и плавающих кнопках навигации.
     static let toolbar: CGFloat = 20
+    /// Строки меню и настроек в `Form` / `List`.
+    static let listRow: CGFloat = 21
     /// Аватары профиля.
-    static let avatar: CGFloat = 40
+    static let avatar: CGFloat = 46
     /// Крупные иконки пустых состояний (`ContentUnavailableView`).
     static let empty: CGFloat = 42
 }
@@ -136,17 +138,30 @@ struct CoolinarLabel: View {
     let icon: CoolinarIcon
     var size: CGFloat = CoolinarIconSize.control
     var spacing: CGFloat = 6
+    var iconFrameWidth: CGFloat? = nil
 
-    init(_ title: String, icon: CoolinarIcon, size: CGFloat = CoolinarIconSize.control, spacing: CGFloat = 6) {
+    init(
+        _ title: String,
+        icon: CoolinarIcon,
+        size: CGFloat = CoolinarIconSize.control,
+        spacing: CGFloat = 6,
+        iconFrameWidth: CGFloat? = nil
+    ) {
         self.title = title
         self.icon = icon
         self.size = size
         self.spacing = spacing
+        self.iconFrameWidth = iconFrameWidth
     }
 
     var body: some View {
         HStack(spacing: spacing) {
-            CoolinarIconView(icon: icon, size: size)
+            if let iconFrameWidth {
+                CoolinarIconView(icon: icon, size: size)
+                    .frame(width: iconFrameWidth, alignment: .center)
+            } else {
+                CoolinarIconView(icon: icon, size: size)
+            }
             Text(title)
         }
     }

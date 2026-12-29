@@ -75,7 +75,7 @@ struct ProfileSettingsView: View {
                     BudgetAnalyticsView(viewModel: viewModel)
                 } label: {
                     HStack {
-                        CoolinarLabel("Бюджет и статистика", icon: .chart, size: CoolinarIconSize.control)
+                        CoolinarLabel("Бюджет и статистика", icon: .chart, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                         Spacer()
                         if let limit = viewModel.budgetSummary.limit {
                             Text("\(Int(viewModel.budgetSummary.actualSpent.rounded())) / \(Int(limit.rounded())) \(viewModel.currencySymbol)")
@@ -211,7 +211,7 @@ struct ProfileSettingsView: View {
                     hasCompletedOnboarding = false
                     dismiss()
                 } label: {
-                    CoolinarLabel("Пройти онбординг заново", icon: .sparkles, size: CoolinarIconSize.control)
+                    CoolinarLabel("Пройти онбординг заново", icon: .sparkles, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                         .foregroundStyle(.primary)
                 }
             } footer: {
@@ -328,7 +328,7 @@ struct ProfileSettingsView: View {
                 Button {
                     showAuthSheet = true
                 } label: {
-                    CoolinarLabel("Войти или создать аккаунт", icon: .cloud, size: CoolinarIconSize.control)
+                    CoolinarLabel("Войти или создать аккаунт", icon: .cloud, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                         .foregroundStyle(.primary)
                 }
 
@@ -375,7 +375,7 @@ struct ProfileSettingsView: View {
                 }
 
                 HStack {
-                    CoolinarLabel("Дом: \(householdName)", icon: .tabHome, size: CoolinarIconSize.control)
+                    CoolinarLabel("Дом: \(householdName)", icon: .tabHome, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                     Spacer()
                     Button("Изменить") {
                         householdNameDraft = householdName
@@ -387,7 +387,7 @@ struct ProfileSettingsView: View {
 
                 if let inviteCode, !inviteCode.isEmpty {
                     HStack {
-                        CoolinarLabel("Код семьи: \(inviteCode)", icon: .key, size: CoolinarIconSize.control)
+                        CoolinarLabel("Код семьи: \(inviteCode)", icon: .key, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                             .font(.subheadline)
                         Spacer()
                         Button(copiedInviteCode ? "Скопировано" : "Копировать") {
@@ -407,14 +407,14 @@ struct ProfileSettingsView: View {
                     inviteCodeDraft = ""
                     showJoinHouseholdAlert = true
                 } label: {
-                    CoolinarLabel("Присоединиться к дому по коду", icon: .key, size: CoolinarIconSize.control)
+                    CoolinarLabel("Присоединиться к дому по коду", icon: .key, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                         .foregroundStyle(.primary)
                 }
 
                 Button(role: .destructive) {
                     showSignOutConfirm = true
                 } label: {
-                    CoolinarLabel("Выйти из аккаунта", icon: .signOut, size: CoolinarIconSize.control)
+                    CoolinarLabel("Выйти из аккаунта", icon: .signOut, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                 }
             }
 
@@ -508,7 +508,7 @@ struct ProfileSettingsView: View {
                         await notificationManager.scheduleTestNotification()
                     }
                 } label: {
-                    CoolinarLabel("Проверить уведомление (через 5 сек)", icon: .bell, size: CoolinarIconSize.control)
+                    CoolinarLabel("Проверить уведомление (через 5 сек)", icon: .bell, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                         .foregroundStyle(.primary)
                 }
                 .accessibilityIdentifier("profile.testNotificationButton")
@@ -536,28 +536,28 @@ struct ProfileSettingsView: View {
         switch dependencies.syncEngine.status {
         case .idle:
             if dependencies.syncEngine.hasPendingChanges {
-                CoolinarLabel("Есть несинхронизированные изменения", icon: .cloud, size: CoolinarIconSize.inline)
+                CoolinarLabel("Есть несинхронизированные изменения", icon: .cloud, size: CoolinarIconSize.control, spacing: 8)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                CoolinarLabel("Ожидает синхронизации", icon: .cloud, size: CoolinarIconSize.inline)
+                CoolinarLabel("Ожидает синхронизации", icon: .cloud, size: CoolinarIconSize.control, spacing: 8)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         case .syncing:
-            CoolinarLabel("Синхронизация…", icon: .sync, size: CoolinarIconSize.inline)
+            CoolinarLabel("Синхронизация…", icon: .sync, size: CoolinarIconSize.control, spacing: 8)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .synced(let date):
-            CoolinarLabel("Синхронизировано в \(date.formatted(date: .omitted, time: .shortened))", icon: .cloudCheck, size: CoolinarIconSize.inline)
+            CoolinarLabel("Синхронизировано в \(date.formatted(date: .omitted, time: .shortened))", icon: .cloudCheck, size: CoolinarIconSize.control, spacing: 8)
                 .font(.caption)
                 .foregroundStyle(CoolinarTheme.positive)
         case .offlinePending:
-            CoolinarLabel("Ожидает сети для синхронизации", icon: .cloudOff, size: CoolinarIconSize.inline)
+            CoolinarLabel("Ожидает сети для синхронизации", icon: .cloudOff, size: CoolinarIconSize.control, spacing: 8)
                 .font(.caption)
                 .foregroundStyle(CoolinarTheme.warning)
         case .failed(let message):
-            CoolinarLabel(message, icon: .cloudOff, size: CoolinarIconSize.inline)
+            CoolinarLabel(message, icon: .cloudOff, size: CoolinarIconSize.control, spacing: 8)
                 .font(.caption)
                 .foregroundStyle(CoolinarTheme.destructive)
                 .lineLimit(2)
