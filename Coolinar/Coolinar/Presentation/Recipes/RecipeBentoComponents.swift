@@ -219,6 +219,23 @@ extension CookingMethod {
         }
     }
 
+    /// Фронтальные рендеры (на уровне глаз) специально для интерактивной сцены кухни.
+    /// Бенто-карточки, PDF и онбординг продолжают использовать 3/4-миниатюры `illustrationAssetName`.
+    var kitchenSceneAssetName: String {
+        switch self {
+        case .stovetop: return "illus_kitchen_stovetop"
+        case .frying: return "illus_kitchen_frying"
+        case .stewing: return "illus_kitchen_stewing"
+        case .steaming: return "illus_kitchen_steaming"
+        case .grill: return "illus_kitchen_grill"
+        case .slowCooker: return "illus_kitchen_slow_cooker"
+        case .airFryer: return "illus_kitchen_air_fryer"
+        case .microwave: return "illus_kitchen_microwave"
+        case .blender: return "illus_kitchen_blender"
+        case .oven, .noCook: return illustrationAssetName
+        }
+    }
+
     @MainActor
     var adaptivePalette: ProductAdaptivePalette {
         ProductAdaptiveColor.palette(assetName: illustrationAssetName)
