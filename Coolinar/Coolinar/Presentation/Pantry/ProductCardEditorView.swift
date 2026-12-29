@@ -253,11 +253,11 @@ struct ProductCardEditorView: View {
     }
 
     private var isTitleInNavBar: Bool {
-        scrollOffset >= lastExpandDistance + 44
+        scrollOffset >= lastExpandDistance + 36
     }
 
     private var isSaveButtonScrolledAway: Bool {
-        scrollOffset >= lastExpandDistance + 180
+        scrollOffset >= lastExpandDistance + 170
     }
 
     private func triggerSave() {
@@ -279,10 +279,11 @@ struct ProductCardEditorView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let safeTop = geo.safeAreaInsets.top
-            let heroHeight = max(310, geo.size.height * 0.45)
-            let topChromeHeight = safeTop + 44
-            let expandDistance = max(140, heroHeight - topChromeHeight)
+            let topBarHeight = max(0, geo.frame(in: .global).minY)
+            let fullHeight = topBarHeight + geo.size.height
+            let heroBelowBarHeight = max(210, geo.size.height * 0.30)
+            let expandDistance = max(140, heroBelowBarHeight)
+            let pullDown = max(0, -scrollOffset)
             let progress = min(max(scrollOffset / expandDistance, 0), 1)
             let isIconDocked = progress >= 0.99
             let cardMargin = lerp(14, 0, progress)
@@ -291,12 +292,12 @@ struct ProductCardEditorView: View {
             let iconEndSize: CGFloat = 52
             let currentIconSize = lerp(iconStartSize, iconEndSize, progress)
             let heroCenterX = geo.size.width / 2
-            let heroCenterY = topChromeHeight + (heroHeight - topChromeHeight) / 2
+            let heroCenterY = (heroBelowBarHeight + pullDown) / 2
             // Иконка летит ВПРАВО в фиксированный правый слот шапки, текст слева не сдвигается
             let targetCenterX = geo.size.width - 16 - iconEndSize / 2
             let targetCenterY: CGFloat = inlineIconFrame.midY > 0
                 ? inlineIconFrame.midY
-                : (topChromeHeight + 22 + iconEndSize / 2)
+                : (10 + iconEndSize / 2)
             let currentIconX = lerp(heroCenterX, targetCenterX, progress)
             let currentIconY = lerp(heroCenterY, targetCenterY, progress)
             let backdropOpacity = Double(max(0, 1 - progress * 1.15))
@@ -304,9 +305,12 @@ struct ProductCardEditorView: View {
 
             ZStack(alignment: .top) {
                 CoolinarTheme.warmBackground
-                    .ignoresSafeArea()
+                    .frame(width: geo.size.width, height: fullHeight)
+                    .offset(y: -topBarHeight)
+                    .allowsHitTesting(false)
+                    .zIndex(0)
 
-                // 1. Адаптивный градиентный фон под цвет иконки продукта (уходит под статус-бар)
+                // 1. Адаптивный градиентный фон под цвет иконки продукта (единым слоем уходит под статус-бар)
                 ZStack {
                     LinearGradient(
                         colors: [adaptivePalette.topBackground, adaptivePalette.bottomBackground],
@@ -318,17 +322,20 @@ struct ProductCardEditorView: View {
                         .frame(width: 260, height: 260)
                         .blur(radius: 56)
                         .opacity(colorScheme == .dark ? 0.28 : 0.42)
-                        .offset(y: -(geo.size.height * 0.22))
+                        .offset(y: -(fullHeight * 0.24))
                 }
+                .frame(width: geo.size.width, height: fullHeight)
+                .offset(y: -topBarHeight)
                 .opacity(backdropOpacity)
-                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .zIndex(0)
 
                 // 2. Основной скролл с плавающей карточкой, раскрывающейся на весь экран
                 ScrollViewReader { scrollProxy in
                     ScrollView {
                         VStack(spacing: 0) {
                             Color.clear
-                                .frame(height: heroHeight)
+                                .frame(height: heroBelowBarHeight)
 
                             VStack(spacing: 14) {
                                 // Граббер (исчезает в раскрытом состоянии)
@@ -379,6 +386,7 @@ struct ProductCardEditorView: View {
                                         inlineIconFrame = newFrame
                                     }
                                 }
+                                .padding(.top, lerp(0, 8, progress))
                                 .id("productCard.cardTop")
 
                                 if showDeleteButton,
@@ -758,7 +766,7 @@ struct ProductCardEditorView: View {
                                 }
                             }
                             .padding(.horizontal, 16)
-                            .padding(.bottom, 28)
+                            .padding(.bottom, 40)
                             .background(
                                 CoolinarTheme.warmBackground,
                                 in: UnevenRoundedRectangle(
@@ -776,7 +784,7 @@ struct ProductCardEditorView: View {
                                 y: lerp(8, 0, progress)
                             )
                             .padding(.horizontal, cardMargin)
-                            .padding(.bottom, lerp(16, 0, progress) + 20)
+                            .padding(.bottom, lerp(24, 0, progress))
                             .onGeometryChange(for: CGFloat.self) { proxy in
                                 proxy.size.height
                             } action: { newHeight in
@@ -786,6 +794,7 @@ struct ProductCardEditorView: View {
                     }
                     .scrollIndicators(.hidden)
                     .scrollDismissesKeyboard(.interactively)
+                    .scrollEdgeEffectHidden(true, for: .top)
                     .onScrollGeometryChange(for: CGFloat.self) { geometry in
                         geometry.contentOffset.y + geometry.contentInsets.top
                     } action: { _, newOffset in
@@ -804,6 +813,9 @@ struct ProductCardEditorView: View {
                         }
                     }
                 }
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                .clipped()
+                .zIndex(1)
 
                 // 3. Плавающая Hero-иконка (уменьшается и переезжает в шапку карточки, после чего скрывается)
                 if !isIconDocked {
@@ -820,17 +832,21 @@ struct ProductCardEditorView: View {
                     )
                     .position(x: currentIconX, y: currentIconY)
                     .allowsHitTesting(false)
+                    .zIndex(2)
                 }
 
-                // 4. Непрозрачная подложка нативного топ-бара + статус-бара (как в RecipeDetailView)
-                Color.clear
-                    .frame(height: topChromeHeight)
-                    .background(CoolinarTheme.warmBackground.opacity(navBarBackdropOpacity))
+                // 4. Непрозрачная подложка нативного топ-бара (точно по высоте topBarHeight, как в RecipeDetailView)
+                CoolinarTheme.warmBackground
+                    .frame(width: geo.size.width, height: topBarHeight)
+                    .offset(y: -topBarHeight)
+                    .opacity(navBarBackdropOpacity)
                     .allowsHitTesting(false)
+                    .zIndex(3)
             }
             .coordinateSpace(name: "productCardSpace")
-            .ignoresSafeArea(edges: .top)
         }
+        .ignoresSafeArea(edges: .bottom)
+        .background(CoolinarTheme.warmBackground)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(.hidden, for: .tabBar)
