@@ -196,15 +196,22 @@ extension RecipeCategory {
         }
     }
 
-    /// Фронтальные рендеры (на уровне глаз) специально для верхних полок сцены выбора категории.
+    /// Фронтальные рендеры (на уровне глаз) специально для 4-ярусной сцены выбора категории.
     /// Бенто-карточки и заглушки рецептов продолжают использовать 3/4-миниатюры `illustrationAssetName`.
     var shelfSceneAssetName: String {
         switch self {
-        case .breadBaking: return "illus_shelf_bread"
         case .breakfast: return "illus_shelf_breakfast"
+        case .saladsAndAppetizers: return "illus_shelf_salads"
+        case .soups: return "illus_shelf_soups"
+        case .mainMeat: return "illus_shelf_meat"
+        case .mainPoultry: return "illus_shelf_poultry"
+        case .mainFishSeafood: return "illus_shelf_fish"
+        case .mainVegetarian: return "illus_shelf_vegetarian"
+        case .sidesSauces: return "illus_shelf_sides"
+        case .breadBaking: return "illus_shelf_bread"
         case .desserts: return "illus_shelf_desserts"
         case .drinks: return "illus_shelf_drinks"
-        default: return illustrationAssetName
+        case .other: return "illus_shelf_other"
         }
     }
 

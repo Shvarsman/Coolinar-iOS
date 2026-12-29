@@ -287,21 +287,21 @@ private struct DiningTableFlatScene: View {
                     shelfCategoryButton(
                         .saladsAndAppetizers,
                         label: "Салаты",
-                        useShelfAsset: false,
-                        maxWidth: 48,
-                        maxHeight: 48,
-                        shadowWidth: 34,
-                        bottomGapFraction: 0.184,
+                        useShelfAsset: true,
+                        maxWidth: 58,
+                        maxHeight: 46,
+                        shadowWidth: 40,
+                        bottomGapFraction: 0,
                         baseSpacer: baseSpacer
                     )
                     shelfCategoryButton(
                         .mainVegetarian,
                         label: "Веган",
-                        useShelfAsset: false,
-                        maxWidth: 48,
-                        maxHeight: 48,
-                        shadowWidth: 34,
-                        bottomGapFraction: 0.189,
+                        useShelfAsset: true,
+                        maxWidth: 58,
+                        maxHeight: 46,
+                        shadowWidth: 40,
+                        bottomGapFraction: 0,
                         baseSpacer: baseSpacer
                     )
                 }
@@ -311,11 +311,11 @@ private struct DiningTableFlatScene: View {
                 shelfCategoryButton(
                     .other,
                     label: "Другое",
-                    useShelfAsset: false,
-                    maxWidth: 48,
-                    maxHeight: 48,
-                    shadowWidth: 32,
-                    bottomGapFraction: 0.207,
+                    useShelfAsset: true,
+                    maxWidth: 58,
+                    maxHeight: 44,
+                    shadowWidth: 40,
+                    bottomGapFraction: 0,
                     baseSpacer: baseSpacer
                 )
                 .frame(width: 96)
@@ -676,12 +676,12 @@ private struct DiningTableFlatScene: View {
 
                 // 6 строго равных колонок (по 16.67%): Мясо, Птица, Рыба | Супы | Завтраки, Гарниры
                 HStack(alignment: .bottom, spacing: 0) {
-                    counterCategoryButton(.mainMeat, label: "Мясо", useShelfAsset: false, maxWidth: 46, maxHeight: 46, shadowWidth: 32, bottomGapFraction: 0.195, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
-                    counterCategoryButton(.mainPoultry, label: "Птица", useShelfAsset: false, maxWidth: 46, maxHeight: 46, shadowWidth: 34, bottomGapFraction: 0.193, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
-                    counterCategoryButton(.mainFishSeafood, label: "Рыба", useShelfAsset: false, maxWidth: 46, maxHeight: 46, shadowWidth: 32, bottomGapFraction: 0.197, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
-                    counterCategoryButton(.soups, label: "Супы", useShelfAsset: false, maxWidth: 44, maxHeight: 44, shadowWidth: 28, bottomGapFraction: 0.137, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
-                    counterCategoryButton(.breakfast, label: "Завтрак", useShelfAsset: true, maxWidth: 48, maxHeight: 30, shadowWidth: 36, bottomGapFraction: 0, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
-                    counterCategoryButton(.sidesSauces, label: "Гарниры", useShelfAsset: false, maxWidth: 46, maxHeight: 46, shadowWidth: 32, bottomGapFraction: 0.191, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterCategoryButton(.mainMeat, label: "Мясо", useShelfAsset: true, maxWidth: 50, maxHeight: 34, shadowWidth: 38, bottomGapFraction: 0, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterCategoryButton(.mainPoultry, label: "Птица", useShelfAsset: true, maxWidth: 50, maxHeight: 36, shadowWidth: 38, bottomGapFraction: 0, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterCategoryButton(.mainFishSeafood, label: "Рыба", useShelfAsset: true, maxWidth: 52, maxHeight: 34, shadowWidth: 40, bottomGapFraction: 0, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterCategoryButton(.soups, label: "Супы", useShelfAsset: true, maxWidth: 50, maxHeight: 38, shadowWidth: 34, bottomGapFraction: 0, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterCategoryButton(.breakfast, label: "Завтрак", useShelfAsset: true, maxWidth: 52, maxHeight: 34, shadowWidth: 38, bottomGapFraction: 0, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterCategoryButton(.sidesSauces, label: "Гарниры", useShelfAsset: true, maxWidth: 52, maxHeight: 34, shadowWidth: 38, bottomGapFraction: 0, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
                 }
                 .padding(.horizontal, 3)
                 .zIndex(5)
