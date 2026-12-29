@@ -162,45 +162,6 @@ struct CoolinarDomainTests {
         #expect(result.purchaseRecord.pricePerBaseUnit == 0.1)
     }
 
-    // MARK: - SmartPlannerEngine
-
-    @Test("SmartPlannerEngine generates variety plan without repeating when enough recipes exist")
-    func smartPlannerVariety() {
-        let egg = Product(householdID: householdID, name: "Яйца", category: .dairy, baseUnit: .piece)
-        let oats = Product(householdID: householdID, name: "Овсянка", category: .grains, baseUnit: .gram)
-
-        let omelette = Recipe(
-            householdID: householdID,
-            title: "Омлет",
-            category: .breadBaking,
-            ingredients: [RecipeIngredient(productID: egg.id, quantity: 3, unit: .piece)]
-        )
-        let porridge = Recipe(
-            householdID: householdID,
-            title: "Овсяная каша",
-            category: .breadBaking,
-            ingredients: [RecipeIngredient(productID: oats.id, quantity: 100, unit: .gram)]
-        )
-
-        let targets = [
-            SmartSlotTarget(date: Date(), mealType: .breakfast, servings: 2),
-            SmartSlotTarget(date: Date().addingTimeInterval(86400), mealType: .breakfast, servings: 2)
-        ]
-
-        let plan = SmartPlannerEngine.generatePlan(
-            householdID: householdID,
-            targets: targets,
-            recipes: [omelette, porridge],
-            productsByID: [egg.id: egg, oats.id: oats],
-            fridgeItems: [],
-            mode: .variety
-        )
-
-        #expect(plan.count == 2)
-        let uniqueRecipeIDs = Set(plan.compactMap(\.recipeID))
-        #expect(uniqueRecipeIDs.count == 2)
-    }
-
     @Test("Deducts shared ingredients atomically across multiple dishes and clamps at zero")
     func multiDishDeduction() {
         let householdID = UUID()
@@ -1269,7 +1230,7 @@ struct CoolinarDomainTests {
         #expect(preferredPrice != nil)
         #expect(abs(preferredPrice! - 0.0024) < 0.00001)
 
-        // 3. При наличии свежей личной цены -> личная цена важнее выбранного магазина
+        // 3. Цена выбранного магазина строго изолирована и не перекрывается storeless FridgeItem.lastPricePerBaseUnit
         let fridgeWithPersonal = [
             FridgeItem(householdID: householdID, productID: milk.id, variantID: milk15.id, quantityInBaseUnit: 500, lastPricePerBaseUnit: 0.0019)
         ]
@@ -1282,7 +1243,7 @@ struct CoolinarDomainTests {
             preferredStoreID: greenStore.id
         )
         #expect(personalPrice != nil)
-        #expect(abs(personalPrice! - 0.0019) < 0.00001)
+        #expect(abs(personalPrice! - 0.0024) < 0.00001)
 
         // 4. Сводка строго по 1.5% не смешивается с Безлактозным и выделяет самый дешёвый магазин (Хит!)
         let summary15 = StorePriceEngine.summarizePrices(
@@ -1343,7 +1304,7 @@ struct CoolinarDomainTests {
             preferredStoreID: edostavka.id
         )
         #expect(shopping.requirements.count == 1)
-        #expect(abs(shopping.estimatedTotalCost - 2.25) < 0.01)
+        #expect(abs((shopping.estimatedTotalCost ?? 0) - 2.25) < 0.01)
     }
 
     // MARK: - ReceiptTextParser (TC-A39)
@@ -1545,8 +1506,20 @@ struct CoolinarDomainTests {
         #expect(payload.storeName == "Санта")
         #expect(payload.itemCount == 2)
         #expect(payload.groups.map(\.category) == [.dairy, .other])
-        #expect(payload.totalEstimatedCost == 2.35)
+        #expect(payload.totalEstimatedCost == nil)
+        #expect(payload.groups.first?.items.first?.estimatedCost == 2.35)
         #expect(payload.tasteReminders.count == 1)
+
+        let allPricedPayload = ShareFormatter.buildShoppingSharePayload(
+            requirements: [reqMilk, reqTomato],
+            manualItems: [manualChecked],
+            tasteReminders: [],
+            checkedRequirementIDs: [reqTomato.id],
+            productsByID: [milk.id: milk, tomato.id: tomato],
+            manualEstimatedPrices: [:],
+            storeName: "Санта"
+        )
+        #expect(allPricedPayload.totalEstimatedCost == 2.35)
 
         let noPrices = ShareFormatter.formatShoppingText(payload: payload, includePrices: false, currencySymbol: "BYN")
         #expect(noPrices.contains("Список покупок (Санта)"))
@@ -1945,5 +1918,245 @@ struct CoolinarDomainTests {
         #expect(shopping.tasteReminders.isEmpty)
         #expect(shopping.requirements.first { $0.product.id == sprats.id }?.deficitInBaseUnit == 58)
         #expect(shopping.requirements.first { $0.product.id == dill.id }?.deficitInBaseUnit == 30)
+    }
+
+    @Test("Evaluates daily calorie limit status thresholds and normalizes non-positive limits")
+    func dailyCalorieLimitStatusAndSettingsNormalization() {
+        #expect(NutritionEngine.calorieLimitStatus(calories: 1800, limit: nil) == .noLimit)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 1800, limit: 0) == .noLimit)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 1800, limit: -100) == .noLimit)
+
+        #expect(NutritionEngine.calorieLimitStatus(calories: 0, limit: 2000) == .normal)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 1699, limit: 2000) == .normal)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 1700, limit: 2000) == .approaching)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 1999, limit: 2000) == .approaching)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 2000, limit: 2000) == .exceeded)
+        #expect(NutritionEngine.calorieLimitStatus(calories: 2450, limit: 2000) == .exceeded)
+
+        let zeroSettings = PlannerSettings(householdID: householdID, dailyCalorieLimit: 0)
+        let negativeSettings = PlannerSettings(householdID: householdID, dailyCalorieLimit: -500)
+        let validSettings = PlannerSettings(householdID: householdID, dailyCalorieLimit: 2100)
+        #expect(zeroSettings.dailyCalorieLimit == nil)
+        #expect(negativeSettings.dailyCalorieLimit == nil)
+        #expect(validSettings.dailyCalorieLimit == 2100)
+    }
+
+    @Test("Auto-updates store price strictly for the selected store without affecting other stores")
+    func storePriceAutoUpdateIsolatesSelectedStore() {
+        let korona = Store(id: UUID(), slug: "korona", name: "Корона", chain: "Корона")
+        let groshyk = Store(id: UUID(), slug: "groshyk", name: "Грошык", chain: "Грошык")
+        let milk = Product(householdID: householdID, name: "Молоко", category: .dairy, baseUnit: .milliliter)
+        let water = Product(householdID: householdID, name: "Вода без цен", category: .softDrinks, baseUnit: .milliliter)
+
+        var storePrices: [StoreProductPrice] = [
+            StoreProductPrice(householdID: nil, storeID: korona.id, productID: milk.id, pricePerBaseUnit: 0.003),
+            StoreProductPrice(householdID: nil, storeID: groshyk.id, productID: milk.id, pricePerBaseUnit: 0.0025)
+        ]
+
+        // 1. Покупка в Грошыке за 2.00 BYN/л -> обновляется только Грошык, Корона остаётся 3.00
+        let firstUpdate = StorePriceEngine.updatedStorePriceIfChanged(
+            householdID: householdID,
+            storeID: groshyk.id,
+            productID: milk.id,
+            variantID: nil,
+            purchasedUnitPrice: 0.002,
+            existingStorePrices: storePrices,
+            source: .manual
+        )
+        #expect(firstUpdate != nil)
+        #expect(firstUpdate?.storeID == groshyk.id)
+        #expect(firstUpdate?.householdID == householdID)
+        #expect(abs((firstUpdate?.pricePerBaseUnit ?? 0) - 0.002) < 0.000001)
+        storePrices.append(firstUpdate!)
+
+        // 2. Повторная покупка в Грошыке за ту же цену 2.00 -> nil
+        let duplicateUpdate = StorePriceEngine.updatedStorePriceIfChanged(
+            householdID: householdID,
+            storeID: groshyk.id,
+            productID: milk.id,
+            variantID: nil,
+            purchasedUnitPrice: 0.002,
+            existingStorePrices: storePrices,
+            source: .manual
+        )
+        #expect(duplicateUpdate == nil)
+
+        // 3. Третья покупка в Грошыке за 2.20 -> переиспользует id household-записи Грошыка
+        let secondUpdate = StorePriceEngine.updatedStorePriceIfChanged(
+            householdID: householdID,
+            storeID: groshyk.id,
+            productID: milk.id,
+            variantID: nil,
+            purchasedUnitPrice: 0.0022,
+            existingStorePrices: storePrices,
+            source: .manual
+        )
+        #expect(secondUpdate?.id == firstUpdate?.id)
+        #expect(abs((secondUpdate?.pricePerBaseUnit ?? 0) - 0.0022) < 0.000001)
+        storePrices.removeAll { $0.id == firstUpdate!.id }
+        storePrices.append(secondUpdate!)
+
+        // 4. Проверка изоляции: Корона = 3.00, Грошык = 2.20, Все магазины = среднее 2.60
+        let koronaPrice = StorePriceEngine.resolveUnitPrice(
+            productID: milk.id, variantID: nil, fridgeItems: [], storePrices: storePrices, preferredStoreID: korona.id
+        )
+        let groshykPrice = StorePriceEngine.resolveUnitPrice(
+            productID: milk.id, variantID: nil, fridgeItems: [], storePrices: storePrices, preferredStoreID: groshyk.id
+        )
+        let averagePrice = StorePriceEngine.resolveUnitPrice(
+            productID: milk.id, variantID: nil, fridgeItems: [], storePrices: storePrices, preferredStoreID: nil
+        )
+        #expect(abs((koronaPrice ?? 0) - 0.003) < 0.000001)
+        #expect(abs((groshykPrice ?? 0) - 0.0022) < 0.000001)
+        #expect(abs((averagePrice ?? 0) - 0.0026) < 0.000001)
+
+        // 5. Товар без storePrices использует legacy FridgeItem.lastPricePerBaseUnit
+        let legacyPrice = StorePriceEngine.resolveUnitPrice(
+            productID: water.id,
+            variantID: nil,
+            fridgeItems: [FridgeItem(householdID: householdID, productID: water.id, quantityInBaseUnit: 1000, lastPricePerBaseUnit: 0.0015)],
+            storePrices: storePrices,
+            preferredStoreID: korona.id
+        )
+        #expect(abs((legacyPrice ?? 0) - 0.0015) < 0.000001)
+    }
+
+    @Test("Never treats unpriced items as free in recipe cost or shopping list totals")
+    func honestPricingReturnsNilWhenAnyItemLacksPrice() {
+        let chicken = Product(householdID: householdID, name: "Курица", category: .meat, baseUnit: .gram)
+        let exoticSpice = Product(householdID: householdID, name: "Специя без цены", category: .spices, baseUnit: .gram)
+        let salt = Product(householdID: householdID, name: "Соль", category: .spices, baseUnit: .gram)
+        let productsByID = [chicken.id: chicken, exoticSpice.id: exoticSpice, salt.id: salt]
+
+        let fridgeOnlyChickenPriced = [
+            FridgeItem(householdID: householdID, productID: chicken.id, quantityInBaseUnit: 0, lastPricePerBaseUnit: 0.02)
+        ]
+
+        // 1. Обязательный ингредиент без цены -> totalCost и costPerServing == nil, hasMissingPrices == true
+        let recipeMissingPrice = Recipe(
+            householdID: householdID,
+            title: "Курица со специей",
+            category: .mainPoultry,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: chicken.id, quantity: 300, unit: .gram),
+                RecipeIngredient(productID: exoticSpice.id, quantity: 10, unit: .gram)
+            ]
+        )
+        let missingEstimate = CostAndDeductionEngine.estimateRecipeCost(
+            recipe: recipeMissingPrice,
+            servings: 2,
+            productsByID: productsByID,
+            fridgeItems: fridgeOnlyChickenPriced
+        )
+        #expect(missingEstimate.hasMissingPrices == true)
+        #expect(missingEstimate.totalCost == nil)
+        #expect(missingEstimate.costPerServing == nil)
+
+        // 2. Если товар без цены опциональный или «по вкусу» -> стоимость считается честно
+        let recipeOptionalAndToTaste = Recipe(
+            householdID: householdID,
+            title: "Курица простая",
+            category: .mainPoultry,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: chicken.id, quantity: 300, unit: .gram),
+                RecipeIngredient(productID: exoticSpice.id, quantity: 10, unit: .gram, isOptional: true),
+                RecipeIngredient(productID: salt.id, quantity: 1, unit: .toTaste)
+            ]
+        )
+        let honestEstimate = CostAndDeductionEngine.estimateRecipeCost(
+            recipe: recipeOptionalAndToTaste,
+            servings: 2,
+            productsByID: productsByID,
+            fridgeItems: fridgeOnlyChickenPriced
+        )
+        #expect(honestEstimate.hasMissingPrices == false)
+        #expect(abs((honestEstimate.totalCost ?? 0) - 6.0) < 0.001)
+        #expect(abs((honestEstimate.costPerServing ?? 0) - 3.0) < 0.001)
+
+        // 3. Список покупок: 1 товар с ценой + 1 без цены -> estimatedTotalCost == nil
+        let slot = MealSlot(householdID: householdID, date: Date(), mealType: .dinner, recipeID: recipeMissingPrice.id, servings: 2)
+        let partialShopping = ShoppingListCalculator.calculate(
+            mealSlots: [slot],
+            recipesByID: [recipeMissingPrice.id: recipeMissingPrice],
+            productsByID: productsByID,
+            fridgeItems: fridgeOnlyChickenPriced,
+            preparedDishes: [],
+            manualItems: []
+        )
+        #expect(partialShopping.requirements.count == 2)
+        #expect(partialShopping.hasMissingRequirementPrices == true)
+        #expect(partialShopping.estimatedTotalCost == nil)
+
+        // 4. Когда оба товара имеют цену -> точная сумма
+        let bothPricedFridge = fridgeOnlyChickenPriced + [
+            FridgeItem(householdID: householdID, productID: exoticSpice.id, quantityInBaseUnit: 0, lastPricePerBaseUnit: 0.1)
+        ]
+        let fullShopping = ShoppingListCalculator.calculate(
+            mealSlots: [slot],
+            recipesByID: [recipeMissingPrice.id: recipeMissingPrice],
+            productsByID: productsByID,
+            fridgeItems: bothPricedFridge,
+            preparedDishes: [],
+            manualItems: []
+        )
+        #expect(fullShopping.hasMissingRequirementPrices == false)
+        #expect(abs((fullShopping.estimatedTotalCost ?? 0) - 7.0) < 0.001)
+    }
+
+    @Test("Groups recipe ingredients by ProductCategory order and preserves round-trip share text")
+    func recipeIngredientCategoryGroupingAndShareOrder() {
+        let pepper = Product(householdID: householdID, name: "Перец чёрный", category: .spices, baseUnit: .gram)
+        let tomato = Product(householdID: householdID, name: "Помидор", category: .vegetables, baseUnit: .gram)
+        let cucumber = Product(householdID: householdID, name: "Огурец", category: .vegetables, baseUnit: .gram)
+        let apple = Product(householdID: householdID, name: "Яблоко", category: .fruits, baseUnit: .gram)
+        let milk = Product(householdID: householdID, name: "Молоко", category: .dairy, baseUnit: .milliliter)
+
+        let products = [pepper, tomato, cucumber, apple, milk]
+        let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
+
+        let recipe = Recipe(
+            householdID: householdID,
+            title: "Тестовый салат",
+            category: .saladsAndAppetizers,
+            baseServings: 2,
+            ingredients: [
+                RecipeIngredient(productID: pepper.id, quantity: 5, unit: .gram, sortOrder: 0),
+                RecipeIngredient(productID: tomato.id, quantity: 200, unit: .gram, sortOrder: 1),
+                RecipeIngredient(productID: milk.id, quantity: 100, unit: .milliliter, sortOrder: 2),
+                RecipeIngredient(productID: apple.id, quantity: 150, unit: .gram, sortOrder: 3),
+                RecipeIngredient(productID: cucumber.id, quantity: 150, unit: .gram, sortOrder: 4)
+            ],
+            steps: [
+                RecipeStep(order: 1, kind: .text, text: "Нарезать ингредиенты и перемешать.")
+            ]
+        )
+
+        let groups = recipe.groupedIngredients(productsByID: productsByID)
+        #expect(groups.map(\.category) == [.fruits, .vegetables, .dairy, .spices])
+        #expect(groups[1].ingredients.compactMap { productsByID[$0.productID]?.name } == ["Огурец", "Помидор"])
+
+        let text = ShareFormatter.formatRecipeText(
+            recipe: recipe,
+            servings: 2,
+            productsByID: productsByID
+        )
+
+        let appleRange = text.range(of: "Яблоко")
+        let cucumberRange = text.range(of: "Огурец")
+        let tomatoRange = text.range(of: "Помидор")
+        let milkRange = text.range(of: "Молоко")
+        let pepperRange = text.range(of: "Перец чёрный")
+        #expect(appleRange != nil && cucumberRange != nil && tomatoRange != nil && milkRange != nil && pepperRange != nil)
+        if let a = appleRange, let c = cucumberRange, let t = tomatoRange, let m = milkRange, let p = pepperRange {
+            #expect(a.lowerBound < c.lowerBound)
+            #expect(c.lowerBound < t.lowerBound)
+            #expect(t.lowerBound < m.lowerBound)
+            #expect(m.lowerBound < p.lowerBound)
+        }
+
+        let parsed = RecipeTextParser.parse(text, products: products)
+        #expect(parsed.ingredients.count == 5)
     }
 }

@@ -113,7 +113,8 @@ struct ImportRecipeTextSheet: View {
                         rawText = first
                     }
                 }
-                .tint(CoolinarTheme.olive)
+                .tint(CoolinarTheme.accent)
+                .foregroundStyle(CoolinarTheme.accentForeground)
                 .buttonBorderShape(.capsule)
                 .labelStyle(.titleAndIcon)
 
@@ -140,13 +141,13 @@ struct ImportRecipeTextSheet: View {
             } label: {
                 Label("Распознать рецепт", systemImage: "text.viewfinder")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .white : CoolinarTheme.accentForeground)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(
                         rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             ? Color.secondary.opacity(0.4)
-                            : CoolinarTheme.olive,
+                            : CoolinarTheme.accent,
                         in: Capsule()
                     )
             }
@@ -194,7 +195,7 @@ struct ImportRecipeTextSheet: View {
                     Spacer()
                     Text("Найдено \(matchedCount) из \(editableIngredients.count)")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(matchedCount == editableIngredients.count ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                        .foregroundStyle(matchedCount == editableIngredients.count ? CoolinarTheme.positive : CoolinarTheme.warning)
                 }
 
                 if editableIngredients.isEmpty {
@@ -222,9 +223,9 @@ struct ImportRecipeTextSheet: View {
                         HStack(alignment: .top, spacing: 10) {
                             Text("\(idx + 1)")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .foregroundStyle(.primary)
                                 .frame(width: 22, height: 22)
-                                .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
+                                .background(CoolinarTheme.neutralSoft, in: Circle())
                             Text(step)
                                 .font(.subheadline)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -243,10 +244,10 @@ struct ImportRecipeTextSheet: View {
             } label: {
                 Text("Заполнить рецепт")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(CoolinarTheme.accentForeground)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(CoolinarTheme.olive, in: Capsule())
+                    .background(CoolinarTheme.accent, in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("recipeImport.applyButton")
@@ -288,12 +289,12 @@ struct ImportRecipeTextSheet: View {
                     pickingProductForIngredientID = ing.id
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(CoolinarTheme.olive)
+                .foregroundStyle(.primary)
                 .buttonStyle(.plain)
             } else {
                 Image(systemName: "questionmark.circle")
                     .font(.title3)
-                    .foregroundStyle(CoolinarTheme.warmAmber)
+                    .foregroundStyle(CoolinarTheme.warning)
                     .frame(width: 30, height: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -305,10 +306,10 @@ struct ImportRecipeTextSheet: View {
                             .foregroundStyle(.secondary)
                         Text("Не найден")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.warmAmber)
+                            .foregroundStyle(CoolinarTheme.warning)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(CoolinarTheme.warmAmber.opacity(0.14), in: Capsule())
+                            .background(CoolinarTheme.warning.opacity(0.14), in: Capsule())
                     }
                 }
 
@@ -321,7 +322,7 @@ struct ImportRecipeTextSheet: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(CoolinarTheme.warmAmber, in: Capsule())
+                .background(CoolinarTheme.warning, in: Capsule())
                 .buttonStyle(.plain)
             }
 

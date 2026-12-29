@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 import UserNotifications
 
 @main
@@ -23,6 +24,7 @@ struct CoolinarApp: App {
             PlannerSettingsEntity.self
         ])
         let isUITestMode = ProcessInfo.processInfo.arguments.contains("-UITestMode")
+        UISwitch.appearance().onTintColor = UIColor(CoolinarTheme.positive)
         if !isUITestMode {
             UNUserNotificationCenter.current().delegate = notificationDelegate
         }
@@ -41,7 +43,8 @@ struct CoolinarApp: App {
             MainTabView()
                 .environment(dependencies)
                 .environment(\.locale, Locale(identifier: "ru_RU"))
-                .tint(CoolinarTheme.olive)
+                .tint(CoolinarTheme.accent)
+                .toggleStyle(SwitchToggleStyle(tint: CoolinarTheme.positive))
         }
         .modelContainer(dependencies.modelContainer)
     }

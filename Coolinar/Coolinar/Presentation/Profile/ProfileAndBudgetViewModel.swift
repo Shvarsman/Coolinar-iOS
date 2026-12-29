@@ -208,6 +208,11 @@ final class ProfileAndBudgetViewModel {
         await saveSettings()
     }
 
+    func setDailyCalorieLimit(_ limit: Double?) async {
+        settings.dailyCalorieLimit = limit.flatMap { $0 > 0 ? $0 : nil }
+        await saveSettings()
+    }
+
     private func estimatedCost(for slot: MealSlot) -> Double {
         if let recipeID = slot.recipeID, let recipe = cachedRecipesByID[recipeID] {
             let est = CostAndDeductionEngine.estimateRecipeCost(

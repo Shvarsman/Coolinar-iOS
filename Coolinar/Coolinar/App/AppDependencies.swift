@@ -251,6 +251,7 @@ final class AppDependencies {
                     budgetPeriod: migrated.budgetPeriod,
                     weeklyBudgetLimit: migrated.weeklyBudgetLimit,
                     monthlyBudgetLimit: migrated.monthlyBudgetLimit,
+                    dailyCalorieLimit: migrated.dailyCalorieLimit,
                     preferredStoreID: migrated.preferredStoreID,
                     updatedAt: Date()
                 )

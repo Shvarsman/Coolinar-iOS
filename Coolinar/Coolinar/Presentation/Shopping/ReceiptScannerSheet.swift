@@ -127,7 +127,7 @@ struct ReceiptScannerSheet: View {
                 VStack(spacing: 10) {
                     Image(systemName: "doc.text.viewfinder")
                         .font(.system(size: 44))
-                        .foregroundStyle(CoolinarTheme.ocean)
+                        .foregroundStyle(.primary)
 
                     Text("Офлайн-распознавание чеков")
                         .font(.headline)
@@ -145,11 +145,12 @@ struct ReceiptScannerSheet: View {
                     } label: {
                         Label("Сфотографировать чек", systemImage: "camera.fill")
                             .font(.body.weight(.semibold))
+                            .foregroundStyle(CoolinarTheme.accentForeground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.ocean)
+                    .tint(CoolinarTheme.accent)
                     .disabled(!isCameraAvailable || isRecognizing)
                     .accessibilityIdentifier("receiptScanner.cameraButton")
 
@@ -165,8 +166,8 @@ struct ReceiptScannerSheet: View {
                             .font(.body.weight(.medium))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .background(CoolinarTheme.ocean.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .foregroundStyle(CoolinarTheme.ocean)
+                            .background(CoolinarTheme.neutralSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .foregroundStyle(.primary)
                     }
                     .disabled(isRecognizing)
                     .accessibilityIdentifier("receiptScanner.galleryButton")
@@ -185,7 +186,7 @@ struct ReceiptScannerSheet: View {
                             }
                         }
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.ocean)
+                        .foregroundStyle(.primary)
                     }
 
                     TextEditor(text: $rawText)
@@ -203,17 +204,18 @@ struct ReceiptScannerSheet: View {
                         HStack {
                             if isRecognizing {
                                 ProgressView()
-                                    .tint(.white)
+                                    .tint(CoolinarTheme.accentForeground)
                                     .controlSize(.small)
                             }
                             Text(isRecognizing ? "Распознавание…" : "Распознать текст")
                                 .font(.body.weight(.semibold))
                         }
+                        .foregroundStyle(CoolinarTheme.accentForeground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.ocean)
+                    .tint(CoolinarTheme.accent)
                     .disabled(rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isRecognizing)
                     .accessibilityIdentifier("receiptScanner.parseTextButton")
                 }
@@ -252,10 +254,10 @@ struct ReceiptScannerSheet: View {
                     if let detectedName = draft?.detectedStoreName {
                         HStack {
                             Image(systemName: "checkmark.seal.fill")
-                                .foregroundStyle(CoolinarTheme.teal)
+                                .foregroundStyle(CoolinarTheme.positive)
                             Text("Определён по чеку: \(detectedName)")
                                 .font(.caption)
-                                .foregroundStyle(CoolinarTheme.teal)
+                                .foregroundStyle(CoolinarTheme.positive)
                         }
                         .accessibilityIdentifier("receiptScanner.detectedStoreLabel")
                     }
@@ -295,7 +297,7 @@ struct ReceiptScannerSheet: View {
                     Spacer()
                     Text(StorePriceEngine.formatAmount(includedTotalAmount))
                         .font(.title3.weight(.bold))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                 }
 
                 Button {
@@ -304,17 +306,18 @@ struct ReceiptScannerSheet: View {
                     HStack {
                         if isSaving {
                             ProgressView()
-                                .tint(.white)
+                                .tint(CoolinarTheme.accentForeground)
                                 .controlSize(.small)
                         }
                         Text("Сохранить в запасы и цены")
                             .font(.body.weight(.semibold))
                     }
+                    .foregroundStyle(CoolinarTheme.accentForeground)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.olive)
+                .tint(CoolinarTheme.accent)
                 .disabled(includedMatchedCount == 0 || isSaving)
                 .accessibilityIdentifier("receiptScanner.confirmButton")
             }
@@ -335,7 +338,7 @@ struct ReceiptScannerSheet: View {
                 } label: {
                     Image(systemName: current.isIncluded ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
-                        .foregroundStyle(current.isIncluded ? CoolinarTheme.olive : .secondary)
+                        .foregroundStyle(current.isIncluded ? CoolinarTheme.positive : .secondary)
                 }
                 .buttonStyle(.plain)
 
@@ -356,8 +359,8 @@ struct ReceiptScannerSheet: View {
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(CoolinarTheme.teal.opacity(0.14), in: Capsule())
-                        .foregroundStyle(CoolinarTheme.teal)
+                        .background(CoolinarTheme.positive.opacity(0.14), in: Capsule())
+                        .foregroundStyle(CoolinarTheme.positive)
                 }
             }
 
@@ -372,10 +375,10 @@ struct ReceiptScannerSheet: View {
                             .foregroundStyle(.primary)
                     } else {
                         Image(systemName: "link.badge.plus")
-                            .foregroundStyle(CoolinarTheme.warmAmber)
+                            .foregroundStyle(CoolinarTheme.warning)
                         Text("Выбрать продукт из каталога")
                             .font(.subheadline)
-                            .foregroundStyle(CoolinarTheme.warmAmber)
+                            .foregroundStyle(CoolinarTheme.warning)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -452,7 +455,7 @@ struct ReceiptScannerSheet: View {
             if let product = matchedProduct, let perBase = current.pricePerBaseUnit {
                 Text("Цена за ед.: \(StorePriceEngine.formatStandardPrice(perBase, baseUnit: product.baseUnit))")
                     .font(.caption2)
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 4)
@@ -654,7 +657,7 @@ private struct ReceiptItemMatcherSheet: View {
                                 Spacer()
                                 if selectedProduct?.id == product.id {
                                     Image(systemName: "checkmark")
-                                        .foregroundStyle(CoolinarTheme.olive)
+                                        .foregroundStyle(CoolinarTheme.positive)
                                 }
                             }
                         }
@@ -685,8 +688,8 @@ private struct ReceiptItemMatcherSheet: View {
                 .font(.caption.weight(isSelected ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(isSelected ? CoolinarTheme.ocean : Color(uiColor: .tertiarySystemFill), in: Capsule())
-                .foregroundStyle(isSelected ? .white : .primary)
+                .background(isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft, in: Capsule())
+                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
         }
         .buttonStyle(.plain)
     }

@@ -688,6 +688,7 @@ final class PlannerSettingsEntity {
     var budgetPeriodRaw: String = BudgetPeriod.week.rawValue
     var weeklyBudgetLimit: Double?
     var monthlyBudgetLimit: Double?
+    var dailyCalorieLimit: Double?
     var preferredStoreID: UUID?
     var updatedAt: Date
 
@@ -700,6 +701,7 @@ final class PlannerSettingsEntity {
         self.budgetPeriodRaw = domain.budgetPeriod.rawValue
         self.weeklyBudgetLimit = domain.weeklyBudgetLimit
         self.monthlyBudgetLimit = domain.monthlyBudgetLimit
+        self.dailyCalorieLimit = domain.dailyCalorieLimit
         self.preferredStoreID = domain.preferredStoreID
         self.updatedAt = domain.updatedAt
     }
@@ -712,6 +714,7 @@ final class PlannerSettingsEntity {
         budgetPeriodRaw = domain.budgetPeriod.rawValue
         weeklyBudgetLimit = domain.weeklyBudgetLimit
         monthlyBudgetLimit = domain.monthlyBudgetLimit
+        dailyCalorieLimit = domain.dailyCalorieLimit
         preferredStoreID = domain.preferredStoreID
         updatedAt = domain.updatedAt
     }
@@ -728,6 +731,7 @@ final class PlannerSettingsEntity {
             budgetPeriod: BudgetPeriod(rawValue: budgetPeriodRaw) ?? .week,
             weeklyBudgetLimit: weeklyBudgetLimit,
             monthlyBudgetLimit: monthlyBudgetLimit,
+            dailyCalorieLimit: dailyCalorieLimit,
             preferredStoreID: preferredStoreID,
             updatedAt: updatedAt
         )

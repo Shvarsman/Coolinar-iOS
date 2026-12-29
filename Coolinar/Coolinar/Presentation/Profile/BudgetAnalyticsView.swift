@@ -57,7 +57,7 @@ struct BudgetAnalyticsView: View {
                     isShowingLimitEditor = true
                 }
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(CoolinarTheme.olive)
+                .foregroundStyle(.primary)
                 .accessibilityIdentifier("budget.editLimitButton")
             }
 
@@ -115,7 +115,7 @@ struct BudgetAnalyticsView: View {
                             title: remaining >= 0 ? "Осталось" : "Перерасход",
                             value: "\(formatAmount(abs(remaining))) \(viewModel.currencySymbol)",
                             subtitle: nil,
-                            color: remaining >= 0 ? CoolinarTheme.teal : CoolinarTheme.crimson,
+                            color: remaining >= 0 ? CoolinarTheme.positive : CoolinarTheme.destructive,
                             accessibilityID: "budget.remainingValue"
                         )
                     }
@@ -141,7 +141,7 @@ struct BudgetAnalyticsView: View {
 
                 Text(statusHintText(summary))
                     .font(.caption)
-                    .foregroundStyle(tint == CoolinarTheme.olive ? .secondary : tint)
+                    .foregroundStyle(tint == CoolinarTheme.positive ? .secondary : tint)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Укажите лимит на \(summary.period.genitiveTitle), чтобы видеть прогресс, остаток на день и прогноз трат.")
@@ -153,10 +153,10 @@ struct BudgetAnalyticsView: View {
                     } label: {
                         Text("Задать лимит")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CoolinarTheme.accentForeground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .background(CoolinarTheme.olive, in: Capsule())
+                            .background(CoolinarTheme.accent, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("budget.setLimitButton")
@@ -197,9 +197,9 @@ struct BudgetAnalyticsView: View {
     private func healthTint(_ state: BudgetHealthState) -> Color {
         switch state {
         case .noLimit: return .secondary
-        case .onTrack: return CoolinarTheme.olive
-        case .warning: return CoolinarTheme.warmAmber
-        case .exceeded: return CoolinarTheme.crimson
+        case .onTrack: return CoolinarTheme.positive
+        case .warning: return CoolinarTheme.warning
+        case .exceeded: return CoolinarTheme.destructive
         }
     }
 
@@ -254,10 +254,10 @@ struct BudgetAnalyticsView: View {
                 if waste.itemCount > 0 {
                     Text("\(waste.itemCount) поз.")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.crimson)
+                        .foregroundStyle(CoolinarTheme.destructive)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(CoolinarTheme.crimson.opacity(0.14), in: Capsule())
+                        .background(CoolinarTheme.destructive.opacity(0.14), in: Capsule())
                 }
             }
 
@@ -269,7 +269,7 @@ struct BudgetAnalyticsView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text("\(formatAmount(waste.totalLoss)) \(viewModel.currencySymbol)")
                         .font(.title2.weight(.bold).monospacedDigit())
-                        .foregroundStyle(waste.totalLoss > 0 ? CoolinarTheme.crimson : .primary)
+                        .foregroundStyle(waste.totalLoss > 0 ? CoolinarTheme.destructive : .primary)
                         .accessibilityIdentifier("budget.wasteLossValue")
 
                     if let share = waste.shareOfSpent {
@@ -302,7 +302,7 @@ struct BudgetAnalyticsView: View {
                         if record.estimatedLoss > 0 {
                             Text("−\(formatAmount(record.estimatedLoss)) \(viewModel.currencySymbol)")
                                 .font(.subheadline.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(CoolinarTheme.crimson)
+                                .foregroundStyle(CoolinarTheme.destructive)
                         }
                     }
 
@@ -329,7 +329,7 @@ struct BudgetAnalyticsView: View {
                         .foregroundStyle(.secondary)
                     Text("~\(Int(viewModel.plannedWeeklyCost.rounded())) \(viewModel.currencySymbol)")
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -357,11 +357,11 @@ struct BudgetAnalyticsView: View {
                     let percent = Int(((delta / viewModel.previousMonthSpent) * 100).rounded())
                     Text(percent >= 0 ? "+\(percent)%" : "\(percent)%")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(percent > 0 ? CoolinarTheme.warmAmber : CoolinarTheme.olive)
+                        .foregroundStyle(percent > 0 ? CoolinarTheme.warning : CoolinarTheme.positive)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(
-                            (percent > 0 ? CoolinarTheme.warmAmber : CoolinarTheme.olive).opacity(0.14),
+                            (percent > 0 ? CoolinarTheme.warning : CoolinarTheme.positive).opacity(0.14),
                             in: Capsule()
                         )
                 }
@@ -411,7 +411,7 @@ struct BudgetAnalyticsView: View {
                                 .font(.subheadline.weight(.semibold))
                         }
                         ProgressView(value: min(1, max(0, entry.share)))
-                            .tint(CoolinarTheme.olive)
+                            .tint(CoolinarTheme.accent)
                     }
                 }
             }
@@ -531,7 +531,7 @@ private struct BudgetLimitEditorSheet: View {
                     if let estimatedPerDay {
                         Text("≈ \(estimatedPerDay) \(currencySymbol) в день")
                             .font(.caption)
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .coolinarCardStyle()
@@ -547,11 +547,11 @@ private struct BudgetLimitEditorSheet: View {
                                 .padding(.vertical, 10)
                                 .background(
                                     amountText == "\(preset)"
-                                        ? CoolinarTheme.olive
+                                        ? CoolinarTheme.accent
                                         : CoolinarTheme.cardSurface,
                                     in: Capsule()
                                 )
-                                .foregroundStyle(amountText == "\(preset)" ? .white : .primary)
+                                .foregroundStyle(amountText == "\(preset)" ? CoolinarTheme.accentForeground : .primary)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("budget.preset.\(preset)")
@@ -565,10 +565,10 @@ private struct BudgetLimitEditorSheet: View {
                     } label: {
                         Text("Сохранить лимит")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(parsedAmount != nil ? CoolinarTheme.accentForeground : .white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(parsedAmount != nil ? CoolinarTheme.olive : Color.gray.opacity(0.4), in: Capsule())
+                            .background(parsedAmount != nil ? CoolinarTheme.accent : Color.gray.opacity(0.4), in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .disabled(parsedAmount == nil)

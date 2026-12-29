@@ -5,20 +5,30 @@ struct PurchasePriceSheet: View {
 
     let requirement: ShoppingRequirement
     let existingPending: PendingPurchase?
-    let onConfirm: (Double, Double) -> Void
+    let stores: [Store]
+    let storePrices: [StoreProductPrice]
+    let initialStoreID: UUID?
+    let onConfirm: (Double, Double, UUID?) -> Void
 
     @State private var quantityValue: Double
     @State private var selectedUnit: MeasurementUnit
     @State private var totalPriceText: String
+    @State private var selectedStoreID: UUID?
     @FocusState private var isPriceFocused: Bool
 
     init(
         requirement: ShoppingRequirement,
         existingPending: PendingPurchase?,
-        onConfirm: @escaping (Double, Double) -> Void
+        stores: [Store] = [],
+        storePrices: [StoreProductPrice] = [],
+        initialStoreID: UUID? = nil,
+        onConfirm: @escaping (Double, Double, UUID?) -> Void
     ) {
         self.requirement = requirement
         self.existingPending = existingPending
+        self.stores = stores
+        self.storePrices = storePrices
+        self.initialStoreID = initialStoreID
         self.onConfirm = onConfirm
 
         let baseQty = existingPending?.quantityInBaseUnit ?? requirement.deficitInBaseUnit
@@ -33,6 +43,7 @@ struct PurchasePriceSheet: View {
 
         _quantityValue = State(initialValue: converted)
         _selectedUnit = State(initialValue: displayUnit)
+        _selectedStoreID = State(initialValue: existingPending?.storeID ?? initialStoreID)
 
         if let price = existingPending?.totalPrice, price > 0 {
             _totalPriceText = State(initialValue: Self.formatEditableAmount(price))
@@ -79,15 +90,36 @@ struct PurchasePriceSheet: View {
         Double(totalPriceText.replacingOccurrences(of: ",", with: ".")) ?? 0
     }
 
-    private var calculatedUnitPriceText: String? {
+    private var calculatedUnitPrice: Double? {
         guard parsedTotalPrice > 0, quantityInBaseUnit > 0 else { return nil }
-        let perBase = parsedTotalPrice / quantityInBaseUnit
-        let code = CoolinarCurrency.currentSymbol
-        switch requirement.product.baseUnit {
-        case .gram: return "~\(Int((perBase * 1000).rounded())) \(code)/кг"
-        case .milliliter: return "~\(Int((perBase * 1000).rounded())) \(code)/л"
-        case .piece: return "~\(Int(perBase.rounded())) \(code)/шт"
+        return parsedTotalPrice / quantityInBaseUnit
+    }
+
+    private var calculatedUnitPriceText: String? {
+        guard let perBase = calculatedUnitPrice else { return nil }
+        return "~\(StorePriceEngine.formatStandardPrice(perBase, baseUnit: requirement.product.baseUnit))"
+    }
+
+    private var storePriceUpdateHint: String? {
+        guard let storeID = selectedStoreID,
+              let store = stores.first(where: { $0.id == storeID }),
+              let newUnitPrice = calculatedUnitPrice else {
+            return nil
         }
+        let existing = StorePriceEngine.resolveExactStoreUnitPrice(
+            productID: requirement.product.id,
+            variantID: requirement.variant?.id,
+            storeID: storeID,
+            storePrices: storePrices
+        )
+        if let existing {
+            guard abs(existing - newUnitPrice) > 0.00001 else { return nil }
+            let oldText = StorePriceEngine.formatStandardValue(existing, baseUnit: requirement.product.baseUnit)
+            let newText = StorePriceEngine.formatStandardPrice(newUnitPrice, baseUnit: requirement.product.baseUnit)
+            return "Обновит цену в «\(store.name)»: \(oldText) → \(newText)"
+        }
+        let newText = StorePriceEngine.formatStandardPrice(newUnitPrice, baseUnit: requirement.product.baseUnit)
+        return "Сохранит цену в «\(store.name)»: \(newText)"
     }
 
     var body: some View {
@@ -162,7 +194,7 @@ struct PurchasePriceSheet: View {
                             if let unitText = calculatedUnitPriceText {
                                 Text(unitText)
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(CoolinarTheme.olive)
+                                    .foregroundStyle(.secondary)
                             }
                         }
 
@@ -176,20 +208,41 @@ struct PurchasePriceSheet: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.secondary)
                         }
+
+                        if !stores.isEmpty {
+                            Divider()
+                            Picker("Магазин", selection: $selectedStoreID) {
+                                Text("Не указывать").tag(UUID?.none)
+                                ForEach(stores.filter(\.isActive)) { store in
+                                    Text(store.name).tag(UUID?.some(store.id))
+                                }
+                            }
+                            .font(.subheadline)
+                            .tint(.primary)
+                            .accessibilityIdentifier("purchase.storePicker")
+                        }
+
+                        if let hint = storePriceUpdateHint {
+                            Text(hint)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("purchase.priceUpdateHint")
+                        }
                     }
                     .coolinarCardStyle()
 
                     Button {
-                        onConfirm(quantityInBaseUnit, parsedTotalPrice)
+                        onConfirm(quantityInBaseUnit, parsedTotalPrice, selectedStoreID)
                         dismiss()
                     } label: {
                         Text("Отметить купленным")
                             .font(.body.weight(.semibold))
+                            .foregroundStyle(CoolinarTheme.accentForeground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.olive)
+                    .tint(CoolinarTheme.accent)
                     .accessibilityIdentifier("purchase.confirmButton")
                 }
                 .padding()

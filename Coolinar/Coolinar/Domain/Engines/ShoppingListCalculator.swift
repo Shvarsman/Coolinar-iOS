@@ -49,8 +49,13 @@ public struct ShoppingCalculationResult: Sendable, Equatable {
     public let tasteReminders: [TasteReminder]
     public let manualItems: [ShoppingListItem]
 
-    public var estimatedTotalCost: Double {
-        requirements.compactMap(\.estimatedTotalPrice).reduce(0, +)
+    public var hasMissingRequirementPrices: Bool {
+        requirements.contains { ($0.estimatedTotalPrice ?? 0) <= 0 }
+    }
+
+    public var estimatedTotalCost: Double? {
+        guard !requirements.isEmpty, !hasMissingRequirementPrices else { return nil }
+        return requirements.compactMap(\.estimatedTotalPrice).reduce(0, +)
     }
 }
 

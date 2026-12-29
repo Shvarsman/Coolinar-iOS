@@ -121,7 +121,7 @@ public enum CostAndDeductionEngine {
             }
         }
 
-        let resolvedTotal = hasAnyPrice ? totalCost : nil
+        let resolvedTotal: Double? = (hasAnyPrice && !hasMissingPrices) ? totalCost : nil
         let perServing = resolvedTotal.map { $0 / Double(targetServings) }
 
         return RecipeCostEstimate(

@@ -680,36 +680,6 @@ final class TodayAndMenuViewModel {
         }
     }
 
-    func generateDraftPlan(daysCount: Int, mealTypes: [MealType], servings: Int, mode: SmartPlannerMode) -> [MealSlot] {
-        let calendar = Calendar.current
-        let start = calendar.startOfDay(for: selectedDate)
-        var targets: [SmartSlotTarget] = []
-        for offset in 0..<daysCount {
-            if let date = calendar.date(byAdding: .day, value: offset, to: start) {
-                for mealType in mealTypes {
-                    targets.append(SmartSlotTarget(date: date, mealType: mealType, servings: servings))
-                }
-            }
-        }
-        return SmartPlannerEngine.generatePlan(
-            householdID: householdID,
-            targets: targets,
-            recipes: allRecipes,
-            productsByID: productsByID,
-            fridgeItems: fridgeItems,
-            mode: mode
-        )
-    }
-
-    func applyDraftPlan(_ slots: [MealSlot]) async {
-        do {
-            try await mealPlanRepository.saveBatch(slots)
-            await load()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
     // MARK: - Шаблоны меню
 
     func hasPreviousWeekSlots(around date: Date) -> Bool {
@@ -731,6 +701,18 @@ final class TodayAndMenuViewModel {
         } catch {
             errorMessage = error.localizedDescription
             return 0
+        }
+    }
+
+    func setDailyCalorieLimit(_ limit: Double?) async {
+        var updated = settings
+        updated.dailyCalorieLimit = limit.flatMap { $0 > 0 ? $0 : nil }
+        updated.updatedAt = Date()
+        do {
+            try await plannerSettingsRepository.save(updated)
+            settings = updated
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 

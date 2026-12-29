@@ -16,7 +16,7 @@ struct ProductPickerSheet: View {
     let onCreateVariant: (Product, String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?
     let onToggleDefaultVariant: (ProductVariant) async -> Void
     let onDeleteVariant: (ProductVariant) async -> Void
-    let onSelect: (Product, UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void
+    let onSelect: (Product, UUID?, Double, MeasurementUnit, Double?, UUID?, Date?) async -> Void
 
     @State private var searchText = ""
     @State private var selectedCategory: ProductCategory?
@@ -67,8 +67,8 @@ struct ProductPickerSheet: View {
                         initialExpiresAt: nil,
                         primaryButtonTitle: "Добавить в холодильник",
                         showDeleteButton: false,
-                        onSave: { variantID, qty, unit, pricePerBase, expiresAt in
-                            await onSelect(product, variantID, qty, unit, pricePerBase, expiresAt)
+                        onSave: { variantID, qty, unit, pricePerBase, priceStoreID, expiresAt in
+                            await onSelect(product, variantID, qty, unit, pricePerBase, priceStoreID, expiresAt)
                             dismiss()
                         },
                         onCreateVariant: { name, brand, kcal, p, f, c in
@@ -86,7 +86,7 @@ struct ProductPickerSheet: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .coolinarKeyboardDismissable()
+            .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(selectedProduct != nil || isCreatingCustom ? "Назад" : "Закрыть") {
@@ -140,7 +140,10 @@ struct ProductPickerSheet: View {
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
+            .listSectionMargins(.horizontal, 0)
+            .listSectionSeparator(.hidden)
 
             Section {
                 ForEach(filteredProducts) { product in
@@ -186,10 +189,10 @@ struct ProductPickerSheet: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    isSelected ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                    isSelected ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
-                .foregroundStyle(isSelected ? .white : .primary)
+                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
         }
         .buttonStyle(.plain)
     }
@@ -250,9 +253,9 @@ struct ProductPickerSheet: View {
 
             Section("КБЖУ на 100 \(customBaseUnit == .milliliter ? "мл" : "г") (необязательно)") {
                 customMacroRow(title: "Калории", placeholder: "ккал", text: $customCaloriesText, field: .calories)
-                customMacroRow(title: "Белки", placeholder: "г", text: $customProteinText, field: .protein)
-                customMacroRow(title: "Жиры", placeholder: "г", text: $customFatText, field: .fat)
-                customMacroRow(title: "Углеводы", placeholder: "г", text: $customCarbsText, field: .carbs)
+                customMacroRow(title: "Белки", placeholder: "г", text: $customProteinText, field: .protein, labelColor: CoolinarTheme.macroProtein)
+                customMacroRow(title: "Жиры", placeholder: "г", text: $customFatText, field: .fat, labelColor: CoolinarTheme.macroFat)
+                customMacroRow(title: "Углеводы", placeholder: "г", text: $customCarbsText, field: .carbs, labelColor: CoolinarTheme.macroCarbs)
             }
 
             Section {
@@ -280,18 +283,20 @@ struct ProductPickerSheet: View {
                     Text("Создать и выбрать")
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CoolinarTheme.accentForeground)
                 }
                 .disabled(customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.olive)
+                .tint(CoolinarTheme.accent)
             }
         }
+        .coolinarKeyboardDismissable()
     }
 
-    private func customMacroRow(title: String, placeholder: String, text: Binding<String>, field: CustomField) -> some View {
+    private func customMacroRow(title: String, placeholder: String, text: Binding<String>, field: CustomField, labelColor: Color = .primary) -> some View {
         HStack {
             Text(title)
+                .foregroundStyle(labelColor)
             TextField(placeholder, text: text)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)

@@ -18,87 +18,61 @@ enum NutritionFormatter {
     }
 }
 
-/// Компактная карточка КБЖУ с пропорциональной полосой Б/Ж/У (в едином стиле Coolinar).
+/// Двухъярусная карточка КБЖУ:
+/// сверху калории (с опциональным прогрессом по дневному лимиту),
+/// снизу — 3 просторные центрированные колонки Б/Ж/У с едиными цветами.
 struct NutritionSummaryCard: View {
     let title: String
     var subtitle: String? = nil
     let macros: NutritionMacros
     var footerNote: String? = nil
     var compact: Bool = false
+    var dailyCalorieLimit: Double? = nil
 
-    private var proteinRatio: Double {
-        let total = macros.protein * 4 + macros.fat * 9 + macros.carbs * 4
-        guard total > 0 else { return 0 }
-        return (macros.protein * 4) / total
+    private var activeLimit: Double? {
+        guard let limit = dailyCalorieLimit, limit > 0 else { return nil }
+        return limit
     }
 
-    private var fatRatio: Double {
-        let total = macros.protein * 4 + macros.fat * 9 + macros.carbs * 4
-        guard total > 0 else { return 0 }
-        return (macros.fat * 9) / total
+    private var limitStatus: CalorieLimitStatus {
+        NutritionEngine.calorieLimitStatus(calories: macros.calories, limit: dailyCalorieLimit)
     }
 
-    private var carbsRatio: Double {
-        let total = macros.protein * 4 + macros.fat * 9 + macros.carbs * 4
-        guard total > 0 else { return 0 }
-        return (macros.carbs * 4) / total
+    private var limitRatio: Double {
+        guard let limit = activeLimit else { return 0 }
+        return macros.calories / limit
+    }
+
+    private var calorieTextColor: Color {
+        switch limitStatus {
+        case .noLimit, .normal: return .primary
+        case .approaching: return CoolinarTheme.warning
+        case .exceeded: return CoolinarTheme.destructive
+        }
+    }
+
+    private var progressBarColor: Color {
+        switch limitStatus {
+        case .noLimit, .normal: return CoolinarTheme.accent
+        case .approaching: return CoolinarTheme.warning
+        case .exceeded: return CoolinarTheme.destructive
+        }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 8 : 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title.uppercased())
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .tracking(0.3)
-
-                    if let subtitle, !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Spacer()
-
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(NutritionFormatter.kcal(macros.calories))
-                        .font((compact ? Font.title3 : Font.title2).weight(.bold).monospacedDigit())
-                        .foregroundStyle(CoolinarTheme.coral)
-                    Text("ккал")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
+        VStack(alignment: .leading, spacing: compact ? 10 : 12) {
+            if let limit = activeLimit {
+                limitHeader(limit: limit)
+            } else {
+                standardHeader
             }
 
-            if !macros.isZero {
-                GeometryReader { geo in
-                    HStack(spacing: 2) {
-                        if proteinRatio > 0 {
-                            Capsule()
-                                .fill(CoolinarTheme.ocean)
-                                .frame(width: max(4, geo.size.width * proteinRatio - 1.5))
-                        }
-                        if fatRatio > 0 {
-                            Capsule()
-                                .fill(CoolinarTheme.warmAmber)
-                                .frame(width: max(4, geo.size.width * fatRatio - 1.5))
-                        }
-                        if carbsRatio > 0 {
-                            Capsule()
-                                .fill(CoolinarTheme.teal)
-                                .frame(width: max(4, geo.size.width * carbsRatio - 1.5))
-                        }
-                    }
-                }
-                .frame(height: 5)
-            }
+            Divider()
 
-            HStack(spacing: 12) {
-                macroColumn(label: "Белки", value: macros.protein, color: CoolinarTheme.ocean)
-                macroColumn(label: "Жиры", value: macros.fat, color: CoolinarTheme.warmAmber)
-                macroColumn(label: "Углеводы", value: macros.carbs, color: CoolinarTheme.teal)
+            HStack(spacing: 0) {
+                macroColumn(label: "Белки", value: macros.protein, color: CoolinarTheme.macroProtein)
+                macroColumn(label: "Жиры", value: macros.fat, color: CoolinarTheme.macroFat)
+                macroColumn(label: "Углеводы", value: macros.carbs, color: CoolinarTheme.macroCarbs)
             }
 
             if let footerNote, !footerNote.isEmpty {
@@ -107,7 +81,7 @@ struct NutritionSummaryCard: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(compact ? 12 : 14)
+        .padding(compact ? 14 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             CoolinarTheme.cardSurface,
@@ -115,19 +89,244 @@ struct NutritionSummaryCard: View {
         )
     }
 
-    private func macroColumn(label: String, value: Double, color: Color) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(color)
-                .frame(width: 6, height: 6)
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 2)
-            Text("\(NutritionFormatter.grams(value)) г")
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.primary)
+    private var standardHeader: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title.uppercased())
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .tracking(0.3)
+
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(NutritionFormatter.kcal(macros.calories))
+                    .font(.system(size: compact ? 26 : 30, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.primary)
+                Text("ккал")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: true, vertical: false)
         }
-        .frame(maxWidth: .infinity)
+    }
+
+    private func limitHeader(limit: Double) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.uppercased())
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .tracking(0.3)
+
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(NutritionFormatter.kcal(macros.calories))
+                        .font(.system(size: compact ? 26 : 30, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(calorieTextColor)
+                    Text("/ \(NutritionFormatter.kcal(limit)) ккал")
+                        .font(.caption.weight(.medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 8)
+
+                Text("\(Int((limitRatio * 100).rounded()))%")
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .foregroundStyle(calorieTextColor)
+            }
+
+            GeometryReader { geo in
+                let clamped = min(1.0, max(0.0, limitRatio))
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(CoolinarTheme.neutralSoft)
+                    if clamped > 0 {
+                        Capsule()
+                            .fill(progressBarColor)
+                            .frame(width: max(6, geo.size.width * clamped))
+                    }
+                }
+            }
+            .frame(height: 6)
+        }
+    }
+
+    private func macroColumn(label: String, value: Double, color: Color) -> some View {
+        VStack(alignment: .center, spacing: 3) {
+            Text("\(NutritionFormatter.grams(value)) г")
+                .font((compact ? Font.subheadline : Font.callout).weight(.bold).monospacedDigit())
+                .foregroundStyle(color)
+                .lineLimit(1)
+            Text(label)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(color.opacity(0.75))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+    }
+}
+
+/// Компактная капсула с КБЖУ в единых цветах Б/Ж/У (для редактора рецепта и подбора ингредиентов).
+struct NutritionCompactBadge: View {
+    let macros: NutritionMacros
+    var prefix: String = "≈ "
+    var suffix: String = ""
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("\(prefix)\(NutritionFormatter.kcal(macros.calories)) ккал")
+                .foregroundStyle(.primary)
+            Text("·")
+                .foregroundStyle(.secondary)
+            Text("Б \(NutritionFormatter.grams(macros.protein))")
+                .foregroundStyle(CoolinarTheme.macroProtein)
+            Text("·")
+                .foregroundStyle(.secondary)
+            Text("Ж \(NutritionFormatter.grams(macros.fat))")
+                .foregroundStyle(CoolinarTheme.macroFat)
+            Text("·")
+                .foregroundStyle(.secondary)
+            Text("У \(NutritionFormatter.grams(macros.carbs))")
+                .foregroundStyle(CoolinarTheme.macroCarbs)
+            if !suffix.isEmpty {
+                Text(suffix)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.caption.weight(.medium).monospacedDigit())
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(CoolinarTheme.neutralSoft, in: Capsule())
+    }
+}
+
+/// Шторка настройки дневного лимита калорий (используется и с Главной, и из Профиля).
+struct DailyCalorieLimitEditorSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let currentLimit: Double?
+    let onSave: (Double?) -> Void
+
+    @State private var limitText: String
+    private let presets = [1500, 1800, 2000, 2200, 2500]
+
+    init(currentLimit: Double?, onSave: @escaping (Double?) -> Void) {
+        self.currentLimit = currentLimit
+        self.onSave = onSave
+        _limitText = State(initialValue: currentLimit.map { String(Int($0.rounded())) } ?? "")
+    }
+
+    private var parsedLimit: Double? {
+        let normalized = limitText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(normalized), value > 0 else { return nil }
+        return value
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Дневной лимит калорий")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+
+                    HStack {
+                        TextField("Например, 2000", text: $limitText)
+                            .keyboardType(.numberPad)
+                            .font(.system(size: 28, weight: .bold).monospacedDigit())
+                            .accessibilityIdentifier("nutrition.calorieLimitField")
+                        Text("ккал")
+                            .font(.headline)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Text("При 85% лимита число и полоса станут жёлтыми, при 100% и выше — красными.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .coolinarCardStyle()
+
+                HStack(spacing: 8) {
+                    ForEach(presets, id: \.self) { preset in
+                        let isSelected = limitText == "\(preset)"
+                        Button {
+                            limitText = "\(preset)"
+                        } label: {
+                            Text("\(preset)")
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(
+                                    isSelected ? CoolinarTheme.accent : CoolinarTheme.cardSurface,
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("nutrition.caloriePreset.\(preset)")
+                    }
+                }
+
+                VStack(spacing: 10) {
+                    Button {
+                        onSave(parsedLimit)
+                        dismiss()
+                    } label: {
+                        Text("Сохранить лимит")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(parsedLimit != nil ? CoolinarTheme.accentForeground : .white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(parsedLimit != nil ? CoolinarTheme.accent : Color.gray.opacity(0.4), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(parsedLimit == nil)
+                    .accessibilityIdentifier("nutrition.saveCalorieLimitButton")
+
+                    if currentLimit != nil {
+                        Button(role: .destructive) {
+                            onSave(nil)
+                            dismiss()
+                        } label: {
+                            Text("Убрать лимит")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .accessibilityIdentifier("nutrition.clearCalorieLimitButton")
+                    }
+                }
+
+                Spacer()
+            }
+            .padding()
+            .background(CoolinarTheme.warmBackground)
+            .navigationTitle("Лимит калорий")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                        .foregroundStyle(.primary)
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }

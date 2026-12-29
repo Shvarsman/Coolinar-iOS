@@ -476,6 +476,63 @@ public struct Recipe: Identifiable, Codable, Sendable, Hashable {
     }
 }
 
+public struct RecipeIngredientGroup: Identifiable, Sendable, Hashable {
+    public let category: ProductCategory
+    public let ingredients: [RecipeIngredient]
+
+    public var id: ProductCategory { category }
+
+    public init(category: ProductCategory, ingredients: [RecipeIngredient]) {
+        self.category = category
+        self.ingredients = ingredients
+    }
+}
+
+public extension Recipe {
+    static func groupIngredientsByCategory(
+        _ ingredients: [RecipeIngredient],
+        productsByID: [UUID: Product]
+    ) -> [RecipeIngredientGroup] {
+        var bucket: [ProductCategory: [RecipeIngredient]] = [:]
+        for ingredient in ingredients {
+            let category = productsByID[ingredient.productID]?.category ?? .other
+            bucket[category, default: []].append(ingredient)
+        }
+
+        return ProductCategory.allCases.compactMap { category in
+            guard let list = bucket[category], !list.isEmpty else { return nil }
+            let sorted = list.sorted { lhs, rhs in
+                let lhsName = productsByID[lhs.productID]?.name ?? ""
+                let rhsName = productsByID[rhs.productID]?.name ?? ""
+                let cmp = lhsName.localizedCaseInsensitiveCompare(rhsName)
+                if cmp != .orderedSame {
+                    return cmp == .orderedAscending
+                }
+                if lhs.sortOrder != rhs.sortOrder {
+                    return lhs.sortOrder < rhs.sortOrder
+                }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+            return RecipeIngredientGroup(category: category, ingredients: sorted)
+        }
+    }
+
+    func groupedIngredients(productsByID: [UUID: Product]) -> [RecipeIngredientGroup] {
+        Self.groupIngredientsByCategory(ingredients, productsByID: productsByID)
+    }
+
+    static func sortedIngredientsByCategory(
+        _ ingredients: [RecipeIngredient],
+        productsByID: [UUID: Product]
+    ) -> [RecipeIngredient] {
+        groupIngredientsByCategory(ingredients, productsByID: productsByID).flatMap(\.ingredients)
+    }
+
+    func sortedIngredientsByCategory(productsByID: [UUID: Product]) -> [RecipeIngredient] {
+        Self.sortedIngredientsByCategory(ingredients, productsByID: productsByID)
+    }
+}
+
 public enum MealType: String, Codable, Sendable, CaseIterable, Hashable {
     case breakfast
     case lunch
@@ -864,6 +921,7 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
     public var budgetPeriod: BudgetPeriod
     public var weeklyBudgetLimit: Double?
     public var monthlyBudgetLimit: Double?
+    public var dailyCalorieLimit: Double?
     public var preferredStoreID: UUID?
     public var updatedAt: Date
 
@@ -882,6 +940,7 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         budgetPeriod: BudgetPeriod = .week,
         weeklyBudgetLimit: Double? = nil,
         monthlyBudgetLimit: Double? = nil,
+        dailyCalorieLimit: Double? = nil,
         preferredStoreID: UUID? = nil,
         updatedAt: Date = Date()
     ) {
@@ -893,6 +952,7 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         self.budgetPeriod = budgetPeriod
         self.weeklyBudgetLimit = weeklyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
         self.monthlyBudgetLimit = monthlyBudgetLimit.flatMap { $0 > 0 ? $0 : nil }
+        self.dailyCalorieLimit = dailyCalorieLimit.flatMap { $0 > 0 ? $0 : nil }
         self.preferredStoreID = preferredStoreID
         self.updatedAt = updatedAt
     }

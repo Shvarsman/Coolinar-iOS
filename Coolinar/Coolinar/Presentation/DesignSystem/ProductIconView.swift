@@ -17,9 +17,9 @@ struct ProductIconView: View {
             } else {
                 Image(systemName: "leaf.fill")
                     .font(.system(size: size * 0.45, weight: .medium))
-                    .foregroundStyle(CoolinarTheme.sage)
+                    .foregroundStyle(.secondary)
                     .frame(width: size, height: size)
-                    .background(CoolinarTheme.sage.opacity(0.14), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+                    .background(CoolinarTheme.neutralSoft, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
             }
         }
         .frame(width: size, height: size)

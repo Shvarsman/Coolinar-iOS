@@ -206,6 +206,7 @@ final class PantryViewModel {
         quantity: Double,
         unit: MeasurementUnit,
         pricePerBaseUnit: Double?,
+        priceStoreID: UUID? = nil,
         expiresAt: Date? = nil
     ) async {
         guard let qtyInBase = UnitConverter.toBaseUnit(
@@ -241,10 +242,24 @@ final class PantryViewModel {
         if let expiresAt {
             updated.expiresAt = expiresAt
         }
-        updated.updatedAt = Date()
+        let now = Date()
+        updated.updatedAt = now
 
         do {
             try await fridgeRepository.upsert(updated)
+            if let pricePerBaseUnit, pricePerBaseUnit > 0, let storeID = priceStoreID,
+               let updatedStorePrice = StorePriceEngine.updatedStorePriceIfChanged(
+                   householdID: householdID,
+                   storeID: storeID,
+                   productID: product.id,
+                   variantID: variantID,
+                   purchasedUnitPrice: pricePerBaseUnit,
+                   existingStorePrices: storePrices,
+                   source: .manual,
+                   now: now
+               ) {
+                try await storePriceRepository.upsert(updatedStorePrice)
+            }
             await load()
             await onFridgeChanged()
         } catch {
@@ -258,6 +273,7 @@ final class PantryViewModel {
         newQuantity: Double,
         unit: MeasurementUnit,
         pricePerBaseUnit: Double?,
+        priceStoreID: UUID? = nil,
         expiresAt: Date?
     ) async {
         guard let qtyInBase = UnitConverter.toBaseUnit(
@@ -275,10 +291,24 @@ final class PantryViewModel {
             updated.lastPricePerBaseUnit = pricePerBaseUnit
         }
         updated.expiresAt = expiresAt
-        updated.updatedAt = Date()
+        let now = Date()
+        updated.updatedAt = now
 
         do {
             try await fridgeRepository.upsert(updated)
+            if let pricePerBaseUnit, pricePerBaseUnit > 0, let storeID = priceStoreID,
+               let updatedStorePrice = StorePriceEngine.updatedStorePriceIfChanged(
+                   householdID: householdID,
+                   storeID: storeID,
+                   productID: item.product.id,
+                   variantID: variantID,
+                   purchasedUnitPrice: pricePerBaseUnit,
+                   existingStorePrices: storePrices,
+                   source: .manual,
+                   now: now
+               ) {
+                try await storePriceRepository.upsert(updatedStorePrice)
+            }
             await load()
             await onFridgeChanged()
         } catch {

@@ -47,6 +47,7 @@ struct RecipeEditorView: View {
         variantsByProductID: [UUID: [ProductVariant]] = [:],
         fridgeProductIDs: Set<UUID> = [],
         initialDraft: ParsedRecipeDraft? = nil,
+        initialCategory: RecipeCategory? = nil,
         onSave: @escaping (Recipe) async -> Void
     ) {
         self.householdID = householdID
@@ -109,7 +110,7 @@ struct RecipeEditorView: View {
 
         _title = State(initialValue: initialTitle)
         _descriptionText = State(initialValue: initialDescription)
-        _category = State(initialValue: existingRecipe?.category ?? .mainMeat)
+        _category = State(initialValue: existingRecipe?.category ?? initialCategory ?? .mainMeat)
         _difficulty = State(initialValue: existingRecipe?.difficulty ?? .easy)
         _cookingMethod = State(initialValue: existingRecipe?.cookingMethod)
         _prepTimeMinutes = State(initialValue: initialPrepTime)
@@ -313,20 +314,20 @@ struct RecipeEditorView: View {
                     VStack(spacing: 6) {
                         Image(systemName: "photo.badge.plus")
                             .font(.title2)
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .foregroundStyle(.primary)
                         Text("Добавить обложку")
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .foregroundStyle(.primary)
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 108)
                     .background(
-                        CoolinarTheme.olive.opacity(0.08),
+                        CoolinarTheme.neutralSoft.opacity(0.55),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(CoolinarTheme.olive.opacity(0.28), style: StrokeStyle(lineWidth: 1.5, dash: [6]))
+                            .strokeBorder(Color.primary.opacity(0.2), style: StrokeStyle(lineWidth: 1.5, dash: [6]))
                     )
                 }
                 .buttonStyle(.plain)
@@ -395,18 +396,21 @@ struct RecipeEditorView: View {
                 RecipeBentoTile(
                     title: "Время",
                     subtitle: prepTimeMinutes == nil ? "Задать время" : "Изменить",
-                    subtitleColor: prepTimeMinutes == nil ? .secondary : CoolinarTheme.olive
+                    subtitleColor: prepTimeMinutes == nil ? .secondary : .primary
                 ) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(timeParts.main)
                             .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
                             .foregroundStyle(prepTimeMinutes == nil ? .secondary : .primary)
-                        if prepTimeMinutes != nil {
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                        if prepTimeMinutes != nil && !timeParts.unit.isEmpty {
                             Text(timeParts.unit)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    .lineLimit(1)
                 }
             }
             .buttonStyle(.plain)
@@ -419,8 +423,8 @@ struct RecipeEditorView: View {
                         Image(systemName: "minus")
                             .font(.subheadline.weight(.semibold))
                             .frame(width: 32, height: 32)
-                            .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .background(CoolinarTheme.neutralSoft, in: Circle())
+                            .foregroundStyle(.primary)
                     }
                     .buttonStyle(.plain)
 
@@ -434,8 +438,8 @@ struct RecipeEditorView: View {
                         Image(systemName: "plus")
                             .font(.subheadline.weight(.semibold))
                             .frame(width: 32, height: 32)
-                            .background(CoolinarTheme.olive, in: Circle())
-                            .foregroundStyle(.white)
+                            .background(CoolinarTheme.accent, in: Circle())
+                            .foregroundStyle(CoolinarTheme.accentForeground)
                     }
                     .buttonStyle(.plain)
                 }
@@ -444,6 +448,8 @@ struct RecipeEditorView: View {
     }
 
     private var ingredientsCard: some View {
+        let visibleIngredients = ingredients.filter { productsByID[$0.productID] != nil }
+        let sortedIngredients = Recipe.sortedIngredientsByCategory(visibleIngredients, productsByID: productsByID)
         let previewRecipe = Recipe(
             householdID: householdID,
             title: title,
@@ -471,20 +477,18 @@ struct RecipeEditorView: View {
             }
 
             if previewNutrition.hasData {
-                Text("≈ \(NutritionFormatter.compactSummary(previewNutrition.perServing)) / порц.")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(CoolinarTheme.olive)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(CoolinarTheme.olive.opacity(0.10), in: Capsule())
+                NutritionCompactBadge(
+                    macros: previewNutrition.perServing,
+                    suffix: "/ порц."
+                )
             }
 
-            if ingredients.isEmpty {
+            if sortedIngredients.isEmpty {
                 Text("Добавьте продукты, которые нужны для рецепта")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(ingredients) { ing in
+                ForEach(Array(sortedIngredients.enumerated()), id: \.element.id) { itemIndex, ing in
                     if let product = productsByID[ing.productID] {
                         let variant = ing.variantID.flatMap { variantsByID[$0] }
                         HStack(spacing: 10) {
@@ -531,7 +535,7 @@ struct RecipeEditorView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        if ing.id != ingredients.last?.id {
+                        if itemIndex < sortedIngredients.count - 1 {
                             Divider()
                         }
                     }
@@ -543,7 +547,7 @@ struct RecipeEditorView: View {
             } label: {
                 Label("Добавить ингредиент", systemImage: "plus.circle.fill")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(.primary)
                     .padding(.top, 4)
             }
             .buttonStyle(.plain)
@@ -582,13 +586,13 @@ struct RecipeEditorView: View {
                             } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: "timer")
-                                        .foregroundStyle(CoolinarTheme.ocean)
+                                        .foregroundStyle(.primary)
                                     Text("Таймер")
                                         .foregroundStyle(.primary)
                                     Spacer()
                                     Text(String(format: "%02d:00", minutes))
                                         .font(.title3.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(CoolinarTheme.ocean)
+                                        .foregroundStyle(.primary)
                                 }
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 10)
@@ -605,9 +609,9 @@ struct RecipeEditorView: View {
                         HStack(alignment: .top, spacing: 10) {
                             Text("\(entry.displayNumber)")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .foregroundStyle(.primary)
                                 .frame(width: 24, height: 24)
-                                .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
+                                .background(CoolinarTheme.neutralSoft, in: Circle())
                                 .padding(.top, 4)
 
                             TextField("Описание шага...", text: bindingForStep(step.id), axis: .vertical)
@@ -664,7 +668,7 @@ struct RecipeEditorView: View {
                         .foregroundStyle(
                             newStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 ? Color.secondary.opacity(0.4)
-                                : CoolinarTheme.olive
+                                : CoolinarTheme.accent
                         )
                 }
                 .buttonStyle(.plain)
@@ -679,10 +683,10 @@ struct RecipeEditorView: View {
                 } label: {
                     Label("Таймер", systemImage: "timer")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(CoolinarTheme.ocean)
+                        .foregroundStyle(.primary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
-                        .background(CoolinarTheme.ocean.opacity(0.11), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(CoolinarTheme.neutralSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
 
@@ -693,10 +697,10 @@ struct RecipeEditorView: View {
                 ) {
                     Label("Фото", systemImage: "photo.badge.plus")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
-                        .background(CoolinarTheme.olive.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(CoolinarTheme.neutralSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
@@ -811,6 +815,15 @@ struct RecipeEditorView: View {
             }
         }
 
+        let normalizedIngredients = Recipe.sortedIngredientsByCategory(
+            ingredients,
+            productsByID: productsByID
+        ).enumerated().map { idx, ing in
+            var copy = ing
+            copy.sortOrder = idx
+            return copy
+        }
+
         let recipe = Recipe(
             id: existingRecipe?.id ?? UUID(),
             householdID: householdID,
@@ -822,7 +835,7 @@ struct RecipeEditorView: View {
             prepTimeMinutes: prepTimeMinutes,
             baseServings: baseServings,
             isFavorite: existingRecipe?.isFavorite ?? false,
-            ingredients: ingredients,
+            ingredients: normalizedIngredients,
             steps: cleanedSteps,
             imagePath: coverImagePath
         )
@@ -978,10 +991,10 @@ private struct IngredientPickerSheet: View {
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
                                 .background(
-                                    onlyInFridge ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                                    onlyInFridge ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
                                     in: Capsule()
                                 )
-                                .foregroundStyle(onlyInFridge ? .white : .primary)
+                                .foregroundStyle(onlyInFridge ? CoolinarTheme.accentForeground : .primary)
                             }
                             .buttonStyle(.plain)
                         }
@@ -1027,10 +1040,10 @@ private struct IngredientPickerSheet: View {
                             if fridgeProductIDs.contains(product.id) {
                                 Text("Дома")
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(CoolinarTheme.olive)
+                                    .foregroundStyle(CoolinarTheme.positive)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 3)
-                                    .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                                    .background(CoolinarTheme.positive.opacity(0.12), in: Capsule())
                             }
                             Text(product.baseUnit.localizedShortTitle)
                                 .font(.subheadline.weight(.medium))
@@ -1059,10 +1072,10 @@ private struct IngredientPickerSheet: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    isSelected ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
+                    isSelected ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
-                .foregroundStyle(isSelected ? .white : .primary)
+                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
         }
         .buttonStyle(.plain)
     }
@@ -1083,10 +1096,10 @@ private struct IngredientPickerSheet: View {
 
                     Text(product.category.localizedTitle)
                         .font(.subheadline)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
-                        .background(CoolinarTheme.olive.opacity(0.12), in: Capsule())
+                        .background(CoolinarTheme.neutralSoft, in: Capsule())
                 }
                 .padding(.top, 8)
 
@@ -1103,8 +1116,8 @@ private struct IngredientPickerSheet: View {
                                 Image(systemName: "minus")
                                     .font(.title3.weight(.semibold))
                                     .frame(width: 48, height: 48)
-                                    .background(CoolinarTheme.olive.opacity(0.12), in: Circle())
-                                    .foregroundStyle(CoolinarTheme.olive)
+                                    .background(CoolinarTheme.neutralSoft, in: Circle())
+                                    .foregroundStyle(.primary)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("ingredientPicker.decrementButton")
@@ -1127,8 +1140,8 @@ private struct IngredientPickerSheet: View {
                                 Image(systemName: "plus")
                                     .font(.title3.weight(.semibold))
                                     .frame(width: 48, height: 48)
-                                    .background(CoolinarTheme.olive, in: Circle())
-                                    .foregroundStyle(.white)
+                                    .background(CoolinarTheme.accent, in: Circle())
+                                    .foregroundStyle(CoolinarTheme.accentForeground)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("ingredientPicker.incrementButton")
@@ -1144,16 +1157,11 @@ private struct IngredientPickerSheet: View {
                            ) {
                             Text("≈ \(UnitConverter.formatBaseQuantity(baseQty, baseUnit: product.baseUnit))")
                                 .font(.subheadline.weight(.medium))
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .foregroundStyle(.secondary)
                         }
 
                         if let macros = previewIngredientNutrition(for: product) {
-                            Text("≈ \(NutritionFormatter.compactSummary(macros))")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(CoolinarTheme.olive)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(CoolinarTheme.olive.opacity(0.10), in: Capsule())
+                            NutritionCompactBadge(macros: macros)
                         }
                     } else {
                         Text(selectedUnit.localizedShortTitle)
@@ -1174,10 +1182,10 @@ private struct IngredientPickerSheet: View {
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 7)
                                         .background(
-                                            isSelected ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                                            isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
                                             in: Capsule()
                                         )
-                                        .foregroundStyle(isSelected ? .white : .primary)
+                                        .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("ingredientPicker.unit.\(unit.rawValue)")
@@ -1215,7 +1223,7 @@ private struct IngredientPickerSheet: View {
                 }
 
                 Toggle("Опциональный ингредиент", isOn: $isOptional)
-                    .tint(CoolinarTheme.olive)
+                    .tint(CoolinarTheme.accent)
                     .coolinarCardStyle()
 
                 Button {
@@ -1225,10 +1233,10 @@ private struct IngredientPickerSheet: View {
                 } label: {
                     Text(isEditingExisting ? "Сохранить" : "Добавить в рецепт")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CoolinarTheme.accentForeground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(CoolinarTheme.olive, in: Capsule())
+                        .background(CoolinarTheme.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier(isEditingExisting ? "ingredientPicker.saveButton" : "ingredientPicker.addButton")
@@ -1350,10 +1358,10 @@ private struct IngredientPickerSheet: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
                 .background(
-                    isSelected ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
+                    isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
                     in: Capsule()
                 )
-                .foregroundStyle(isSelected ? .white : .primary)
+                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
         }
         .buttonStyle(.plain)
     }

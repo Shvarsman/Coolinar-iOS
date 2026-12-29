@@ -83,9 +83,9 @@ struct AuthView: View {
         VStack(spacing: 10) {
             Image(systemName: "icloud.and.arrow.up.fill")
                 .font(.system(size: 38))
-                .foregroundStyle(CoolinarTheme.olive)
+                .foregroundStyle(.primary)
                 .frame(width: 70, height: 70)
-                .background(CoolinarTheme.olive.opacity(0.12), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(CoolinarTheme.neutralSoft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
             Text("Облако для вашей кухни")
                 .font(.title3.weight(.bold))
@@ -158,7 +158,7 @@ struct AuthView: View {
                         }
                     }
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(.primary)
                     .disabled(authManager.isLoading)
                 }
             }
@@ -185,15 +185,15 @@ struct AuthView: View {
                 HStack(spacing: 8) {
                     if authManager.isLoading {
                         ProgressView()
-                            .tint(.white)
+                            .tint(CoolinarTheme.accentForeground)
                     }
                     Text(mode == .signIn ? "Войти" : "Создать аккаунт")
                         .font(.body.weight(.semibold))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(CoolinarTheme.accentForeground)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(CoolinarTheme.olive, in: Capsule())
+                .background(CoolinarTheme.accent, in: Capsule())
             }
             .buttonStyle(.plain)
             .disabled(authManager.isLoading || !authManager.isConfigured)
@@ -222,16 +222,16 @@ struct AuthView: View {
     private func statusBanner(text: String, isError: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(isError ? Color.red : CoolinarTheme.olive)
+                .foregroundStyle(isError ? CoolinarTheme.destructive : CoolinarTheme.positive)
             Text(text)
                 .font(.caption)
-                .foregroundStyle(isError ? Color.red : Color.primary)
+                .foregroundStyle(isError ? CoolinarTheme.destructive : Color.primary)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
         .padding(12)
         .background(
-            (isError ? Color.red : CoolinarTheme.olive).opacity(0.1),
+            (isError ? CoolinarTheme.destructive : CoolinarTheme.positive).opacity(0.1),
             in: RoundedRectangle(cornerRadius: CoolinarTheme.cornerSmall, style: .continuous)
         )
     }

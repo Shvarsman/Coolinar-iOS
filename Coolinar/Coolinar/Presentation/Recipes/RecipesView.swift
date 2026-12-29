@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-private enum RecipesLayoutMode: String {
+enum RecipesLayoutMode: String {
     case list
     case grid
 }
@@ -13,6 +13,8 @@ struct RecipesView: View {
     @State private var isShowingImportTextSheet = false
     @State private var pendingImportedDraft: ParsedRecipeDraft?
     @State private var selectedRecipe: Recipe?
+    @State private var selectedCategoryDestination: RecipeCategory?
+    @State private var isShowingAllCategories = false
     @AppStorage("recipesLayoutMode") private var layoutModeRaw: String = RecipesLayoutMode.list.rawValue
 
     init(dependencies: AppDependencies) {
@@ -24,13 +26,28 @@ struct RecipesView: View {
     }
 
     private var isAtRoot: Bool {
-        selectedRecipe == nil && !isShowingCreator
+        selectedRecipe == nil && !isShowingCreator && selectedCategoryDestination == nil && !isShowingAllCategories
+    }
+
+    private var isSearching: Bool {
+        !viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                filterBar
+                if !isSearching {
+                    categoriesCarouselSection
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+
+                RecipeFilterSortBar(
+                    sortOption: $viewModel.sortOption,
+                    onlyReadyToCook: $viewModel.onlyReadyToCook,
+                    onlyFavorites: $viewModel.onlyFavorites,
+                    selectedCookingMethod: $viewModel.selectedCookingMethod,
+                    selectedDifficulty: $viewModel.selectedDifficulty
+                )
 
                 if viewModel.filteredItems.isEmpty {
                     ContentUnavailableView(
@@ -122,6 +139,7 @@ struct RecipesView: View {
             }
         }
         .searchable(text: $viewModel.searchText, prompt: "Поиск рецепта...")
+        .animation(.snappy(duration: 0.2), value: isSearching)
         .task {
             await viewModel.load()
         }
@@ -161,6 +179,12 @@ struct RecipesView: View {
         .navigationDestination(item: $selectedRecipe) { recipe in
             RecipeDetailView(recipe: recipe, viewModel: viewModel)
         }
+        .navigationDestination(isPresented: $isShowingAllCategories) {
+            RecipeCategoriesGridView(viewModel: viewModel)
+        }
+        .navigationDestination(item: $selectedCategoryDestination) { category in
+            RecipeCategoryDetailView(category: category, viewModel: viewModel)
+        }
     }
 
     @ViewBuilder
@@ -182,74 +206,66 @@ struct RecipesView: View {
     }
 
     private var emptyTitle: String {
+        if isSearching { return "Ничего не найдено" }
         if viewModel.onlyFavorites { return "Нет избранных рецептов" }
         if viewModel.onlyReadyToCook { return "Нет рецептов из текущих запасов" }
+        if viewModel.selectedCookingMethod != nil || viewModel.selectedDifficulty != nil {
+            return "Нет рецептов по выбранным фильтрам"
+        }
         return "Коллекция рецептов пуста"
     }
 
-    private var filterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Button {
-                    viewModel.onlyReadyToCook.toggle()
-                } label: {
-                    Label("Могу сейчас", systemImage: viewModel.onlyReadyToCook ? "checkmark.circle.fill" : "circle")
-                        .font(.subheadline.weight(viewModel.onlyReadyToCook ? .semibold : .regular))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            viewModel.onlyReadyToCook ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
-                            in: Capsule()
-                        )
-                        .foregroundStyle(viewModel.onlyReadyToCook ? .white : .primary)
-                }
-                .buttonStyle(.plain)
+    private var categoriesCarouselSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Категории")
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+
+                Spacer()
 
                 Button {
-                    viewModel.onlyFavorites.toggle()
+                    isShowingAllCategories = true
                 } label: {
-                    Label("Избранное", systemImage: viewModel.onlyFavorites ? "heart.fill" : "heart")
-                        .font(.subheadline.weight(viewModel.onlyFavorites ? .semibold : .regular))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            viewModel.onlyFavorites ? CoolinarTheme.coral : Color(uiColor: .secondarySystemGroupedBackground),
-                            in: Capsule()
-                        )
-                        .foregroundStyle(viewModel.onlyFavorites ? .white : .primary)
+                    HStack(spacing: 3) {
+                        Text("Все")
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-
-                categoryChip(title: "Все", category: nil)
-                ForEach(RecipeCategory.allCases, id: \.self) { category in
-                    categoryChip(title: category.localizedTitle, category: category)
-                }
+                .accessibilityIdentifier("recipes.allCategoriesButton")
             }
             .padding(.horizontal)
-            .padding(.vertical, 8)
-        }
-    }
 
-    private func categoryChip(title: String, category: RecipeCategory?) -> some View {
-        let isSelected = viewModel.selectedCategory == category
-        return Button {
-            viewModel.selectedCategory = category
-        } label: {
-            Text(title)
-                .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    isSelected ? CoolinarTheme.olive : Color(uiColor: .secondarySystemGroupedBackground),
-                    in: Capsule()
-                )
-                .foregroundStyle(isSelected ? .white : .primary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 10) {
+                    ForEach(RecipeCategory.allCases, id: \.self) { category in
+                        Button {
+                            selectedCategoryDestination = category
+                        } label: {
+                            RecipeCategoryPhotoCard(
+                                category: category,
+                                count: viewModel.recipeCount(for: category),
+                                cornerRadius: 16
+                            )
+                            .frame(width: 152, height: 108)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("recipes.categoryCard.\(category.rawValue)")
+                    }
+                }
+                .padding(.horizontal)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
     }
 }
 
-private struct RecipeListCard: View {
+struct RecipeListCard: View {
     let item: RecipeDisplayItem
     let onToggleFavorite: () -> Void
 
@@ -282,7 +298,7 @@ private struct RecipeListCard: View {
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 }
-                .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                .foregroundStyle(item.isReadyToCook ? CoolinarTheme.positive : CoolinarTheme.warning)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
                 .background(Color(uiColor: .systemBackground).opacity(0.92), in: Capsule())
@@ -292,7 +308,7 @@ private struct RecipeListCard: View {
                 Button(action: onToggleFavorite) {
                     Image(systemName: item.recipe.isFavorite ? "heart.fill" : "heart")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.coral : .primary)
+                        .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.favorite : .primary)
                         .frame(width: 32, height: 32)
                         .background(.ultraThinMaterial, in: Circle())
                 }
@@ -346,13 +362,13 @@ private struct RecipeListCard: View {
 
     private var metaSummary: String {
         if let time = item.recipe.prepTimeMinutes {
-            return "\(item.recipe.category.localizedTitle) • \(time) мин"
+            return "\(item.recipe.category.localizedTitle) • \(RecipePrepTimeFormatter.formatted(time))"
         }
         return "\(item.recipe.category.localizedTitle) • \(item.recipe.difficulty.localizedTitle)"
     }
 }
 
-private struct RecipeGridCard: View {
+struct RecipeGridCard: View {
     let item: RecipeDisplayItem
     let onToggleFavorite: () -> Void
 
@@ -376,7 +392,7 @@ private struct RecipeGridCard: View {
                 Button(action: onToggleFavorite) {
                     Image(systemName: item.recipe.isFavorite ? "heart.fill" : "heart")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.coral : .primary)
+                        .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.favorite : .primary)
                         .frame(width: 32, height: 32)
                         .background(.ultraThinMaterial, in: Circle())
                 }
@@ -394,7 +410,7 @@ private struct RecipeGridCard: View {
 
                 HStack(spacing: 4) {
                     if let time = item.recipe.prepTimeMinutes {
-                        Label("\(time) мин", systemImage: "clock")
+                        Label(RecipePrepTimeFormatter.formatted(time), systemImage: "clock")
                             .lineLimit(1)
                     } else {
                         Text(item.recipe.difficulty.localizedTitle)
@@ -417,11 +433,11 @@ private struct RecipeGridCard: View {
                 Text(item.isReadyToCook ? "Можно готовить" : item.availabilityText)
                     .font(.caption2.weight(.medium))
                     .lineLimit(1)
-                    .foregroundStyle(item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber)
+                    .foregroundStyle(item.isReadyToCook ? CoolinarTheme.positive : CoolinarTheme.warning)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(
-                        (item.isReadyToCook ? CoolinarTheme.olive : CoolinarTheme.warmAmber).opacity(0.12),
+                        (item.isReadyToCook ? CoolinarTheme.positive : CoolinarTheme.warning).opacity(0.12),
                         in: Capsule()
                     )
             }

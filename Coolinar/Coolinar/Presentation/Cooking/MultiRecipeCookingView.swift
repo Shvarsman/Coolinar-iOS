@@ -83,17 +83,17 @@ struct MultiRecipeCookingView: View {
                 HStack(spacing: 8) {
                     if isSaving {
                         ProgressView()
-                            .tint(.white)
+                            .tint(CoolinarTheme.accentForeground)
                     } else {
                         Image(systemName: "checkmark.circle.fill")
                     }
                     Text(finishButtonTitle)
                         .font(.body.weight(.semibold))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(CoolinarTheme.accentForeground)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(CoolinarTheme.olive, in: Capsule())
+                .background(CoolinarTheme.accent, in: Capsule())
                 .shadow(color: Color.black.opacity(0.14), radius: 8, y: 4)
             }
             .buttonStyle(.plain)
@@ -144,11 +144,11 @@ struct MultiRecipeCookingView: View {
                         .padding(.vertical, 7)
                         .background(
                             isActive
-                                ? CoolinarTheme.olive
+                                ? CoolinarTheme.accent
                                 : Color(uiColor: .secondarySystemGroupedBackground),
                             in: Capsule()
                         )
-                        .foregroundStyle(isActive ? .white : (isDone ? CoolinarTheme.olive : .primary))
+                        .foregroundStyle(isActive ? CoolinarTheme.accentForeground : (isDone ? CoolinarTheme.positive : .primary))
                     }
                     .buttonStyle(.plain)
                 }
@@ -202,11 +202,11 @@ private struct RecipeCookingPane: View {
                     systemImage: isDone ? "checkmark.circle.fill" : "circle"
                 )
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(isDone ? .white : CoolinarTheme.olive)
+                .foregroundStyle(isDone ? Color.white : .primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
                 .background(
-                    isDone ? CoolinarTheme.olive : CoolinarTheme.olive.opacity(0.14),
+                    isDone ? CoolinarTheme.positive : CoolinarTheme.neutralSoft,
                     in: Capsule()
                 )
             }
@@ -216,13 +216,16 @@ private struct RecipeCookingPane: View {
     }
 
     private var ingredientsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let visibleIngredients = selection.recipe.ingredients.filter { productsByID[$0.productID] != nil }
+        let sortedIngredients = Recipe.sortedIngredientsByCategory(visibleIngredients, productsByID: productsByID)
+
+        return VStack(alignment: .leading, spacing: 10) {
             DisclosureGroup(
                 "Ингредиенты (\(selection.recipe.ingredients.count))",
                 isExpanded: $isIngredientsExpanded
             ) {
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(selection.recipe.ingredients.sorted { $0.sortOrder < $1.sortOrder }) { ing in
+                    ForEach(sortedIngredients) { ing in
                         if let product = productsByID[ing.productID] {
                             let exactNeeded = UnitConverter.toBaseUnit(
                                 quantity: ing.quantity * scale,
@@ -255,7 +258,7 @@ private struct RecipeCookingPane: View {
                 .padding(.top, 8)
             }
             .font(.headline)
-            .tint(CoolinarTheme.olive)
+            .tint(CoolinarTheme.accent)
         }
         .coolinarCardStyle()
     }
@@ -292,9 +295,9 @@ private struct RecipeCookingPane: View {
                             HStack(alignment: .top, spacing: 12) {
                                 Text("\(entry.displayNumber)")
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(CoolinarTheme.olive)
+                                    .foregroundStyle(.primary)
                                     .frame(width: 26, height: 26)
-                                    .background(CoolinarTheme.olive.opacity(0.14), in: Circle())
+                                    .background(CoolinarTheme.neutralSoft, in: Circle())
 
                                 Text(step.text)
                                     .font(.body)

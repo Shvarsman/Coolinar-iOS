@@ -72,13 +72,14 @@ struct PantryView: View {
                 onDeleteVariant: { variant in
                     await viewModel.deleteVariant(variant)
                 },
-                onSelect: { product, variantID, quantity, unit, pricePerBaseUnit, expiresAt in
+                onSelect: { product, variantID, quantity, unit, pricePerBaseUnit, priceStoreID, expiresAt in
                     await viewModel.upsertFridgeItem(
                         product: product,
                         variantID: variantID,
                         quantity: quantity,
                         unit: unit,
                         pricePerBaseUnit: pricePerBaseUnit,
+                        priceStoreID: priceStoreID,
                         expiresAt: expiresAt
                     )
                 }
@@ -108,13 +109,14 @@ struct PantryView: View {
                 onDeleteVariant: { variant in
                     await viewModel.deleteVariant(variant)
                 },
-                onSave: { variantID, newQty, unit, pricePerBaseUnit, expiresAt in
+                onSave: { variantID, newQty, unit, pricePerBaseUnit, priceStoreID, expiresAt in
                     await viewModel.setExactQuantity(
                         for: item,
                         variantID: variantID,
                         newQuantity: newQty,
                         unit: unit,
                         pricePerBaseUnit: pricePerBaseUnit,
+                        priceStoreID: priceStoreID,
                         expiresAt: expiresAt
                     )
                 },
@@ -154,7 +156,10 @@ struct PantryView: View {
                         categoryFilterBar
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                     }
+                    .listSectionMargins(.horizontal, 0)
+                    .listSectionSeparator(.hidden)
                 }
 
                 if viewModel.groupedFridgeProducts.isEmpty {
@@ -190,11 +195,11 @@ struct PantryView: View {
                                             if let badge = item.expirationBadgeText {
                                                 Text(badge)
                                                     .font(.caption2.weight(.semibold))
-                                                    .foregroundStyle(item.isExpired ? CoolinarTheme.crimson : CoolinarTheme.warmAmber)
+                                                    .foregroundStyle(item.isExpired ? CoolinarTheme.destructive : CoolinarTheme.warning)
                                                     .padding(.horizontal, 6)
                                                     .padding(.vertical, 1)
                                                     .background(
-                                                        (item.isExpired ? CoolinarTheme.crimson : CoolinarTheme.warmAmber).opacity(0.14),
+                                                        (item.isExpired ? CoolinarTheme.destructive : CoolinarTheme.warning).opacity(0.14),
                                                         in: Capsule()
                                                     )
                                             }
@@ -215,7 +220,7 @@ struct PantryView: View {
                                     } label: {
                                         Label("Закончилось", systemImage: "checkmark.circle.fill")
                                     }
-                                    .tint(CoolinarTheme.olive)
+                                    .tint(CoolinarTheme.positive)
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) {
@@ -223,14 +228,14 @@ struct PantryView: View {
                                     } label: {
                                         Label("Удалить", systemImage: "trash")
                                     }
-                                    .tint(CoolinarTheme.crimson)
+                                    .tint(CoolinarTheme.destructive)
 
                                     Button {
                                         Task { await viewModel.markItemSpoiled(item, allowUndo: true) }
                                     } label: {
                                         Label("Испортилось", systemImage: "exclamationmark.triangle.fill")
                                     }
-                                    .tint(CoolinarTheme.warmAmber)
+                                    .tint(CoolinarTheme.warning)
                                 }
                                 .contextMenu {
                                     Button {
@@ -276,7 +281,8 @@ struct PantryView: View {
                     filterChip(
                         title: "Скоро испортится (\(viewModel.expiringCount))",
                         isSelected: viewModel.onlyExpiringSoon,
-                        activeColor: CoolinarTheme.warmAmber
+                        activeColor: CoolinarTheme.warning,
+                        activeForeground: .white
                     ) {
                         viewModel.onlyExpiringSoon.toggle()
                     }
@@ -288,7 +294,7 @@ struct PantryView: View {
                     }
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 16)
             .padding(.vertical, 4)
         }
     }
@@ -296,7 +302,8 @@ struct PantryView: View {
     private func filterChip(
         title: String,
         isSelected: Bool,
-        activeColor: Color = CoolinarTheme.olive,
+        activeColor: Color = CoolinarTheme.accent,
+        activeForeground: Color = CoolinarTheme.accentForeground,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -308,7 +315,7 @@ struct PantryView: View {
                     isSelected ? activeColor : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
-                .foregroundStyle(isSelected ? .white : .primary)
+                .foregroundStyle(isSelected ? activeForeground : .primary)
         }
         .buttonStyle(.plain)
     }
@@ -328,7 +335,7 @@ struct PantryView: View {
                 if let qtyNote = banner.shoppingQuantityNote, banner.addedToShopping {
                     Text("В покупках: \(qtyNote)")
                         .font(.caption2)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.positive)
                         .lineLimit(1)
                 }
             }
@@ -339,7 +346,7 @@ struct PantryView: View {
                 if banner.addedToShopping {
                     Text("В покупках ✓")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.positive)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .accessibilityIdentifier("pantry.banner.addedToShoppingLabel")
@@ -349,12 +356,12 @@ struct PantryView: View {
                     } label: {
                         Text("В покупки")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CoolinarTheme.accentForeground)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(CoolinarTheme.olive, in: Capsule())
+                            .background(CoolinarTheme.accent, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("pantry.banner.addToShoppingButton")
@@ -365,7 +372,7 @@ struct PantryView: View {
                 Task { await viewModel.undoLastRemoval() }
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(CoolinarTheme.olive)
+            .foregroundStyle(.primary)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityIdentifier("pantry.banner.undoButton")
@@ -400,7 +407,7 @@ private struct ProductDetailSheet: View {
     let onCreateVariant: (String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?
     let onToggleDefaultVariant: (ProductVariant) async -> Void
     let onDeleteVariant: (ProductVariant) async -> Void
-    let onSave: (UUID?, Double, MeasurementUnit, Double?, Date?) async -> Void
+    let onSave: (UUID?, Double, MeasurementUnit, Double?, UUID?, Date?) async -> Void
     let onDelete: () async -> Void
     let onMarkSpoiled: () async -> Void
 
@@ -416,7 +423,7 @@ private struct ProductDetailSheet: View {
             return [.large]
         }
         if measuredContentHeight > 0 {
-            return [.height(min(measuredContentHeight + 76, 560)), .large]
+            return [.height(min(measuredContentHeight + 156, 620)), .large]
         }
         return [.medium, .large]
     }
@@ -435,8 +442,8 @@ private struct ProductDetailSheet: View {
                 initialExpiresAt: item.fridgeItem.expiresAt,
                 primaryButtonTitle: "Сохранить",
                 showDeleteButton: true,
-                onSave: { variantID, qty, unit, pricePerBase, expiresAt in
-                    await onSave(variantID, qty, unit, pricePerBase, expiresAt)
+                onSave: { variantID, qty, unit, pricePerBase, priceStoreID, expiresAt in
+                    await onSave(variantID, qty, unit, pricePerBase, priceStoreID, expiresAt)
                     dismiss()
                 },
                 onDelete: {
@@ -459,7 +466,7 @@ private struct ProductDetailSheet: View {
             .id(item.id)
             .animation(nil, value: item.id)
             .navigationBarTitleDisplayMode(.inline)
-            .coolinarKeyboardDismissable()
+            .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") { dismiss() }

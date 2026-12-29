@@ -6,6 +6,7 @@ struct PendingPurchase: Equatable {
     let variantID: UUID?
     var quantityInBaseUnit: Double
     var totalPrice: Double
+    var storeID: UUID? = nil
 }
 
 @Observable
@@ -72,11 +73,52 @@ final class ShoppingListViewModel {
         calculation.requirements.count + calculation.manualItems.filter { !$0.isPurchased }.count
     }
 
-    var manualEstimatedTotalCost: Double {
+    var uncheckedRequirementsHaveMissingPrices: Bool {
+        calculation.requirements
+            .filter { checkedRequirements[$0.id] == nil }
+            .contains { ($0.estimatedTotalPrice ?? 0) <= 0 }
+    }
+
+    var uncheckedRequirementsEstimatedTotal: Double? {
+        let unchecked = calculation.requirements.filter { checkedRequirements[$0.id] == nil }
+        guard !unchecked.isEmpty else { return nil }
+        var total: Double = 0
+        for req in unchecked {
+            guard let price = req.estimatedTotalPrice, price > 0 else { return nil }
+            total += price
+        }
+        return total
+    }
+
+    var manualHasMissingPrices: Bool {
         calculation.manualItems
             .filter { !$0.isPurchased }
-            .compactMap { estimatedPrice(for: $0) }
-            .reduce(0, +)
+            .contains { (estimatedPrice(for: $0) ?? 0) <= 0 }
+    }
+
+    var manualEstimatedTotalCost: Double? {
+        let unchecked = calculation.manualItems.filter { !$0.isPurchased }
+        guard !unchecked.isEmpty else { return nil }
+        var total: Double = 0
+        for item in unchecked {
+            guard let price = estimatedPrice(for: item), price > 0 else { return nil }
+            total += price
+        }
+        return total
+    }
+
+    var uncheckedAllHaveMissingPrices: Bool {
+        uncheckedRequirementsHaveMissingPrices || manualHasMissingPrices
+    }
+
+    var uncheckedAllEstimatedTotal: Double? {
+        let reqTotal = uncheckedRequirementsEstimatedTotal
+        let manTotal = manualEstimatedTotalCost
+        if reqTotal == nil && manTotal == nil {
+            return nil
+        }
+        guard !uncheckedAllHaveMissingPrices else { return nil }
+        return (reqTotal ?? 0) + (manTotal ?? 0)
     }
 
     func estimatedPrice(for manualItem: ShoppingListItem) -> Double? {
@@ -162,13 +204,20 @@ final class ShoppingListViewModel {
         }
     }
 
-    func markRequirementPurchased(product: Product, variantID: UUID? = nil, quantityInBaseUnit: Double, totalPrice: Double) {
+    func markRequirementPurchased(
+        product: Product,
+        variantID: UUID? = nil,
+        quantityInBaseUnit: Double,
+        totalPrice: Double,
+        storeID: UUID? = nil
+    ) {
         let keyID = variantID ?? product.id
         checkedRequirements[keyID] = PendingPurchase(
             product: product,
             variantID: variantID,
             quantityInBaseUnit: quantityInBaseUnit,
-            totalPrice: totalPrice
+            totalPrice: totalPrice,
+            storeID: storeID
         )
     }
 
@@ -181,6 +230,8 @@ final class ShoppingListViewModel {
         guard checkedCount > 0 else { return }
 
         var fridgeUpdatesByKey: [FridgeVariantKey: FridgeItem] = [:]
+        var storePriceUpdates: [StoreProductPrice] = []
+        var workingStorePrices = storePrices
         var records: [PurchaseRecord] = []
         let now = Date()
 
@@ -198,6 +249,24 @@ final class ShoppingListViewModel {
             )
             fridgeUpdatesByKey[key] = result.updatedFridgeItem
             records.append(result.purchaseRecord)
+
+            if pending.totalPrice > 0,
+               pending.quantityInBaseUnit > 0,
+               let targetStoreID = pending.storeID ?? settings.preferredStoreID,
+               let updatedPrice = StorePriceEngine.updatedStorePriceIfChanged(
+                   householdID: householdID,
+                   storeID: targetStoreID,
+                   productID: pending.product.id,
+                   variantID: pending.variantID,
+                   purchasedUnitPrice: pending.totalPrice / pending.quantityInBaseUnit,
+                   existingStorePrices: workingStorePrices,
+                   source: .manual,
+                   now: now
+               ) {
+                storePriceUpdates.append(updatedPrice)
+                workingStorePrices.removeAll { $0.id == updatedPrice.id }
+                workingStorePrices.append(updatedPrice)
+            }
         }
 
         for item in purchasedManual {
@@ -217,12 +286,33 @@ final class ShoppingListViewModel {
                 )
                 fridgeUpdatesByKey[key] = result.updatedFridgeItem
                 records.append(result.purchaseRecord)
+
+                if price > 0,
+                   qty > 0,
+                   let targetStoreID = settings.preferredStoreID,
+                   let updatedPrice = StorePriceEngine.updatedStorePriceIfChanged(
+                       householdID: householdID,
+                       storeID: targetStoreID,
+                       productID: product.id,
+                       variantID: item.variantID,
+                       purchasedUnitPrice: price / qty,
+                       existingStorePrices: workingStorePrices,
+                       source: .manual,
+                       now: now
+                   ) {
+                    storePriceUpdates.append(updatedPrice)
+                    workingStorePrices.removeAll { $0.id == updatedPrice.id }
+                    workingStorePrices.append(updatedPrice)
+                }
             }
         }
 
         do {
             if !fridgeUpdatesByKey.isEmpty {
                 try await fridgeRepository.upsertBatch(Array(fridgeUpdatesByKey.values))
+            }
+            if !storePriceUpdates.isEmpty {
+                try await storePriceRepository.upsertBatch(storePriceUpdates)
             }
             for record in records {
                 try await purchaseHistoryRepository.recordPurchase(record)

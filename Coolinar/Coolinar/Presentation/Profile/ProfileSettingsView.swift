@@ -14,6 +14,7 @@ struct ProfileSettingsView: View {
     @State private var inviteCodeDraft = ""
     @State private var showSignOutConfirm = false
     @State private var copiedInviteCode = false
+    @State private var isShowingCalorieLimitEditor = false
     let onDidUpdateSettings: (() async -> Void)?
 
     private let weekdays: [(id: Int, short: String)] = [
@@ -28,6 +29,15 @@ struct ProfileSettingsView: View {
 
     private var authManager: AuthManager { dependencies.authManager }
     private var notificationManager: ExpirationNotificationManager { dependencies.notificationManager }
+
+    private var appVersionText: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+        if let build, !build.isEmpty {
+            return "Coolinar · Версия \(version) (\(build))"
+        }
+        return "Coolinar · Версия \(version)"
+    }
 
     private var reminderTimeBinding: Binding<Date> {
         Binding(
@@ -57,212 +67,241 @@ struct ProfileSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                accountSection
+        Form {
+            accountSection
 
-                Section("Финансы") {
-                    NavigationLink {
-                        BudgetAnalyticsView(viewModel: viewModel)
-                    } label: {
-                        HStack {
-                            Label("Бюджет и статистика", systemImage: "chart.bar.fill")
-                            Spacer()
-                            if let limit = viewModel.budgetSummary.limit {
-                                Text("\(Int(viewModel.budgetSummary.actualSpent.rounded())) / \(Int(limit.rounded())) \(viewModel.currencySymbol)")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(budgetSummaryTint(viewModel.budgetSummary.healthState))
-                            } else if viewModel.actualMonthlySpent > 0 {
-                                Text("\(Int(viewModel.actualMonthlySpent.rounded())) \(viewModel.currencySymbol)")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
+            Section("Финансы") {
+                NavigationLink {
+                    BudgetAnalyticsView(viewModel: viewModel)
+                } label: {
+                    HStack {
+                        Label("Бюджет и статистика", systemImage: "chart.bar.fill")
+                        Spacer()
+                        if let limit = viewModel.budgetSummary.limit {
+                            Text("\(Int(viewModel.budgetSummary.actualSpent.rounded())) / \(Int(limit.rounded())) \(viewModel.currencySymbol)")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(budgetSummaryTint(viewModel.budgetSummary.healthState))
+                        } else if viewModel.actualMonthlySpent > 0 {
+                            Text("\(Int(viewModel.actualMonthlySpent.rounded())) \(viewModel.currencySymbol)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
                     }
-                    .accessibilityIdentifier("profile.budgetLink")
                 }
+                .accessibilityIdentifier("profile.budgetLink")
+            }
 
-                notificationsSection
+            notificationsSection
 
-                Section("Настройки планировщика") {
-                    Stepper(
-                        "Порций по умолчанию: \(viewModel.settings.defaultServings)",
-                        value: Binding(
-                            get: { viewModel.settings.defaultServings },
-                            set: { newValue in
-                                viewModel.settings.defaultServings = newValue
-                                Task {
-                                    await viewModel.saveSettings()
-                                    await onDidUpdateSettings?()
-                                }
-                            }
-                        ),
-                        in: 1...12
-                    )
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Дни готовки")
-                            .font(.subheadline)
-                        HStack(spacing: 6) {
-                            ForEach(weekdays, id: \.id) { day in
-                                let active = viewModel.settings.cookingWeekdays.contains(day.id)
-                                Button {
-                                    Task {
-                                        await viewModel.toggleCookingWeekday(day.id)
-                                        await onDidUpdateSettings?()
-                                    }
-                                } label: {
-                                    Text(day.short)
-                                        .font(.caption.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 8)
-                                        .background(
-                                            active ? CoolinarTheme.olive : Color(uiColor: .tertiarySystemFill),
-                                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        )
-                                        .foregroundStyle(active ? .white : .primary)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 4)
-
-                    Picker("Валюта", selection: Binding(
-                        get: { viewModel.settings.currency },
+            Section("Настройки планировщика") {
+                Stepper(
+                    "Порций по умолчанию: \(viewModel.settings.defaultServings)",
+                    value: Binding(
+                        get: { viewModel.settings.defaultServings },
                         set: { newValue in
-                            viewModel.settings.currency = newValue
+                            viewModel.settings.defaultServings = newValue
                             Task {
                                 await viewModel.saveSettings()
                                 await onDidUpdateSettings?()
                             }
                         }
-                    )) {
-                        Text("BYN").tag("BYN")
-                        Text("₽ (RUB)").tag("RUB")
-                        Text("$ (USD)").tag("USD")
-                        Text("€ (EUR)").tag("EUR")
-                    }
+                    ),
+                    in: 1...12
+                )
 
-                    Picker("Магазин для цен", selection: Binding(
-                        get: { viewModel.settings.preferredStoreID },
-                        set: { newValue in
-                            Task {
-                                await viewModel.setPreferredStore(newValue)
-                                await onDidUpdateSettings?()
-                            }
-                        }
-                    )) {
-                        Text("Средняя по всем").tag(UUID?.none)
-                        ForEach(viewModel.stores) { store in
-                            Text(store.name).tag(UUID?.some(store.id))
-                        }
-                    }
-                    .accessibilityIdentifier("profile.preferredStorePicker")
-                }
-
-                Section("Приёмы пищи") {
-                    ForEach(MealType.allCases, id: \.self) { type in
-                        Toggle(
-                            type.localizedTitle,
-                            isOn: Binding(
-                                get: { viewModel.settings.enabledMealTypes.contains(type) },
-                                set: { _ in
-                                    Task {
-                                        await viewModel.toggleMealType(type)
-                                        await onDidUpdateSettings?()
-                                    }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Дни готовки")
+                        .font(.subheadline)
+                    HStack(spacing: 6) {
+                        ForEach(weekdays, id: \.id) { day in
+                            let active = viewModel.settings.cookingWeekdays.contains(day.id)
+                            Button {
+                                Task {
+                                    await viewModel.toggleCookingWeekday(day.id)
+                                    await onDidUpdateSettings?()
                                 }
-                            )
-                        )
+                            } label: {
+                                Text(day.short)
+                                    .font(.caption.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        active ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
+                                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    )
+                                    .foregroundStyle(active ? CoolinarTheme.accentForeground : .primary)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
+                .padding(.vertical, 4)
 
-                Section {
-                    Button {
-                        hasCompletedOnboarding = false
-                        dismiss()
-                    } label: {
-                        Label("Пройти онбординг заново", systemImage: "sparkles.rectangle.stack")
-                            .foregroundStyle(CoolinarTheme.olive)
-                    }
-                }
-            }
-            .navigationTitle("Профиль")
-            .navigationBarTitleDisplayMode(.inline)
-            .coolinarKeyboardDismissable()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Готово") {
-                        Task { await onDidUpdateSettings?() }
-                        dismiss()
-                    }
-                }
-            }
-            .sheet(isPresented: $showAuthSheet) {
-                AuthView(authManager: authManager)
-            }
-            .alert("Название дома", isPresented: $showRenameHouseholdAlert) {
-                TextField("Например, Дом на Немиге", text: $householdNameDraft)
-                Button("Сохранить") {
-                    let targetName = householdNameDraft
-                    Task {
-                        _ = await authManager.updateHouseholdName(targetName)
-                    }
-                }
-                Button("Отмена", role: .cancel) {}
-            } message: {
-                Text("Название видят все участники этого дома.")
-            }
-            .alert("Присоединиться к дому", isPresented: $showJoinHouseholdAlert) {
-                TextField("Код приглашения (8 символов)", text: $inviteCodeDraft)
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                Button("Присоединиться") {
-                    let code = inviteCodeDraft
-                    Task {
-                        if await authManager.joinHousehold(code: code) {
-                            await viewModel.load()
+                Picker("Валюта", selection: Binding(
+                    get: { viewModel.settings.currency },
+                    set: { newValue in
+                        viewModel.settings.currency = newValue
+                        Task {
+                            await viewModel.saveSettings()
                             await onDidUpdateSettings?()
                         }
                     }
+                )) {
+                    Text("BYN").tag("BYN")
+                    Text("₽ (RUB)").tag("RUB")
+                    Text("$ (USD)").tag("USD")
+                    Text("€ (EUR)").tag("EUR")
                 }
-                Button("Отмена", role: .cancel) {}
-            } message: {
-                Text("Введите код приглашения, который создал владелец дома.")
+
+                Picker("Магазин для цен", selection: Binding(
+                    get: { viewModel.settings.preferredStoreID },
+                    set: { newValue in
+                        Task {
+                            await viewModel.setPreferredStore(newValue)
+                            await onDidUpdateSettings?()
+                        }
+                    }
+                )) {
+                    Text("Средняя по всем").tag(UUID?.none)
+                    ForEach(viewModel.stores) { store in
+                        Text(store.name).tag(UUID?.some(store.id))
+                    }
+                }
+                .accessibilityIdentifier("profile.preferredStorePicker")
+
+                Button {
+                    isShowingCalorieLimitEditor = true
+                } label: {
+                    HStack {
+                        Text("Лимит калорий на день")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        if let limit = viewModel.settings.dailyCalorieLimit {
+                            Text("\(NutritionFormatter.kcal(limit)) ккал")
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        } else {
+                            Text("Не задан")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("profile.calorieLimitButton")
             }
-            .confirmationDialog(
-                "Выйти в офлайн-режим?",
-                isPresented: $showSignOutConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("Выйти из аккаунта", role: .destructive) {
-                    Task {
-                        await authManager.signOut()
+
+            Section("Приёмы пищи") {
+                ForEach(MealType.allCases, id: \.self) { type in
+                    Toggle(
+                        type.localizedTitle,
+                        isOn: Binding(
+                            get: { viewModel.settings.enabledMealTypes.contains(type) },
+                            set: { _ in
+                                Task {
+                                    await viewModel.toggleMealType(type)
+                                    await onDidUpdateSettings?()
+                                }
+                            }
+                        )
+                    )
+                }
+            }
+
+            Section {
+                Button {
+                    hasCompletedOnboarding = false
+                    dismiss()
+                } label: {
+                    Label("Пройти онбординг заново", systemImage: "sparkles.rectangle.stack")
+                        .foregroundStyle(.primary)
+                }
+            } footer: {
+                Text(appVersionText)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, 12)
+                    .padding(.bottom, 8)
+                    .accessibilityIdentifier("profile.appVersionLabel")
+            }
+        }
+        .navigationTitle("Профиль")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .coolinarKeyboardDismissable()
+        .onDisappear {
+            Task { await onDidUpdateSettings?() }
+        }
+        .sheet(isPresented: $showAuthSheet) {
+            AuthView(authManager: authManager)
+        }
+        .sheet(isPresented: $isShowingCalorieLimitEditor) {
+            DailyCalorieLimitEditorSheet(currentLimit: viewModel.settings.dailyCalorieLimit) { newLimit in
+                Task {
+                    await viewModel.setDailyCalorieLimit(newLimit)
+                    await onDidUpdateSettings?()
+                }
+            }
+        }
+        .alert("Название дома", isPresented: $showRenameHouseholdAlert) {
+            TextField("Например, Дом на Немиге", text: $householdNameDraft)
+            Button("Сохранить") {
+                let targetName = householdNameDraft
+                Task {
+                    _ = await authManager.updateHouseholdName(targetName)
+                }
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Название видят все участники этого дома.")
+        }
+        .alert("Присоединиться к дому", isPresented: $showJoinHouseholdAlert) {
+            TextField("Код приглашения (8 символов)", text: $inviteCodeDraft)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+            Button("Присоединиться") {
+                let code = inviteCodeDraft
+                Task {
+                    if await authManager.joinHousehold(code: code) {
                         await viewModel.load()
                         await onDidUpdateSettings?()
                     }
                 }
-                Button("Отмена", role: .cancel) {}
-            } message: {
-                Text("Локальные данные останутся на этом устройстве. Вы всегда сможете войти снова.")
             }
-            .task {
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Введите код приглашения, который создал владелец дома.")
+        }
+        .confirmationDialog(
+            "Выйти в офлайн-режим?",
+            isPresented: $showSignOutConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Выйти из аккаунта", role: .destructive) {
+                Task {
+                    await authManager.signOut()
+                    await viewModel.load()
+                    await onDidUpdateSettings?()
+                }
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Локальные данные останутся на этом устройстве. Вы всегда сможете войти снова.")
+        }
+        .task {
+            await viewModel.load()
+            await notificationManager.refreshAuthorizationStatus()
+            await dependencies.rescheduleExpirationNotifications()
+        }
+        .onChange(of: authManager.state) { _, _ in
+            Task {
                 await viewModel.load()
-                await notificationManager.refreshAuthorizationStatus()
-                await dependencies.rescheduleExpirationNotifications()
+                await onDidUpdateSettings?()
             }
-            .onChange(of: authManager.state) { _, _ in
-                Task {
-                    await viewModel.load()
-                    await onDidUpdateSettings?()
-                }
-            }
-            .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
-                Task {
-                    await viewModel.load()
-                    await onDidUpdateSettings?()
-                }
+        }
+        .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
+            Task {
+                await viewModel.load()
+                await onDidUpdateSettings?()
             }
         }
     }
@@ -275,7 +314,7 @@ struct ProfileSettingsView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "person.crop.circle.fill")
                         .font(.largeTitle)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Локальное пространство")
                             .font(.headline)
@@ -290,14 +329,14 @@ struct ProfileSettingsView: View {
                     showAuthSheet = true
                 } label: {
                     Label("Войти или создать аккаунт", systemImage: "icloud.and.arrow.up")
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                 }
 
             case .authenticated(_, let email, let displayName, _, let householdName, let inviteCode):
                 HStack(spacing: 12) {
                     Image(systemName: "person.crop.circle.badge.checkmark")
                         .font(.largeTitle)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(displayName.isEmpty ? email : displayName)
                             .font(.headline)
@@ -308,7 +347,7 @@ struct ProfileSettingsView: View {
                         }
                         Text("Облако Supabase подключено")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(CoolinarTheme.olive)
+                            .foregroundStyle(CoolinarTheme.positive)
                     }
                 }
                 .padding(.vertical, 4)
@@ -329,7 +368,7 @@ struct ProfileSettingsView: View {
                         } else {
                             Text("Синхронизировать")
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(CoolinarTheme.olive)
+                                .foregroundStyle(.primary)
                         }
                     }
                     .disabled(dependencies.syncEngine.status == .syncing)
@@ -343,7 +382,7 @@ struct ProfileSettingsView: View {
                         showRenameHouseholdAlert = true
                     }
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(.primary)
                 }
 
                 if let inviteCode, !inviteCode.isEmpty {
@@ -360,7 +399,7 @@ struct ProfileSettingsView: View {
                             }
                         }
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(copiedInviteCode ? CoolinarTheme.positive : .primary)
                     }
                 }
 
@@ -369,7 +408,7 @@ struct ProfileSettingsView: View {
                     showJoinHouseholdAlert = true
                 } label: {
                     Label("Присоединиться к дому по коду", systemImage: "person.2.badge.key")
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                 }
 
                 Button(role: .destructive) {
@@ -382,11 +421,11 @@ struct ProfileSettingsView: View {
             if let error = authManager.errorMessage {
                 Text(error)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(CoolinarTheme.destructive)
             } else if let info = authManager.infoMessage {
                 Text(info)
                     .font(.caption)
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(CoolinarTheme.positive)
             }
         } header: {
             Text("Аккаунт и облако")
@@ -418,14 +457,14 @@ struct ProfileSettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Уведомления отключены в настройках iOS. Разрешите их, чтобы не пропускать истекающие продукты.")
                         .font(.caption)
-                        .foregroundStyle(CoolinarTheme.warmAmber)
+                        .foregroundStyle(CoolinarTheme.warning)
                     Button("Открыть настройки iOS") {
                         if let url = URL(string: UIApplication.openSettingsURLString) {
                             UIApplication.shared.open(url)
                         }
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(CoolinarTheme.olive)
+                    .foregroundStyle(.primary)
                 }
             }
 
@@ -470,14 +509,14 @@ struct ProfileSettingsView: View {
                     }
                 } label: {
                     Label("Проверить уведомление (через 5 сек)", systemImage: "bell.badge")
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(.primary)
                 }
                 .accessibilityIdentifier("profile.testNotificationButton")
 
                 if let msg = notificationManager.testNotificationSentMessage {
                     Text(msg)
                         .font(.caption)
-                        .foregroundStyle(CoolinarTheme.olive)
+                        .foregroundStyle(CoolinarTheme.positive)
                 }
             }
         }
@@ -486,9 +525,9 @@ struct ProfileSettingsView: View {
     private func budgetSummaryTint(_ state: BudgetHealthState) -> Color {
         switch state {
         case .noLimit: return .secondary
-        case .onTrack: return CoolinarTheme.olive
-        case .warning: return CoolinarTheme.warmAmber
-        case .exceeded: return .red
+        case .onTrack: return CoolinarTheme.positive
+        case .warning: return CoolinarTheme.warning
+        case .exceeded: return CoolinarTheme.destructive
         }
     }
 
@@ -512,15 +551,15 @@ struct ProfileSettingsView: View {
         case .synced(let date):
             Label("Синхронизировано в \(date.formatted(date: .omitted, time: .shortened))", systemImage: "checkmark.icloud.fill")
                 .font(.caption)
-                .foregroundStyle(CoolinarTheme.olive)
+                .foregroundStyle(CoolinarTheme.positive)
         case .offlinePending:
             Label("Ожидает сети для синхронизации", systemImage: "icloud.slash")
                 .font(.caption)
-                .foregroundStyle(CoolinarTheme.warmAmber)
+                .foregroundStyle(CoolinarTheme.warning)
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.icloud")
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(CoolinarTheme.destructive)
                 .lineLimit(2)
         }
     }

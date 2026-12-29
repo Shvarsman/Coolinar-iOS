@@ -27,7 +27,7 @@ struct StepTimerCard: View {
     }
 
     private var accentColor: Color {
-        isFinished ? CoolinarTheme.coral : CoolinarTheme.ocean
+        isFinished ? CoolinarTheme.destructive : CoolinarTheme.accent
     }
 
     private var totalMinutes: Int {
@@ -76,13 +76,13 @@ struct StepTimerCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Self.formatRemaining(remainingSeconds))
                     .font(.system(.title2, design: .rounded).weight(.semibold).monospacedDigit())
-                    .foregroundStyle(isFinished ? CoolinarTheme.coral : .primary)
+                    .foregroundStyle(isFinished ? CoolinarTheme.destructive : .primary)
                     .contentTransition(.numericText(countsDown: true))
                     .animation(.snappy, value: remainingSeconds)
 
                 Text(statusText)
                     .font(.caption.weight(isRunning || isFinished ? .medium : .regular))
-                    .foregroundStyle(isFinished ? CoolinarTheme.coral : (isRunning ? CoolinarTheme.ocean : .secondary))
+                    .foregroundStyle(isFinished ? CoolinarTheme.destructive : (isRunning ? .primary : .secondary))
             }
 
             Spacer(minLength: 8)
@@ -118,7 +118,7 @@ struct StepTimerCard: View {
                 } label: {
                     Image(systemName: primarySystemImage)
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(isFinished ? Color.white : CoolinarTheme.accentForeground)
                         .frame(width: 44, height: 44)
                         .background(accentColor, in: Circle())
                         .contentTransition(.symbolEffect(.replace))
@@ -217,10 +217,10 @@ struct TimerMinutesPickerSheet: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
                                 .background(
-                                    minutes == preset ? CoolinarTheme.ocean : Color(uiColor: .tertiarySystemFill),
+                                    minutes == preset ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 )
-                                .foregroundStyle(minutes == preset ? .white : .primary)
+                                .foregroundStyle(minutes == preset ? CoolinarTheme.accentForeground : .primary)
                         }
                         .buttonStyle(.plain)
                     }
@@ -245,7 +245,7 @@ struct TimerMinutesPickerSheet: View {
                         dismiss()
                     }
                     .fontWeight(.semibold)
-                    .foregroundStyle(CoolinarTheme.ocean)
+                    .foregroundStyle(.primary)
                 }
             }
         }
