@@ -956,27 +956,20 @@ private struct AddMealSlotSheet: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let product = selectedProduct {
-                    productQuantityStep(for: product)
-                } else {
-                    selectionList
-                }
-            }
-            .navigationTitle(selectedProduct != nil ? "Количество" : sheetTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(selectedProduct != nil ? "Назад" : "Закрыть") {
-                        if selectedProduct != nil {
-                            selectedProduct = nil
-                        } else {
+            selectionList
+                .navigationTitle(sheetTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Закрыть") {
                             dismiss()
                         }
+                        .foregroundStyle(.primary)
                     }
-                    .foregroundStyle(.primary)
                 }
-            }
+                .navigationDestination(item: $selectedProduct) { product in
+                    productQuantityStep(for: product)
+                }
         }
     }
 
@@ -1231,160 +1224,169 @@ private struct AddMealSlotSheet: View {
             quantityInBaseUnit: qtyInBase
         )
 
-        return ScrollView {
-            VStack(spacing: 16) {
-                VStack(spacing: 10) {
-                    ProductIconView(iconName: product.iconName, category: product.category, size: 78)
+        return ProductHeroShellView(product: product, showBackButton: true) { _ in
+            if let fridgeItem {
+                Text("В запасах: \(UnitConverter.formatBaseQuantity(fridgeItem.quantityInBaseUnit, baseUnit: product.baseUnit))")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CoolinarTheme.positive)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(CoolinarTheme.positive.opacity(0.14), in: Capsule())
+            } else {
+                Text("Нет в запасах")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(CoolinarTheme.warning)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(CoolinarTheme.warning.opacity(0.14), in: Capsule())
+            }
+        } content: { palette, progress, scrollProxy in
+            VStack(spacing: 14) {
+                Text("Количество")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
 
-                    Text(product.name)
-                        .font(.title3.weight(.semibold))
-                        .multilineTextAlignment(.center)
-
-                    if let fridgeItem {
-                        Text("В запасах: \(UnitConverter.formatBaseQuantity(fridgeItem.quantityInBaseUnit, baseUnit: product.baseUnit))")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.positive)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(CoolinarTheme.positive.opacity(0.12), in: Capsule())
-                    } else {
-                        Text("Нет в запасах")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(CoolinarTheme.warning)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(CoolinarTheme.warning.opacity(0.12), in: Capsule())
+                HStack(spacing: 20) {
+                    Button {
+                        productQuantity = max(step, ((productQuantity - step) * 100).rounded() / 100)
+                    } label: {
+                        CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
+                            .font(.title3.weight(.semibold))
+                            .frame(width: 48, height: 48)
+                            .background(CoolinarTheme.neutralSoft, in: Circle())
+                            .foregroundStyle(.primary)
                     }
+                    .buttonStyle(.plain)
+
+                    VStack(spacing: 2) {
+                        TextField("0", value: $productQuantity, format: .number.precision(.fractionLength(0...2)))
+                            .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
+                            .multilineTextAlignment(.center)
+                            .keyboardType(.decimalPad)
+                            .frame(minWidth: 90)
+                        Text(productUnit.localizedShortTitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Button {
+                        productQuantity = ((productQuantity + step) * 100).rounded() / 100
+                    } label: {
+                        CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
+                            .font(.title3.weight(.semibold))
+                            .frame(width: 48, height: 48)
+                            .background(palette.accent, in: Circle())
+                            .foregroundStyle(palette.accentForeground)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .padding(.top, 8)
 
-                VStack(spacing: 14) {
-                    Text("Количество")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-
-                    HStack(spacing: 20) {
-                        Button {
-                            productQuantity = max(step, ((productQuantity - step) * 100).rounded() / 100)
-                        } label: {
-                            CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
-                                .font(.title3.weight(.semibold))
-                                .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.neutralSoft, in: Circle())
-                                .foregroundStyle(.primary)
+                if units.count > 1 {
+                    Picker("Единица", selection: $productUnit) {
+                        ForEach(units, id: \.self) { unit in
+                            Text(unit.localizedShortTitle).tag(unit)
                         }
-                        .buttonStyle(.plain)
-
-                        VStack(spacing: 2) {
-                            TextField("0", value: $productQuantity, format: .number.precision(.fractionLength(0...2)))
-                                .font(.system(size: 34, weight: .bold))
-                                .multilineTextAlignment(.center)
-                                .keyboardType(.decimalPad)
-                                .frame(minWidth: 90)
-                            Text(productUnit.localizedShortTitle)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Button {
-                            productQuantity = ((productQuantity + step) * 100).rounded() / 100
-                        } label: {
-                            CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
-                                .font(.title3.weight(.semibold))
-                                .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.accent, in: Circle())
-                                .foregroundStyle(CoolinarTheme.accentForeground)
-                        }
-                        .buttonStyle(.plain)
                     }
-
-                    if units.count > 1 {
-                        Picker("Единица", selection: $productUnit) {
-                            ForEach(units, id: \.self) { unit in
-                                Text(unit.localizedShortTitle).tag(unit)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .onChange(of: productUnit) { oldUnit, newUnit in
-                            if let inBase = UnitConverter.toBaseUnit(
-                                quantity: productQuantity,
-                                from: oldUnit,
-                                expectedBaseUnit: product.baseUnit,
-                                gramsPerPiece: product.gramsPerPiece,
-                                gramsPerPackage: product.gramsPerPackage
-                            ),
-                               let converted = UnitConverter.fromBaseUnit(
-                                quantity: inBase,
-                                baseUnit: product.baseUnit,
-                                to: newUnit,
-                                gramsPerPiece: product.gramsPerPiece,
-                                gramsPerPackage: product.gramsPerPackage
-                               ) {
-                                productQuantity = (converted * 100).rounded() / 100
-                            }
+                    .pickerStyle(.segmented)
+                    .onChange(of: productUnit) { oldUnit, newUnit in
+                        if let inBase = UnitConverter.toBaseUnit(
+                            quantity: productQuantity,
+                            from: oldUnit,
+                            expectedBaseUnit: product.baseUnit,
+                            gramsPerPiece: product.gramsPerPiece,
+                            gramsPerPackage: product.gramsPerPackage
+                        ),
+                           let converted = UnitConverter.fromBaseUnit(
+                            quantity: inBase,
+                            baseUnit: product.baseUnit,
+                            to: newUnit,
+                            gramsPerPiece: product.gramsPerPiece,
+                            gramsPerPackage: product.gramsPerPackage
+                           ) {
+                            productQuantity = (converted * 100).rounded() / 100
                         }
                     }
                 }
-                .coolinarCardStyle()
+            }
+            .coolinarCardStyle()
 
-                if let previewMacros {
-                    NutritionSummaryCard(
-                        title: "КБЖУ порции",
-                        macros: previewMacros,
-                        compact: true
-                    )
+            VStack(spacing: 10) {
+                Button {
+                    let shouldDeduct = fridgeItem != nil && deductFromFridgeNow
+                    Task {
+                        await onSelectProduct(mealType, product, productQuantity, productUnit, shouldDeduct)
+                        dismiss()
+                    }
+                } label: {
+                    Text("Добавить")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(palette.accentForeground)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(palette.accent, in: Capsule())
                 }
+                .buttonStyle(.plain)
+                .disabled(productQuantity <= 0)
+                .opacity(productQuantity <= 0 ? 0.5 : 1)
+                .accessibilityIdentifier("menu.productSlot.addButton")
 
-                if fridgeItem != nil {
-                    Toggle("Сразу списать из запасов", isOn: $deductFromFridgeNow)
-                        .font(.subheadline.weight(.medium))
-                        .coolinarCardStyle()
-                }
-
-                VStack(spacing: 10) {
+                if allowAddAnother {
                     Button {
                         let shouldDeduct = fridgeItem != nil && deductFromFridgeNow
                         Task {
                             await onSelectProduct(mealType, product, productQuantity, productUnit, shouldDeduct)
-                            dismiss()
+                            selectedProduct = nil
+                            searchText = ""
                         }
                     } label: {
-                        Text("Добавить")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                        Text("Добавить и выбрать ещё")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                            .padding(.vertical, 12)
+                            .background(CoolinarTheme.neutralSoft, in: Capsule())
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.accent)
+                    .buttonStyle(.plain)
                     .disabled(productQuantity <= 0)
-                    .accessibilityIdentifier("menu.productSlot.addButton")
-
-                    if allowAddAnother {
-                        Button {
-                            let shouldDeduct = fridgeItem != nil && deductFromFridgeNow
-                            Task {
-                                await onSelectProduct(mealType, product, productQuantity, productUnit, shouldDeduct)
-                                selectedProduct = nil
-                                searchText = ""
-                            }
-                        } label: {
-                            Text("Добавить и выбрать ещё")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(CoolinarTheme.neutralSoft, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(productQuantity <= 0)
-                        .accessibilityIdentifier("menu.productSlot.addMoreButton")
-                    }
+                    .opacity(productQuantity <= 0 ? 0.5 : 1)
+                    .accessibilityIdentifier("menu.productSlot.addMoreButton")
                 }
             }
-            .padding()
+
+            if (previewMacros != nil || fridgeItem != nil) && progress < 0.35 {
+                Button {
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
+                        scrollProxy.scrollTo("productHero.cardTop", anchor: .top)
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        CoolinarIconView(icon: .chevronUp, size: CoolinarIconSize.micro)
+                        Text(fridgeItem != nil ? "Списание и КБЖУ порции" : "КБЖУ порции")
+                            .font(.caption.weight(.medium))
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 2)
+                }
+                .buttonStyle(.plain)
+                .opacity(Double(max(0, 1 - progress * 3.2)))
+            }
+
+            if fridgeItem != nil {
+                Toggle("Сразу списать из запасов", isOn: $deductFromFridgeNow)
+                    .font(.subheadline.weight(.medium))
+                    .toggleStyle(SwitchToggleStyle(tint: palette.accent))
+                    .coolinarCardStyle()
+            }
+
+            if let previewMacros {
+                NutritionSummaryCard(
+                    title: "КБЖУ порции",
+                    macros: previewMacros,
+                    compact: true
+                )
+            }
         }
-        .background(CoolinarTheme.warmBackground)
+        .coolinarKeyboardDismissable()
     }
 
     private func filterChip(title: String, icon: CoolinarIcon, activeIcon: CoolinarIcon, isActive: Bool, action: @escaping () -> Void) -> some View {

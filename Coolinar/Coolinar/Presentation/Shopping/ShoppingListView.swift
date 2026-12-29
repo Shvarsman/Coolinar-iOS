@@ -518,7 +518,6 @@ private struct ShoppingProductPickerSheet: View {
     }
 
     private var navigationTitle: String {
-        if selectedProduct != nil { return "" }
         if isCreatingCustomText { return "Своя позиция" }
         return "Добавить в покупки"
     }
@@ -526,9 +525,7 @@ private struct ShoppingProductPickerSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let product = selectedProduct {
-                    productQuantityCard(for: product)
-                } else if isCreatingCustomText {
+                if isCreatingCustomText {
                     customTextForm
                 } else {
                     catalogList
@@ -539,10 +536,8 @@ private struct ShoppingProductPickerSheet: View {
             .coolinarKeyboardDismissable()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(selectedProduct != nil || isCreatingCustomText ? "Назад" : "Закрыть") {
-                        if selectedProduct != nil {
-                            selectedProduct = nil
-                        } else if isCreatingCustomText {
+                    Button(isCreatingCustomText ? "Назад" : "Закрыть") {
+                        if isCreatingCustomText {
                             isCreatingCustomText = false
                         } else {
                             dismiss()
@@ -551,7 +546,7 @@ private struct ShoppingProductPickerSheet: View {
                     .foregroundStyle(.primary)
                 }
 
-                if selectedProduct == nil && !isCreatingCustomText {
+                if !isCreatingCustomText {
                     DefaultToolbarItem(kind: .search, placement: .bottomBar)
                     ToolbarSpacer(.flexible, placement: .bottomBar)
                     ToolbarItem(placement: .bottomBar) {
@@ -564,6 +559,9 @@ private struct ShoppingProductPickerSheet: View {
                         .accessibilityLabel("Добавить свою позицию текстом")
                     }
                 }
+            }
+            .navigationDestination(item: $selectedProduct) { product in
+                productQuantityCard(for: product)
             }
         }
     }
@@ -603,111 +601,126 @@ private struct ShoppingProductPickerSheet: View {
             }
         }()
 
-        return ScrollView {
+        return ProductHeroShellView(product: product, showBackButton: true) { palette, progress, scrollProxy in
             VStack(spacing: 16) {
-                VStack(spacing: 12) {
-                    ProductIconView(iconName: product.iconName, category: product.category, size: 96)
+                Text("Нужно купить")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
 
-                    Text(product.name)
-                        .font(.title2.weight(.semibold))
-                        .multilineTextAlignment(.center)
+                HStack(spacing: 20) {
+                    Button {
+                        quantityValue = max(0, quantityValue - stepAmount)
+                    } label: {
+                        CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
+                            .font(.title3.weight(.semibold))
+                            .frame(width: 48, height: 48)
+                            .background(CoolinarTheme.neutralSoft, in: Circle())
+                            .foregroundStyle(.primary)
+                    }
+                    .buttonStyle(.plain)
 
-                    Text(product.category.localizedTitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .background(CoolinarTheme.neutralSoft, in: Capsule())
-                }
-                .padding(.top, 8)
-
-                VStack(spacing: 16) {
-                    Text("Нужно купить")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-
-                    HStack(spacing: 20) {
-                        Button {
-                            quantityValue = max(0, quantityValue - stepAmount)
-                        } label: {
-                            CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
-                                .font(.title3.weight(.semibold))
-                                .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.neutralSoft, in: Circle())
-                                .foregroundStyle(.primary)
-                        }
-                        .buttonStyle(.plain)
-
-                        VStack(spacing: 2) {
-                            TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
-                                .font(.system(size: 34, weight: .bold))
-                                .multilineTextAlignment(.center)
-                                .keyboardType(.decimalPad)
-                                .frame(minWidth: 90)
-                            Text(selectedUnit.localizedShortTitle)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Button {
-                            quantityValue += stepAmount
-                        } label: {
-                            CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
-                                .font(.title3.weight(.semibold))
-                                .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.accent, in: Circle())
-                                .foregroundStyle(CoolinarTheme.accentForeground)
-                        }
-                        .buttonStyle(.plain)
+                    VStack(spacing: 2) {
+                        TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
+                            .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
+                            .multilineTextAlignment(.center)
+                            .keyboardType(.decimalPad)
+                            .frame(minWidth: 90)
+                        Text(selectedUnit.localizedShortTitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
 
-                    if availableUnits.count > 1 {
-                        Picker("Единица", selection: $selectedUnit) {
-                            ForEach(availableUnits, id: \.self) { unit in
-                                Text(unit.localizedShortTitle).tag(unit)
-                            }
+                    Button {
+                        quantityValue += stepAmount
+                    } label: {
+                        CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
+                            .font(.title3.weight(.semibold))
+                            .frame(width: 48, height: 48)
+                            .background(palette.accent, in: Circle())
+                            .foregroundStyle(palette.accentForeground)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if availableUnits.count > 1 {
+                    Picker("Единица", selection: $selectedUnit) {
+                        ForEach(availableUnits, id: \.self) { unit in
+                            Text(unit.localizedShortTitle).tag(unit)
                         }
-                        .pickerStyle(.segmented)
-                        .onChange(of: selectedUnit) { oldUnit, newUnit in
-                            if let inBase = UnitConverter.toBaseUnit(
-                                quantity: quantityValue,
-                                from: oldUnit,
-                                expectedBaseUnit: product.baseUnit,
-                                gramsPerPiece: product.gramsPerPiece,
-                                gramsPerPackage: product.gramsPerPackage
-                            ),
-                               let converted = UnitConverter.fromBaseUnit(
-                                quantity: inBase,
-                                baseUnit: product.baseUnit,
-                                to: newUnit,
-                                gramsPerPiece: product.gramsPerPiece,
-                                gramsPerPackage: product.gramsPerPackage
-                               ) {
-                                quantityValue = (converted * 100).rounded() / 100
-                            }
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: selectedUnit) { oldUnit, newUnit in
+                        if let inBase = UnitConverter.toBaseUnit(
+                            quantity: quantityValue,
+                            from: oldUnit,
+                            expectedBaseUnit: product.baseUnit,
+                            gramsPerPiece: product.gramsPerPiece,
+                            gramsPerPackage: product.gramsPerPackage
+                        ),
+                           let converted = UnitConverter.fromBaseUnit(
+                            quantity: inBase,
+                            baseUnit: product.baseUnit,
+                            to: newUnit,
+                            gramsPerPiece: product.gramsPerPiece,
+                            gramsPerPackage: product.gramsPerPackage
+                           ) {
+                            quantityValue = (converted * 100).rounded() / 100
                         }
                     }
                 }
-                .coolinarCardStyle()
-
-                Button {
-                    Task {
-                        await onAddProduct(product, max(0.01, quantityValue), selectedUnit)
-                        dismiss()
-                    }
-                } label: {
-                    Text("Добавить в список покупок")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(CoolinarTheme.accent, in: Capsule())
-                }
-                .buttonStyle(.plain)
             }
-            .padding()
+            .coolinarCardStyle()
+
+            Button {
+                Task {
+                    await onAddProduct(product, max(0.01, quantityValue), selectedUnit)
+                    dismiss()
+                }
+            } label: {
+                Text("Добавить в список покупок")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(palette.accentForeground)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(palette.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            if product.hasNutrition {
+                if progress < 0.35 {
+                    Button {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
+                            scrollProxy.scrollTo("productHero.cardTop", anchor: .top)
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            CoolinarIconView(icon: .chevronUp, size: CoolinarIconSize.micro)
+                            Text("КБЖУ продукта")
+                                .font(.caption.weight(.medium))
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 2)
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(Double(max(0, 1 - progress * 3.2)))
+                }
+
+                NutritionSummaryCard(
+                    title: product.baseUnit == .milliliter ? "КБЖУ на 100 мл" : "КБЖУ на 100 г",
+                    macros: NutritionMacros(
+                        calories: product.caloriesPer100 ?? 0,
+                        protein: product.proteinPer100 ?? 0,
+                        fat: product.fatPer100 ?? 0,
+                        carbs: product.carbsPer100 ?? 0
+                    ),
+                    footerNote: product.baseUnit == .piece
+                        ? product.gramsPerPiece.map { "Средний вес 1 шт ≈ \(Int($0.rounded())) г" }
+                        : nil,
+                    compact: true
+                )
+            }
         }
-        .background(CoolinarTheme.warmBackground)
+        .coolinarKeyboardDismissable()
     }
 
     private var customTextForm: some View {

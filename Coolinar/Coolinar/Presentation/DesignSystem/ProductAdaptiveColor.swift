@@ -5,6 +5,9 @@ struct ProductAdaptivePalette: Equatable {
     let topBackground: Color
     let bottomBackground: Color
     let glowColor: Color
+    let accent: Color
+    let accentForeground: Color
+    let softTint: Color
 
     static let fallback = ProductAdaptivePalette(
         topBackground: Color(
@@ -18,7 +21,10 @@ struct ProductAdaptivePalette: Equatable {
         glowColor: Color(
             light: Color(red: 0.72, green: 0.78, blue: 0.85),
             dark: Color(red: 0.30, green: 0.36, blue: 0.44)
-        )
+        ),
+        accent: CoolinarTheme.accent,
+        accentForeground: CoolinarTheme.accentForeground,
+        softTint: CoolinarTheme.neutralSoft
     )
 }
 
@@ -69,7 +75,53 @@ enum ProductAdaptiveColor {
             dark: Color(UIColor(hue: hue, saturation: min(0.68, max(0.32, clampedSat * 0.75)), brightness: 0.62, alpha: 1.0))
         )
 
-        return ProductAdaptivePalette(topBackground: top, bottomBackground: bottom, glowColor: glow)
+        let accent: Color
+        let accentForeground: Color
+        let softTint: Color
+
+        if saturation < 0.16 {
+            accent = CoolinarTheme.accent
+            accentForeground = CoolinarTheme.accentForeground
+            softTint = CoolinarTheme.neutralSoft
+        } else {
+            let lightSat: CGFloat
+            let lightBrightness: CGFloat
+            if hue >= 0.10 && hue <= 0.22 {
+                lightSat = min(0.86, max(0.65, clampedSat))
+                lightBrightness = 0.48
+            } else if hue > 0.22 && hue <= 0.48 {
+                lightSat = min(0.78, max(0.55, clampedSat))
+                lightBrightness = 0.46
+            } else {
+                lightSat = min(0.82, max(0.58, clampedSat))
+                lightBrightness = 0.60
+            }
+
+            let darkSat = min(0.72, max(0.48, clampedSat * 0.82))
+            let darkBrightness: CGFloat = 0.88
+
+            accent = Color(
+                light: Color(UIColor(hue: hue, saturation: lightSat, brightness: lightBrightness, alpha: 1.0)),
+                dark: Color(UIColor(hue: hue, saturation: darkSat, brightness: darkBrightness, alpha: 1.0))
+            )
+            accentForeground = Color(
+                light: .white,
+                dark: Color(red: 0.08, green: 0.08, blue: 0.09)
+            )
+            softTint = Color(
+                light: Color(UIColor(hue: hue, saturation: min(0.45, clampedSat * 0.50), brightness: 0.90, alpha: 0.45)),
+                dark: Color(UIColor(hue: hue, saturation: min(0.55, clampedSat * 0.60), brightness: 0.42, alpha: 0.35))
+            )
+        }
+
+        return ProductAdaptivePalette(
+            topBackground: top,
+            bottomBackground: bottom,
+            glowColor: glow,
+            accent: accent,
+            accentForeground: accentForeground,
+            softTint: softTint
+        )
     }
 
     private static func extractDominantHue(from image: UIImage) -> (hue: CGFloat, saturation: CGFloat)? {

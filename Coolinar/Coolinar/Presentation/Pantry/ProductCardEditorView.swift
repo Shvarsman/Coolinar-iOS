@@ -40,8 +40,7 @@ struct ProductCardEditorView: View {
     @State private var isStorePricesExpanded = false
     @State private var variantPendingDelete: ProductVariant?
     @State private var scrollOffset: CGFloat = 0
-    @State private var inlineIconFrame: CGRect = .zero
-    @State private var lastExpandDistance: CGFloat = 220
+    @State private var lastExpandDistance: CGFloat = 236
     @FocusState private var focusedField: FocusField?
 
     init(
@@ -244,16 +243,8 @@ struct ProductCardEditorView: View {
         )
     }
 
-    private var adaptivePalette: ProductAdaptivePalette {
+    private var currentPalette: ProductAdaptivePalette {
         ProductAdaptiveColor.palette(iconName: product.iconName, category: product.category)
-    }
-
-    private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat {
-        a + (b - a) * t
-    }
-
-    private var isTitleInNavBar: Bool {
-        scrollOffset >= lastExpandDistance + 36
     }
 
     private var isSaveButtonScrolledAway: Bool {
@@ -278,117 +269,16 @@ struct ProductCardEditorView: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            let topBarHeight = max(0, geo.frame(in: .global).minY)
-            let fullHeight = topBarHeight + geo.size.height
-            let heroBelowBarHeight = max(236, geo.size.height * 0.32)
-            let topVisualLead = min(48, topBarHeight * 0.44)
-            let expandDistance = max(140, heroBelowBarHeight)
-            let pullDown = max(0, -scrollOffset)
-            let progress = min(max(scrollOffset / expandDistance, 0), 1)
-            let isIconDocked = progress >= 0.99
-            let cardMargin = lerp(14, 0, progress)
-            let cardCorner = lerp(30, 0, progress)
-            let iconStartSize: CGFloat = 144
-            let iconEndSize: CGFloat = 52
-            let currentIconSize = lerp(iconStartSize, iconEndSize, progress)
-            let heroCenterX = geo.size.width / 2
-            let heroCenterY = (heroBelowBarHeight - topVisualLead + pullDown) / 2
-            // Иконка летит ВПРАВО в фиксированный правый слот шапки, текст слева не сдвигается
-            let targetCenterX = geo.size.width - 16 - iconEndSize / 2
-            let targetCenterY: CGFloat = inlineIconFrame.midY > 0
-                ? inlineIconFrame.midY
-                : (10 + iconEndSize / 2)
-            let currentIconX = lerp(heroCenterX, targetCenterX, progress)
-            let currentIconY = lerp(heroCenterY, targetCenterY, progress)
-            let backdropOpacity = Double(max(0, 1 - progress * 1.15))
-            let navBarBackdropOpacity = Double(min(max((progress - 0.55) / 0.45, 0), 1))
-
-            ZStack(alignment: .top) {
-                CoolinarTheme.warmBackground
-                    .frame(width: geo.size.width, height: fullHeight)
-                    .offset(y: -topBarHeight)
-                    .allowsHitTesting(false)
-                    .zIndex(0)
-
-                // 1. Адаптивный градиентный фон под цвет иконки продукта (единым слоем уходит под статус-бар)
-                ZStack {
-                    LinearGradient(
-                        colors: [adaptivePalette.topBackground, adaptivePalette.bottomBackground],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    Circle()
-                        .fill(adaptivePalette.glowColor)
-                        .frame(width: 260, height: 260)
-                        .blur(radius: 56)
-                        .opacity(colorScheme == .dark ? 0.28 : 0.42)
-                        .offset(y: -(fullHeight * 0.24))
-                }
-                .frame(width: geo.size.width, height: fullHeight)
-                .offset(y: -topBarHeight)
-                .opacity(backdropOpacity)
-                .allowsHitTesting(false)
-                .zIndex(0)
-
-                // 2. Основной скролл с плавающей карточкой, раскрывающейся на весь экран
-                ScrollViewReader { scrollProxy in
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            Color.clear
-                                .frame(height: heroBelowBarHeight)
-
-                            VStack(spacing: 14) {
-                                // Граббер (исчезает в раскрытом состоянии)
-                                Capsule()
-                                    .fill(Color.primary.opacity(0.18))
-                                    .frame(width: 38, height: 4.5)
-                                    .padding(.top, 8)
-                                    .padding(.bottom, 2)
-                                    .opacity(Double(max(0, 1 - progress * 1.4)))
-                                    .frame(height: progress > 0.9 ? 0 : nil)
-                                    .clipped()
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
-                                            scrollProxy.scrollTo("productCard.cardTop", anchor: .top)
-                                        }
-                                    }
-
-                                // Шапка карточки: текст закреплён слева и НЕ двигается; иконка прилетает справа и скроллится вверх вместе с заголовком
-                                HStack(alignment: .center, spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(product.name)
-                                            .font(.title3.weight(.bold))
-                                            .foregroundStyle(.primary)
-                                            .multilineTextAlignment(.leading)
-                                            .fixedSize(horizontal: false, vertical: true)
-
-                                        Text(product.category.localizedTitle)
-                                            .font(.caption.weight(.medium))
-                                            .foregroundStyle(.secondary)
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 3)
-                                            .background(CoolinarTheme.neutralSoft, in: Capsule())
-                                    }
-
-                                    Spacer(minLength: 8)
-
-                                    ProductIconView(
-                                        iconName: product.iconName,
-                                        category: product.category,
-                                        size: iconEndSize
-                                    )
-                                    .opacity(isIconDocked ? 1 : 0)
-                                    .frame(width: iconEndSize, height: iconEndSize)
-                                    .onGeometryChange(for: CGRect.self) { proxy in
-                                        proxy.frame(in: .named("productCardSpace"))
-                                    } action: { newFrame in
-                                        inlineIconFrame = newFrame
-                                    }
-                                }
-                                .padding(.top, lerp(0, 8, progress))
-                                .id("productCard.cardTop")
+        ProductHeroShellView(
+            product: product,
+            showBackButton: true,
+            scrollToTarget: focusedField.map { AnyHashable($0) },
+            onContentHeightChange: onContentHeightChange,
+            onScrollMetricsChange: { offset, dist in
+                scrollOffset = offset
+                lastExpandDistance = dist
+            }
+        ) { palette, progress, scrollProxy in
 
                                 if showDeleteButton,
                                    let onMarkSpoiled,
@@ -445,8 +335,8 @@ struct ProductCardEditorView: View {
                                         } label: {
                                             CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                                                 .frame(width: 48, height: 48)
-                                                .background(CoolinarTheme.accent, in: Circle())
-                                                .foregroundStyle(CoolinarTheme.accentForeground)
+                                                .background(palette.accent, in: Circle())
+                                                .foregroundStyle(palette.accentForeground)
                                         }
                                         .buttonStyle(.plain)
                                         .accessibilityIdentifier("productCard.plusButton")
@@ -488,10 +378,10 @@ struct ProductCardEditorView: View {
                                 } label: {
                                     Text(primaryButtonTitle)
                                         .font(.body.weight(.semibold))
-                                        .foregroundStyle(CoolinarTheme.accentForeground)
+                                        .foregroundStyle(palette.accentForeground)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 14)
-                                        .background(CoolinarTheme.accent, in: Capsule())
+                                        .background(palette.accent, in: Capsule())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("productCard.saveButton")
@@ -500,7 +390,7 @@ struct ProductCardEditorView: View {
                                 if progress < 0.35 {
                                     Button {
                                         withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
-                                            scrollProxy.scrollTo("productCard.cardTop", anchor: .top)
+                                            scrollProxy.scrollTo("productHero.cardTop", anchor: .top)
                                         }
                                     } label: {
                                         HStack(spacing: 5) {
@@ -557,7 +447,7 @@ struct ProductCardEditorView: View {
 
                                         ScrollView(.horizontal, showsIndicators: false) {
                                             HStack(spacing: 8) {
-                                                variantChip(title: "Обычный", isSelected: selectedVariantID == nil) {
+                                                variantChip(title: "Обычный", isSelected: selectedVariantID == nil, palette: palette) {
                                                     selectedVariantID = nil
                                                 }
                                                 .accessibilityIdentifier("productCard.variant.none")
@@ -565,7 +455,8 @@ struct ProductCardEditorView: View {
                                                 ForEach(variants) { variant in
                                                     variantChip(
                                                         title: variant.isDefaultChoice ? "★ \(variant.name)" : variant.name,
-                                                        isSelected: selectedVariantID == variant.id
+                                                        isSelected: selectedVariantID == variant.id,
+                                                        palette: palette
                                                     ) {
                                                         selectedVariantID = variant.id
                                                     }
@@ -608,9 +499,11 @@ struct ProductCardEditorView: View {
                                     VStack(alignment: .leading, spacing: 10) {
                                         Toggle("Срок годности", isOn: $hasExpiration)
                                             .font(.subheadline.weight(.medium))
+                                            .toggleStyle(SwitchToggleStyle(tint: palette.accent))
                                             .accessibilityIdentifier("productCard.expirationToggle")
                                         if hasExpiration {
                                             DatePicker("Годен до", selection: $expirationDate, displayedComponents: .date)
+                                                .tint(palette.accent)
                                         }
                                     }
 
@@ -742,7 +635,7 @@ struct ProductCardEditorView: View {
                                                     .font(.caption.weight(.semibold))
                                                     .foregroundStyle(.primary)
                                             }
-                                            .tint(CoolinarTheme.accent)
+                                            .tint(palette.accent)
                                             .accessibilityIdentifier("productCard.storePricesDisclosure")
                                         }
                                     }
@@ -766,108 +659,14 @@ struct ProductCardEditorView: View {
                                     )
                                 }
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 40)
-                            .background(
-                                CoolinarTheme.warmBackground,
-                                in: UnevenRoundedRectangle(
-                                    topLeadingRadius: cardCorner,
-                                    bottomLeadingRadius: cardCorner,
-                                    bottomTrailingRadius: cardCorner,
-                                    topTrailingRadius: cardCorner,
-                                    style: .continuous
-                                )
-                            )
-                            .shadow(
-                                color: .black.opacity(Double((1 - progress) * (colorScheme == .dark ? 0.35 : 0.10))),
-                                radius: lerp(22, 0, progress),
-                                x: 0,
-                                y: lerp(8, 0, progress)
-                            )
-                            .padding(.horizontal, cardMargin)
-                            .padding(.bottom, lerp(24, 0, progress))
-                            .onGeometryChange(for: CGFloat.self) { proxy in
-                                proxy.size.height
-                            } action: { newHeight in
-                                onContentHeightChange?(newHeight)
-                            }
-                        }
-                    }
-                    .scrollIndicators(.hidden)
-                    .scrollDismissesKeyboard(.interactively)
-                    .scrollEdgeEffectHidden(true, for: .top)
-                    .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                        geometry.contentOffset.y + geometry.contentInsets.top
-                    } action: { _, newOffset in
-                        scrollOffset = newOffset
-                    }
-                    .onChange(of: expandDistance, initial: true) { _, newDist in
-                        lastExpandDistance = newDist
-                    }
-                    .onChange(of: focusedField) { _, newField in
-                        guard let newField else { return }
-                        Task {
-                            try? await Task.sleep(for: .milliseconds(180))
-                            withAnimation(.easeOut(duration: 0.25)) {
-                                scrollProxy.scrollTo(newField, anchor: .center)
-                            }
-                        }
-                    }
-                }
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
-                .clipped()
-                .zIndex(1)
-
-                // 3. Плавающая Hero-иконка (уменьшается и переезжает в шапку карточки, после чего скрывается)
-                if !isIconDocked {
-                    ProductIconView(
-                        iconName: product.iconName,
-                        category: product.category,
-                        size: currentIconSize
-                    )
-                    .shadow(
-                        color: .black.opacity(Double(lerp(colorScheme == .dark ? 0.40 : 0.16, 0.04, progress))),
-                        radius: lerp(20, 4, progress),
-                        x: 0,
-                        y: lerp(10, 2, progress)
-                    )
-                    .position(x: currentIconX, y: currentIconY)
-                    .allowsHitTesting(false)
-                    .zIndex(2)
-                }
-
-                // 4. Непрозрачная подложка нативного топ-бара (точно по высоте topBarHeight, как в RecipeDetailView)
-                CoolinarTheme.warmBackground
-                    .frame(width: geo.size.width, height: topBarHeight)
-                    .offset(y: -topBarHeight)
-                    .opacity(navBarBackdropOpacity)
-                    .allowsHitTesting(false)
-                    .zIndex(3)
-            }
-            .coordinateSpace(name: "productCardSpace")
-        }
-        .ignoresSafeArea(edges: .bottom)
-        .background(CoolinarTheme.warmBackground)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .coolinarBackButton()
-        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text(product.name)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .opacity(isTitleInNavBar ? 1 : 0)
-                    .animation(.easeInOut(duration: 0.18), value: isTitleInNavBar)
-            }
-
             if isSaveButtonScrolledAway {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Сохранить") {
                         triggerSave()
                     }
                     .fontWeight(.semibold)
+                    .foregroundStyle(currentPalette.accent)
                 }
             }
 
@@ -949,17 +748,22 @@ struct ProductCardEditorView: View {
         }
     }
 
-    private func variantChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func variantChip(
+        title: String,
+        isSelected: Bool,
+        palette: ProductAdaptivePalette,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.caption.weight(isSelected ? .semibold : .regular))
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
                 .background(
-                    isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
+                    isSelected ? palette.accent : CoolinarTheme.neutralSoft,
                     in: Capsule()
                 )
-                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                .foregroundStyle(isSelected ? palette.accentForeground : .primary)
         }
         .buttonStyle(.plain)
     }
