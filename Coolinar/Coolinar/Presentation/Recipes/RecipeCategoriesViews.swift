@@ -63,6 +63,7 @@ struct RecipeCategoryPhotoCard: View {
 }
 
 struct RecipeFilterSortBar: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Binding var sortOption: RecipeSortOption
     @Binding var onlyReadyToCook: Bool
     @Binding var onlyFavorites: Bool
@@ -105,10 +106,10 @@ struct RecipeFilterSortBar: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(
-                        isActive ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                        isActive ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                         in: Capsule()
                     )
-                    .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
+                    .foregroundStyle(isActive ? sectionAccent.foreground : .primary)
                 }
                 .accessibilityIdentifier("recipes.sortMenu")
 
@@ -120,10 +121,10 @@ struct RecipeFilterSortBar: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                         .background(
-                            onlyReadyToCook ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                            onlyReadyToCook ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                             in: Capsule()
                         )
-                        .foregroundStyle(onlyReadyToCook ? CoolinarTheme.accentForeground : .primary)
+                        .foregroundStyle(onlyReadyToCook ? sectionAccent.foreground : .primary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recipes.filterReady")
@@ -140,10 +141,10 @@ struct RecipeFilterSortBar: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(
-                        onlyFavorites ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                        onlyFavorites ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                         in: Capsule()
                     )
-                    .foregroundStyle(onlyFavorites ? CoolinarTheme.accentForeground : .primary)
+                    .foregroundStyle(onlyFavorites ? sectionAccent.foreground : .primary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recipes.filterFavorites")
@@ -181,10 +182,10 @@ struct RecipeFilterSortBar: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(
-                        isActive ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                        isActive ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                         in: Capsule()
                     )
-                    .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
+                    .foregroundStyle(isActive ? sectionAccent.foreground : .primary)
                 }
                 .accessibilityIdentifier("recipes.filterCookingMethod")
 
@@ -221,10 +222,10 @@ struct RecipeFilterSortBar: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(
-                        isActive ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                        isActive ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                         in: Capsule()
                     )
-                    .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
+                    .foregroundStyle(isActive ? sectionAccent.foreground : .primary)
                 }
                 .accessibilityIdentifier("recipes.filterDifficulty")
 

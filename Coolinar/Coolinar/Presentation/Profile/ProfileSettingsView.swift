@@ -3,6 +3,7 @@ import UIKit
 import UserNotifications
 
 struct ProfileSettingsView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     let dependencies: AppDependencies
@@ -126,10 +127,10 @@ struct ProfileSettingsView: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
                                     .background(
-                                        active ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
+                                        active ? sectionAccent.accent : CoolinarTheme.neutralSoft,
                                         in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     )
-                                    .foregroundStyle(active ? CoolinarTheme.accentForeground : .primary)
+                                    .foregroundStyle(active ? sectionAccent.foreground : .primary)
                             }
                             .buttonStyle(.plain)
                         }

@@ -22,6 +22,7 @@ enum NutritionFormatter {
 /// сверху калории (с опциональным прогрессом по дневному лимиту),
 /// снизу — 3 просторные центрированные колонки Б/Ж/У с едиными цветами.
 struct NutritionSummaryCard: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     let title: String
     var subtitle: String? = nil
     let macros: NutritionMacros
@@ -53,7 +54,7 @@ struct NutritionSummaryCard: View {
 
     private var progressBarColor: Color {
         switch limitStatus {
-        case .noLimit, .normal: return CoolinarTheme.accent
+        case .noLimit, .normal: return sectionAccent.accent
         case .approaching: return CoolinarTheme.warning
         case .exceeded: return CoolinarTheme.destructive
         }
@@ -219,6 +220,7 @@ struct NutritionCompactBadge: View {
 
 /// Шторка настройки дневного лимита калорий (используется и с Главной, и из Профиля).
 struct DailyCalorieLimitEditorSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let currentLimit: Double?
@@ -276,10 +278,10 @@ struct DailyCalorieLimitEditorSheet: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
                                 .background(
-                                    isSelected ? CoolinarTheme.accent : CoolinarTheme.cardSurface,
+                                    isSelected ? sectionAccent.accent : CoolinarTheme.cardSurface,
                                     in: Capsule()
                                 )
-                                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                                .foregroundStyle(isSelected ? sectionAccent.foreground : .primary)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("nutrition.caloriePreset.\(preset)")
@@ -293,10 +295,10 @@ struct DailyCalorieLimitEditorSheet: View {
                     } label: {
                         Text("Сохранить лимит")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(parsedLimit != nil ? CoolinarTheme.accentForeground : .white)
+                            .foregroundStyle(parsedLimit != nil ? sectionAccent.foreground : .white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(parsedLimit != nil ? CoolinarTheme.accent : Color.gray.opacity(0.4), in: Capsule())
+                            .background(parsedLimit != nil ? sectionAccent.accent : Color.gray.opacity(0.4), in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .disabled(parsedLimit == nil)

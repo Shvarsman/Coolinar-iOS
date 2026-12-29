@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PantryView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: PantryViewModel
     @State private var isShowingPicker = false
@@ -317,8 +318,8 @@ struct PantryView: View {
     private func filterChip(
         title: String,
         isSelected: Bool,
-        activeColor: Color = CoolinarTheme.accent,
-        activeForeground: Color = CoolinarTheme.accentForeground,
+        activeColor: Color? = nil,
+        activeForeground: Color? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -327,10 +328,10 @@ struct PantryView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    isSelected ? activeColor : Color(uiColor: .secondarySystemGroupedBackground),
+                    isSelected ? (activeColor ?? sectionAccent.accent) : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
-                .foregroundStyle(isSelected ? activeForeground : .primary)
+                .foregroundStyle(isSelected ? (activeForeground ?? sectionAccent.foreground) : .primary)
         }
         .buttonStyle(.plain)
     }
@@ -371,12 +372,12 @@ struct PantryView: View {
                     } label: {
                         Text("В покупки")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                            .foregroundStyle(sectionAccent.foreground)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(CoolinarTheme.accent, in: Capsule())
+                            .background(sectionAccent.accent, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("pantry.banner.addToShoppingButton")

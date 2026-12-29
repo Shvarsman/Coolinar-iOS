@@ -10,6 +10,7 @@ struct CookingSelection: Identifiable, Hashable {
 }
 
 struct CookingSetupView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     let viewModel: TodayAndMenuViewModel
     let onFinishFlow: () -> Void
 
@@ -68,10 +69,10 @@ struct CookingSetupView: View {
                 } label: {
                 CoolinarLabel("Начать готовку (\(selectedSelections.count))", icon: .flame, size: CoolinarIconSize.control)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(CoolinarTheme.accent, in: Capsule())
+                        .background(sectionAccent.accent, in: Capsule())
                         .shadow(color: Color.black.opacity(0.14), radius: 8, y: 4)
                 }
                 .buttonStyle(.plain)
@@ -123,7 +124,7 @@ struct CookingSetupView: View {
                 }
             } label: {
                 CoolinarIconView(icon: item.isSelected ? .checkmarkCircle : .circle, size: CoolinarIconSize.toolbar)
-                    .foregroundStyle(item.isSelected ? CoolinarTheme.accent : .secondary)
+                    .foregroundStyle(item.isSelected ? sectionAccent.accent : .secondary)
             }
             .buttonStyle(.plain)
 
@@ -186,8 +187,8 @@ struct CookingSetupView: View {
                     CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                         .font(.caption.weight(.bold))
                         .frame(width: 26, height: 26)
-                        .background(CoolinarTheme.accent, in: Circle())
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .background(sectionAccent.accent, in: Circle())
+                        .foregroundStyle(sectionAccent.foreground)
                 }
                 .buttonStyle(.plain)
             }
@@ -199,7 +200,7 @@ struct CookingSetupView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(item.isSelected ? CoolinarTheme.accent.opacity(0.45) : Color.clear, lineWidth: 1.5)
+                .stroke(item.isSelected ? sectionAccent.accent.opacity(0.45) : Color.clear, lineWidth: 1.5)
         )
     }
 

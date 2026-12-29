@@ -131,6 +131,7 @@ struct RecipeDifficultyCard: View {
 
 /// Системное колёсико выбора времени приготовления (Часы + Минуты + быстрые пресеты).
 struct PrepTimePickerSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     @State private var hours: Int
@@ -188,10 +189,10 @@ struct PrepTimePickerSheet: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
                                 .background(
-                                    isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
+                                    isSelected ? sectionAccent.accent : CoolinarTheme.neutralSoft,
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 )
-                                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                                .foregroundStyle(isSelected ? sectionAccent.foreground : .primary)
                         }
                         .buttonStyle(.plain)
                     }

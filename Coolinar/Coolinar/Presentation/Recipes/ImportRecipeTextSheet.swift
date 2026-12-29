@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ImportRecipeTextSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let products: [Product]
@@ -113,8 +114,8 @@ struct ImportRecipeTextSheet: View {
                         rawText = first
                     }
                 }
-                .tint(CoolinarTheme.accent)
-                .foregroundStyle(CoolinarTheme.accentForeground)
+                .tint(sectionAccent.accent)
+                .foregroundStyle(sectionAccent.foreground)
                 .buttonBorderShape(.capsule)
                 .labelStyle(.titleAndIcon)
 
@@ -141,13 +142,13 @@ struct ImportRecipeTextSheet: View {
             } label: {
                 CoolinarLabel("Распознать рецепт", icon: .scan, size: CoolinarIconSize.control)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .white : CoolinarTheme.accentForeground)
+                    .foregroundStyle(rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .white : sectionAccent.foreground)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(
                         rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             ? Color.secondary.opacity(0.4)
-                            : CoolinarTheme.accent,
+                            : sectionAccent.accent,
                         in: Capsule()
                     )
             }
@@ -244,10 +245,10 @@ struct ImportRecipeTextSheet: View {
             } label: {
                 Text("Заполнить рецепт")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(CoolinarTheme.accentForeground)
+                    .foregroundStyle(sectionAccent.foreground)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(CoolinarTheme.accent, in: Capsule())
+                    .background(sectionAccent.accent, in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("recipeImport.applyButton")

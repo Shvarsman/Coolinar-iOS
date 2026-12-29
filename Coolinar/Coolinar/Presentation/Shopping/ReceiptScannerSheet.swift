@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 
 struct ReceiptScannerSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let dependencies: AppDependencies
@@ -145,12 +146,12 @@ struct ReceiptScannerSheet: View {
                     } label: {
                         CoolinarLabel("Сфотографировать чек", icon: .camera, size: CoolinarIconSize.control)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                            .foregroundStyle(sectionAccent.foreground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.accent)
+                    .tint(sectionAccent.accent)
                     .disabled(!isCameraAvailable || isRecognizing)
                     .accessibilityIdentifier("receiptScanner.cameraButton")
 
@@ -204,18 +205,18 @@ struct ReceiptScannerSheet: View {
                         HStack {
                             if isRecognizing {
                                 ProgressView()
-                                    .tint(CoolinarTheme.accentForeground)
+                                    .tint(sectionAccent.foreground)
                                     .controlSize(.small)
                             }
                             Text(isRecognizing ? "Распознавание…" : "Распознать текст")
                                 .font(.body.weight(.semibold))
                         }
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.accent)
+                    .tint(sectionAccent.accent)
                     .disabled(rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isRecognizing)
                     .accessibilityIdentifier("receiptScanner.parseTextButton")
                 }
@@ -306,18 +307,18 @@ struct ReceiptScannerSheet: View {
                     HStack {
                         if isSaving {
                             ProgressView()
-                                .tint(CoolinarTheme.accentForeground)
+                                .tint(sectionAccent.foreground)
                                 .controlSize(.small)
                         }
                         Text("Сохранить в запасы и цены")
                             .font(.body.weight(.semibold))
                     }
-                    .foregroundStyle(CoolinarTheme.accentForeground)
+                    .foregroundStyle(sectionAccent.foreground)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.accent)
+                .tint(sectionAccent.accent)
                 .disabled(includedMatchedCount == 0 || isSaving)
                 .accessibilityIdentifier("receiptScanner.confirmButton")
             }
@@ -575,6 +576,7 @@ struct ReceiptScannerSheet: View {
 // MARK: - Пикер сопоставления позиции чека
 
 private struct ReceiptItemMatcherSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let itemName: String
@@ -688,8 +690,8 @@ private struct ReceiptItemMatcherSheet: View {
                 .font(.caption.weight(isSelected ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft, in: Capsule())
-                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                .background(isSelected ? sectionAccent.accent : CoolinarTheme.neutralSoft, in: Capsule())
+                .foregroundStyle(isSelected ? sectionAccent.foreground : .primary)
         }
         .buttonStyle(.plain)
     }

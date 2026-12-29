@@ -18,6 +18,7 @@ private enum RecipeDetailTab: String, CaseIterable, Identifiable {
 }
 
 struct RecipeDetailView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(AppDependencies.self) private var dependencies
     let recipe: Recipe
     @Bindable var viewModel: RecipesViewModel
@@ -289,7 +290,7 @@ struct RecipeDetailView: View {
                                 Color.clear.frame(height: 2.5)
                                 if isSelected {
                                     Capsule()
-                                        .fill(CoolinarTheme.accent)
+                                        .fill(sectionAccent.accent)
                                         .frame(height: 2.5)
                                         .padding(.horizontal, 20)
                                         .matchedGeometryEffect(id: "recipeDetailTabIndicator", in: tabIndicatorNS)
@@ -496,10 +497,10 @@ struct RecipeDetailView: View {
                 } label: {
                     CoolinarLabel("Добавить в меню", icon: .calendarAdd, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
-                        .background(CoolinarTheme.accent, in: Capsule())
+                        .background(sectionAccent.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recipeDetail.addToMenuButton")
@@ -707,8 +708,8 @@ struct RecipeDetailView: View {
                     CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .frame(width: 34, height: 34)
-                        .background(CoolinarTheme.accent, in: Circle())
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .background(sectionAccent.accent, in: Circle())
+                        .foregroundStyle(sectionAccent.foreground)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recipeDetail.servingsPlusButton")
@@ -877,6 +878,7 @@ struct RecipeDetailView: View {
 }
 
 private struct AddRecipeToMenuSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let recipe: Recipe
@@ -937,11 +939,11 @@ private struct AddRecipeToMenuSheet: View {
                             } label: {
                                 Text(option.title)
                                     .font(.caption.weight(isSelected ? .semibold : .medium))
-                                    .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                                    .foregroundStyle(isSelected ? sectionAccent.foreground : .primary)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
                                     .background(
-                                        isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
+                                        isSelected ? sectionAccent.accent : CoolinarTheme.neutralSoft,
                                         in: Capsule()
                                     )
                             }

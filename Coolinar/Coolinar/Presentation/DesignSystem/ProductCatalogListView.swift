@@ -59,6 +59,7 @@ enum ProductCatalogContextBuilder {
 /// по умолчанию секции по категориям, при поиске — плоский список по релевантности,
 /// сверху — полоса чипов фильтрации и сортировки от края до края.
 struct ProductCatalogListView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     let products: [Product]
     var fridgeQuantityByProductID: [UUID: String] = [:]
     var frequentScoreByProductID: [UUID: Int] = [:]
@@ -240,10 +241,10 @@ struct ProductCatalogListView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(
-                        isActive ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                        isActive ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                         in: Capsule()
                     )
-                    .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
+                    .foregroundStyle(isActive ? sectionAccent.foreground : .primary)
                 }
                 .accessibilityIdentifier("catalog.sortMenu")
 
@@ -280,10 +281,10 @@ struct ProductCatalogListView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(
-                        isActive ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                        isActive ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                         in: Capsule()
                     )
-                    .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
+                    .foregroundStyle(isActive ? sectionAccent.foreground : .primary)
                 }
                 .accessibilityIdentifier("catalog.categoryMenu")
 
@@ -333,11 +334,11 @@ struct ProductCatalogListView: View {
                 .padding(.vertical, 6)
                 .background(
                     isSelected.wrappedValue
-                        ? CoolinarTheme.accent
+                        ? sectionAccent.accent
                         : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
-                .foregroundStyle(isSelected.wrappedValue ? CoolinarTheme.accentForeground : .primary)
+                .foregroundStyle(isSelected.wrappedValue ? sectionAccent.foreground : .primary)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)

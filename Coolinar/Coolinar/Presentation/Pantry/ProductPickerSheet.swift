@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ProductPickerSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     private enum CustomField: Hashable {
         case name, gramsPerPiece, price, calories, protein, fat, carbs
     }
@@ -212,11 +213,11 @@ struct ProductPickerSheet: View {
                     Text("Создать и выбрать")
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                 }
                 .disabled(customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.accent)
+                .tint(sectionAccent.accent)
             }
         }
         .coolinarKeyboardDismissable()

@@ -33,29 +33,17 @@ private enum AppTab: Hashable {
         }
     }
 
-    var activeAccentColor: Color {
+    var sectionAccent: CoolinarSectionAccent {
         switch self {
-        case .home:
-            return Color(
-                light: Color(red: 0xB5/255, green: 0x57/255, blue: 0x30/255),
-                dark: Color(red: 0xF0/255, green: 0xB0/255, blue: 0x8A/255)
-            )
-        case .pantry:
-            return Color(
-                light: Color(red: 0x2E/255, green: 0x6F/255, blue: 0xB8/255),
-                dark: Color(red: 0x9D/255, green: 0xCF/255, blue: 0xFF/255)
-            )
-        case .shopping:
-            return Color(
-                light: Color(red: 0x24/255, green: 0x75/255, blue: 0x48/255),
-                dark: Color(red: 0x6D/255, green: 0xD4/255, blue: 0x92/255)
-            )
-        case .recipes:
-            return Color(
-                light: Color(red: 0xB0/255, green: 0x6E/255, blue: 0x20/255),
-                dark: Color(red: 0xF4/255, green: 0xC4/255, blue: 0x6B/255)
-            )
+        case .home: return .home
+        case .pantry: return .pantry
+        case .shopping: return .shopping
+        case .recipes: return .recipes
         }
+    }
+
+    var activeAccentColor: Color {
+        sectionAccent.accent
     }
 }
 
@@ -97,7 +85,7 @@ struct MainTabView: View {
                         NavigationStack {
                             TodayAndMenuView(dependencies: dependencies)
                         }
-                        .tint(CoolinarTheme.accent)
+                        .coolinarSectionAccent(.home)
                     } label: {
                         tabLabel(for: .home)
                     }
@@ -106,7 +94,7 @@ struct MainTabView: View {
                         NavigationStack {
                             PantryView(dependencies: dependencies)
                         }
-                        .tint(CoolinarTheme.accent)
+                        .coolinarSectionAccent(.pantry)
                     } label: {
                         tabLabel(for: .pantry)
                     }
@@ -115,7 +103,7 @@ struct MainTabView: View {
                         NavigationStack {
                             ShoppingListView(dependencies: dependencies)
                         }
-                        .tint(CoolinarTheme.accent)
+                        .coolinarSectionAccent(.shopping)
                     } label: {
                         tabLabel(for: .shopping)
                     }
@@ -124,7 +112,7 @@ struct MainTabView: View {
                         NavigationStack {
                             RecipesView(dependencies: dependencies)
                         }
-                        .tint(CoolinarTheme.accent)
+                        .coolinarSectionAccent(.recipes)
                     } label: {
                         tabLabel(for: .recipes)
                     }

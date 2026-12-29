@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ShoppingListView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: ShoppingListViewModel
     @State private var activeRequirement: ShoppingRequirement?
@@ -108,10 +109,10 @@ struct ShoppingListView: View {
                                         spacing: 5
                                     )
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(CoolinarTheme.accentForeground)
+                                    .foregroundStyle(sectionAccent.foreground)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
-                                    .background(CoolinarTheme.accent, in: Capsule())
+                                    .background(sectionAccent.accent, in: Capsule())
                                 }
                                 .buttonStyle(.plain)
                                 .textCase(nil)
@@ -491,6 +492,7 @@ struct ShoppingListView: View {
 }
 
 private struct ShoppingProductPickerSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let products: [Product]
@@ -738,11 +740,11 @@ private struct ShoppingProductPickerSheet: View {
                     Text("Добавить")
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                 }
                 .disabled(customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.accent)
+                .tint(sectionAccent.accent)
             }
         }
     }

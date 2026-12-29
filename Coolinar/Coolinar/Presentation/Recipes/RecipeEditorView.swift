@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 
 struct RecipeEditorView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let householdID: UUID
@@ -448,8 +449,8 @@ struct RecipeEditorView: View {
                         CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                             .font(.subheadline.weight(.semibold))
                             .frame(width: 32, height: 32)
-                            .background(CoolinarTheme.accent, in: Circle())
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                            .background(sectionAccent.accent, in: Circle())
+                            .foregroundStyle(sectionAccent.foreground)
                     }
                     .buttonStyle(.plain)
                 }
@@ -678,7 +679,7 @@ struct RecipeEditorView: View {
                         .foregroundStyle(
                             newStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 ? Color.secondary.opacity(0.4)
-                                : CoolinarTheme.accent
+                                : sectionAccent.accent
                         )
                 }
                 .buttonStyle(.plain)

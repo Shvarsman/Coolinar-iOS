@@ -20,6 +20,7 @@ private enum SlotSheetRequest: Identifiable {
 }
 
 struct TodayAndMenuView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: TodayAndMenuViewModel
     @State private var recipesViewModel: RecipesViewModel
@@ -433,7 +434,7 @@ struct TodayAndMenuView: View {
             VStack(spacing: 3) {
                 Text("\(calendar.component(.day, from: date))")
                     .font(.subheadline.weight(isSelected || isToday ? .bold : .regular).monospacedDigit())
-                    .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                    .foregroundStyle(isSelected ? sectionAccent.foreground : .primary)
 
                 Circle()
                     .fill(dotColor(for: indicator, isSelected: isSelected))
@@ -443,7 +444,7 @@ struct TodayAndMenuView: View {
             .frame(height: 36)
             .background(
                 isSelected
-                    ? CoolinarTheme.accent
+                    ? sectionAccent.accent
                     : (isToday ? CoolinarTheme.neutralSoft : Color.clear),
                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
             )
@@ -456,9 +457,9 @@ struct TodayAndMenuView: View {
         case .none:
             return .clear
         case .allReady:
-            return isSelected ? CoolinarTheme.accentForeground : CoolinarTheme.positive
+            return isSelected ? sectionAccent.foreground : CoolinarTheme.positive
         case .hasMissing:
-            return isSelected ? CoolinarTheme.accentForeground.opacity(0.85) : CoolinarTheme.warning
+            return isSelected ? sectionAccent.foreground.opacity(0.85) : CoolinarTheme.warning
         }
     }
 
@@ -491,10 +492,10 @@ struct TodayAndMenuView: View {
                 } label: {
                     CoolinarLabel("Готовить", icon: .flame, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(CoolinarTheme.accent, in: Capsule())
+                        .background(sectionAccent.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("menu.cookButton")
@@ -855,6 +856,7 @@ struct TodayAndMenuView: View {
 // MARK: - Шторка выбора рецепта или продукта для слота меню
 
 private struct AddMealSlotSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let date: Date
@@ -1396,10 +1398,10 @@ private struct AddMealSlotSheet: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    isActive ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                    isActive ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
-                .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
+                .foregroundStyle(isActive ? sectionAccent.foreground : .primary)
         }
         .buttonStyle(.plain)
     }
@@ -1408,6 +1410,7 @@ private struct AddMealSlotSheet: View {
 // MARK: - Шторка изменения количества продукта в слоте меню
 
 private struct EditProductSlotSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let product: Product
@@ -1520,8 +1523,8 @@ private struct EditProductSlotSheet: View {
                                 CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                                     .font(.title3.weight(.semibold))
                                     .frame(width: 44, height: 44)
-                                    .background(CoolinarTheme.accent, in: Circle())
-                                    .foregroundStyle(CoolinarTheme.accentForeground)
+                                    .background(sectionAccent.accent, in: Circle())
+                                    .foregroundStyle(sectionAccent.foreground)
                             }
                             .buttonStyle(.plain)
                         }
@@ -1571,12 +1574,12 @@ private struct EditProductSlotSheet: View {
                     } label: {
                         Text("Сохранить")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                            .foregroundStyle(sectionAccent.foreground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.accent)
+                    .tint(sectionAccent.accent)
                     .disabled(quantityValue <= 0)
                 }
                 .padding()
@@ -1598,6 +1601,7 @@ private struct EditProductSlotSheet: View {
 // MARK: - Шторка изменения количества порций слота
 
 private struct EditSlotServingsSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let recipeTitle: String
@@ -1640,8 +1644,8 @@ private struct EditSlotServingsSheet: View {
                         CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                             .font(.title3.weight(.semibold))
                             .frame(width: 44, height: 44)
-                            .background(CoolinarTheme.accent, in: Circle())
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                            .background(sectionAccent.accent, in: Circle())
+                            .foregroundStyle(sectionAccent.foreground)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1654,10 +1658,10 @@ private struct EditSlotServingsSheet: View {
                 } label: {
                     Text("Сохранить")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(CoolinarTheme.accent, in: Capsule())
+                        .background(sectionAccent.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal)
@@ -1679,6 +1683,7 @@ private struct EditSlotServingsSheet: View {
 // MARK: - Шторка повторения слота на выбранные дни недели
 
 private struct RepeatSlotSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let item: MealSlotDisplayItem
@@ -1728,11 +1733,11 @@ private struct RepeatSlotSheet: View {
                         } label: {
                             Text(day.short)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                                .foregroundStyle(isSelected ? sectionAccent.foreground : .primary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 42)
                                 .background(
-                                    isSelected ? CoolinarTheme.accent : CoolinarTheme.cardSurface,
+                                    isSelected ? sectionAccent.accent : CoolinarTheme.cardSurface,
                                     in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 )
                         }
@@ -1754,11 +1759,11 @@ private struct RepeatSlotSheet: View {
                 } label: {
                     Text("Повторить")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(selectedWeekdays.isEmpty ? .white : CoolinarTheme.accentForeground)
+                        .foregroundStyle(selectedWeekdays.isEmpty ? .white : sectionAccent.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                         .background(
-                            selectedWeekdays.isEmpty ? Color.secondary.opacity(0.4) : CoolinarTheme.accent,
+                            selectedWeekdays.isEmpty ? Color.secondary.opacity(0.4) : sectionAccent.accent,
                             in: Capsule()
                         )
                 }
@@ -1800,11 +1805,11 @@ private struct RepeatSlotSheet: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
+                .foregroundStyle(isActive ? sectionAccent.foreground : .primary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background(
-                    isActive ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
+                    isActive ? sectionAccent.accent : CoolinarTheme.neutralSoft,
                     in: Capsule()
                 )
         }
