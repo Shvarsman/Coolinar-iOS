@@ -156,8 +156,10 @@ struct PantryView: View {
                         categoryFilterBar
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                     }
                     .listSectionMargins(.horizontal, 0)
+                    .listSectionSeparator(.hidden)
                 }
 
                 if viewModel.groupedFridgeProducts.isEmpty {

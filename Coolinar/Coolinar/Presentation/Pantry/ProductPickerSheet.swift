@@ -140,8 +140,10 @@ struct ProductPickerSheet: View {
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
             .listSectionMargins(.horizontal, 0)
+            .listSectionSeparator(.hidden)
 
             Section {
                 ForEach(filteredProducts) { product in
