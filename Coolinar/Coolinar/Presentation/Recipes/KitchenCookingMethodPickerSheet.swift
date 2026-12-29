@@ -435,13 +435,13 @@ private struct KitchenFlatScene: View {
                     .padding(.horizontal, 3)
                 }
 
-                // Интерактивный слой: 4 фронтальных прибора ровно на столешнице и конфорках
+                // Интерактивный слой: 4 строго равные колонки (25% каждая) над столешницей и конфорками
                 HStack(alignment: .bottom, spacing: 0) {
                     counterApplianceButton(.airFryer, label: "Аэрогриль", maxWidth: 56, maxHeight: 60, shadowWidth: 42, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
-                    counterApplianceButton(.stovetop, label: "Варка", maxWidth: 62, maxHeight: 54, shadowWidth: 48, xOffset: -4, shadowXOffset: -4, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
-                    counterApplianceButton(.frying, label: "Жарка", maxWidth: 100, maxHeight: 38, shadowWidth: 52, fixedWidth: 100, xOffset: 10, shadowXOffset: -2, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterApplianceButton(.stovetop, label: "Варка", maxWidth: 62, maxHeight: 54, shadowWidth: 48, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterApplianceButton(.frying, label: "Жарка", maxWidth: 92, maxHeight: 38, shadowWidth: 50, fixedWidth: 92, xOffset: 11, shadowXOffset: -4, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
                         .zIndex(2)
-                    counterApplianceButton(.slowCooker, label: "Мультиварка", maxWidth: 58, maxHeight: 54, shadowWidth: 44, xOffset: 5, shadowXOffset: 5, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterApplianceButton(.slowCooker, label: "Мультиварка", maxWidth: 56, maxHeight: 54, shadowWidth: 44, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
                 }
                 .padding(.horizontal, 3)
                 .zIndex(5)
@@ -894,38 +894,43 @@ private struct KitchenFlatScene: View {
             }
         } label: {
             VStack(spacing: 0) {
-                ZStack(alignment: .bottom) {
-                    if isSelected {
-                        Ellipse()
-                            .fill(glow)
-                            .frame(width: fixedWidth ?? maxWidth, height: max(28, maxHeight * 0.9))
-                            .blur(radius: 12)
-                            .opacity(colorScheme == .dark ? 0.55 : 0.42)
-                            .offset(x: shadowXOffset, y: -4)
-                    }
+                // Опорный слот не зависит от ширины overlay — все 4 колонки HStack остаются ровно по 25%
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: maxHeight + 2)
+                    .overlay(alignment: .bottom) {
+                        ZStack(alignment: .bottom) {
+                            if isSelected {
+                                Ellipse()
+                                    .fill(glow)
+                                    .frame(width: fixedWidth ?? maxWidth, height: max(28, maxHeight * 0.9))
+                                    .blur(radius: 12)
+                                    .opacity(colorScheme == .dark ? 0.55 : 0.42)
+                                    .offset(x: shadowXOffset, y: -4)
+                            }
 
-                    contactShadow(width: shadowWidth, height: 6, isSelected: isSelected)
-                        .offset(x: shadowXOffset, y: 2)
+                            contactShadow(width: shadowWidth, height: 6, isSelected: isSelected)
+                                .offset(x: shadowXOffset, y: 2)
 
-                    if let fixedWidth {
-                        Image(method.kitchenSceneAssetName)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: fixedWidth, height: maxHeight, alignment: .bottom)
-                            .opacity(isSelected ? 1.0 : 0.96)
-                            .scaleEffect(isSelected ? 1.08 : 1.0, anchor: .bottom)
-                            .offset(x: xOffset, y: isSelected ? -4 : 0)
-                    } else {
-                        Image(method.kitchenSceneAssetName)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .bottom)
-                            .opacity(isSelected ? 1.0 : 0.96)
-                            .scaleEffect(isSelected ? 1.08 : 1.0, anchor: .bottom)
-                            .offset(x: xOffset, y: isSelected ? -4 : 0)
+                            if let fixedWidth {
+                                Image(method.kitchenSceneAssetName)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: fixedWidth, height: maxHeight, alignment: .bottom)
+                                    .opacity(isSelected ? 1.0 : 0.96)
+                                    .scaleEffect(isSelected ? 1.08 : 1.0, anchor: .bottom)
+                                    .offset(x: xOffset, y: isSelected ? -4 : 0)
+                            } else {
+                                Image(method.kitchenSceneAssetName)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .bottom)
+                                    .opacity(isSelected ? 1.0 : 0.96)
+                                    .scaleEffect(isSelected ? 1.08 : 1.0, anchor: .bottom)
+                                    .offset(x: xOffset, y: isSelected ? -4 : 0)
+                            }
+                        }
                     }
-                }
-                .frame(height: maxHeight + 2, alignment: .bottom)
 
                 Color.clear
                     .frame(height: baseSpacer)
