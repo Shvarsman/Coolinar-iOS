@@ -29,6 +29,8 @@ final class ShoppingListViewModel {
     private(set) var productsByID: [UUID: Product] = [:]
     private(set) var variantsByID: [UUID: ProductVariant] = [:]
     private(set) var fridgeByKey: [FridgeVariantKey: FridgeItem] = [:]
+    private(set) var fridgeQuantityByProductID: [UUID: String] = [:]
+    private(set) var frequentScoreByProductID: [UUID: Int] = [:]
     private var fridgeItems: [FridgeItem] = []
     private(set) var stores: [Store] = []
     private(set) var storePrices: [StoreProductPrice] = []
@@ -169,6 +171,14 @@ final class ShoppingListViewModel {
             self.variantsByID = Dictionary(uniqueKeysWithValues: variants.map { ($0.id, $0) })
             let recipesByID = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) })
             self.fridgeItems = fridge
+            self.fridgeQuantityByProductID = ProductCatalogContextBuilder.fridgeQuantities(
+                fridgeItems: fridge,
+                productsByID: productsByID
+            )
+            self.frequentScoreByProductID = ProductCatalogContextBuilder.frequentScores(
+                recipes: recipes,
+                fridgeItems: fridge
+            )
             self.fridgeByKey = Dictionary(
                 fridge.filter { $0.deletedAt == nil }.map { (FridgeVariantKey(productID: $0.productID, variantID: $0.variantID), $0) },
                 uniquingKeysWith: { first, second in first.updatedAt >= second.updatedAt ? first : second }

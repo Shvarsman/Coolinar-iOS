@@ -12,6 +12,8 @@ struct ProductPickerSheet: View {
     let stores: [Store]
     let storePrices: [StoreProductPrice]
     let preferredStoreID: UUID?
+    var fridgeQuantityByProductID: [UUID: String] = [:]
+    var frequentScoreByProductID: [UUID: Int] = [:]
     let onCreateCustomProduct: (String, ProductCategory, BaseUnit, Double?, Double?, Double?, Double?, Double?) async -> Product?
     let onCreateVariant: (Product, String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?
     let onToggleDefaultVariant: (ProductVariant) async -> Void
@@ -19,7 +21,6 @@ struct ProductPickerSheet: View {
     let onSelect: (Product, UUID?, Double, MeasurementUnit, Double?, UUID?, Date?) async -> Void
 
     @State private var searchText = ""
-    @State private var selectedCategory: ProductCategory?
     @State private var selectedProduct: Product?
     @State private var selectedInitialPricePerBaseUnit: Double?
 
@@ -34,17 +35,6 @@ struct ProductPickerSheet: View {
     @State private var customCarbsText = ""
     @State private var customGramsPerPieceText = ""
     @FocusState private var focusedCustomField: CustomField?
-
-    private var filteredProducts: [Product] {
-        products.filter { product in
-            let matchesCat = selectedCategory == nil || product.category == selectedCategory
-            let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = query.isEmpty ||
-                product.name.matchesCoolinarSearch(query) ||
-                (product.nameEn?.matchesCoolinarSearch(query) == true)
-            return matchesCat && matchesSearch
-        }
-    }
 
     var body: some View {
         NavigationStack {
@@ -126,75 +116,16 @@ struct ProductPickerSheet: View {
     }
 
     private var catalogList: some View {
-        List {
-            Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        categoryChip(title: "Все", category: nil)
-                        ForEach(ProductCategory.allCases, id: \.self) { category in
-                            categoryChip(title: category.localizedTitle, category: category)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            }
-            .listSectionMargins(.horizontal, 0)
-            .listSectionSeparator(.hidden)
-
-            Section {
-                ForEach(filteredProducts) { product in
-                    Button {
-                        selectedInitialPricePerBaseUnit = nil
-                        selectedProduct = product
-                    } label: {
-                        HStack(spacing: 12) {
-                            ProductIconView(iconName: product.iconName, category: product.category, size: 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(product.name)
-                                    .font(.body)
-                                    .foregroundStyle(.primary)
-                                Text(product.category.localizedTitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(product.baseUnit.localizedShortTitle)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("picker.product.\(product.name)")
-                }
-            }
+        ProductCatalogListView(
+            products: products,
+            fridgeQuantityByProductID: fridgeQuantityByProductID,
+            frequentScoreByProductID: frequentScoreByProductID,
+            searchText: $searchText,
+            accessibilityPrefix: "picker.product."
+        ) { product in
+            selectedInitialPricePerBaseUnit = nil
+            selectedProduct = product
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(8)
-        .contentMargins(.top, 4, for: .scrollContent)
-        .searchable(text: $searchText, prompt: "Поиск по каталогу")
-    }
-
-    private func categoryChip(title: String, category: ProductCategory?) -> some View {
-        let isSelected = selectedCategory == category
-        return Button {
-            selectedCategory = category
-        } label: {
-            Text(title)
-                .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    isSelected ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
-                    in: Capsule()
-                )
-                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
-        }
-        .buttonStyle(.plain)
     }
 
     private var customProductForm: some View {

@@ -116,6 +116,20 @@ final class RecipesViewModel {
         Set(fridgeItems.filter { $0.deletedAt == nil && $0.quantityInBaseUnit > 0 }.map(\.productID))
     }
 
+    var fridgeQuantityByProductID: [UUID: String] {
+        ProductCatalogContextBuilder.fridgeQuantities(
+            fridgeItems: fridgeItems,
+            productsByID: productsByID
+        )
+    }
+
+    var frequentScoreByProductID: [UUID: Int] {
+        ProductCatalogContextBuilder.frequentScores(
+            recipes: items.map(\.recipe),
+            fridgeItems: fridgeItems
+        )
+    }
+
     func recipeCount(for category: RecipeCategory) -> Int {
         items.filter { $0.recipe.category == category }.count
     }

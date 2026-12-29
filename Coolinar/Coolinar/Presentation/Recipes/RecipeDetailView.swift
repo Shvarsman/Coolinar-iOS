@@ -259,7 +259,9 @@ struct RecipeDetailView: View {
                 existingRecipe: currentRecipe,
                 products: viewModel.allProducts,
                 variantsByProductID: viewModel.variantsByProductID,
-                fridgeProductIDs: viewModel.fridgeProductIDs
+                fridgeProductIDs: viewModel.fridgeProductIDs,
+                fridgeQuantityByProductID: viewModel.fridgeQuantityByProductID,
+                frequentScoreByProductID: viewModel.frequentScoreByProductID
             ) { updated in
                 await viewModel.saveRecipe(updated)
                 await onDidMutate?()

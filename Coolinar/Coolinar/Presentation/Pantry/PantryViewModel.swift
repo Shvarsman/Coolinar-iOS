@@ -100,6 +100,8 @@ final class PantryViewModel {
 
     private(set) var fridgeProducts: [FridgeProductDisplayItem] = []
     private(set) var allProducts: [Product] = []
+    private(set) var fridgeQuantityByProductID: [UUID: String] = [:]
+    private(set) var frequentScoreByProductID: [UUID: Int] = [:]
     private(set) var allVariants: [ProductVariant] = []
     private(set) var variantsByID: [UUID: ProductVariant] = [:]
     private(set) var variantsByProductID: [UUID: [ProductVariant]] = [:]
@@ -166,12 +168,13 @@ final class PantryViewModel {
             async let productsTask = productRepository.fetchAll(householdID: householdID)
             async let variantsTask = productVariantRepository.fetchAll(householdID: householdID)
             async let fridgeTask = fridgeRepository.fetchAll(householdID: householdID)
+            async let recipesTask = recipeRepository.fetchAll(householdID: householdID)
             async let storesTask = storeRepository.fetchAll()
             async let storePricesTask = storePriceRepository.fetchAll(householdID: householdID)
             async let settingsTask = plannerSettingsRepository.fetch(householdID: householdID)
 
-            let (products, variants, fridge, loadedStores, loadedPrices, settings) = try await (
-                productsTask, variantsTask, fridgeTask, storesTask, storePricesTask, settingsTask
+            let (products, variants, fridge, recipes, loadedStores, loadedPrices, settings) = try await (
+                productsTask, variantsTask, fridgeTask, recipesTask, storesTask, storePricesTask, settingsTask
             )
             self.allProducts = products
             self.allVariants = variants
@@ -182,6 +185,14 @@ final class PantryViewModel {
             self.preferredStoreID = settings.preferredStoreID
 
             let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
+            self.fridgeQuantityByProductID = ProductCatalogContextBuilder.fridgeQuantities(
+                fridgeItems: fridge,
+                productsByID: productsByID
+            )
+            self.frequentScoreByProductID = ProductCatalogContextBuilder.frequentScores(
+                recipes: recipes,
+                fridgeItems: fridge
+            )
 
             self.fridgeProducts = fridge.compactMap { item in
                 guard item.quantityInBaseUnit > 0, let product = productsByID[item.productID] else { return nil }

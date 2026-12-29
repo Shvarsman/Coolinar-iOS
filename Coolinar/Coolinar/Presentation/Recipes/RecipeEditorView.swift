@@ -10,6 +10,8 @@ struct RecipeEditorView: View {
     let products: [Product]
     let variantsByProductID: [UUID: [ProductVariant]]
     let fridgeProductIDs: Set<UUID>
+    let fridgeQuantityByProductID: [UUID: String]
+    let frequentScoreByProductID: [UUID: Int]
     let onSave: (Recipe) async -> Void
 
     @State private var title: String
@@ -46,6 +48,8 @@ struct RecipeEditorView: View {
         products: [Product],
         variantsByProductID: [UUID: [ProductVariant]] = [:],
         fridgeProductIDs: Set<UUID> = [],
+        fridgeQuantityByProductID: [UUID: String] = [:],
+        frequentScoreByProductID: [UUID: Int] = [:],
         initialDraft: ParsedRecipeDraft? = nil,
         initialCategory: RecipeCategory? = nil,
         onSave: @escaping (Recipe) async -> Void
@@ -55,6 +59,8 @@ struct RecipeEditorView: View {
         self.products = products
         self.variantsByProductID = variantsByProductID
         self.fridgeProductIDs = fridgeProductIDs
+        self.fridgeQuantityByProductID = fridgeQuantityByProductID
+        self.frequentScoreByProductID = frequentScoreByProductID
         self.onSave = onSave
 
         var initialTitle = existingRecipe?.title ?? ""
@@ -174,7 +180,9 @@ struct RecipeEditorView: View {
                 IngredientPickerSheet(
                     products: products,
                     variantsByProductID: variantsByProductID,
-                    fridgeProductIDs: fridgeProductIDs
+                    fridgeProductIDs: fridgeProductIDs,
+                    fridgeQuantityByProductID: fridgeQuantityByProductID,
+                    frequentScoreByProductID: frequentScoreByProductID
                 ) { product, variantID, qty, unit, isOptional in
                     let order = (ingredients.map(\.sortOrder).max() ?? -1) + 1
                     ingredients.append(
@@ -195,6 +203,8 @@ struct RecipeEditorView: View {
                         products: products,
                         variantsByProductID: variantsByProductID,
                         fridgeProductIDs: fridgeProductIDs,
+                        fridgeQuantityByProductID: fridgeQuantityByProductID,
+                        frequentScoreByProductID: frequentScoreByProductID,
                         initialProduct: product,
                         initialIngredient: ing
                     ) { updatedProduct, variantID, qty, unit, isOptional in
@@ -886,12 +896,12 @@ private struct IngredientPickerSheet: View {
     let products: [Product]
     let variantsByProductID: [UUID: [ProductVariant]]
     let fridgeProductIDs: Set<UUID>
+    let fridgeQuantityByProductID: [UUID: String]
+    let frequentScoreByProductID: [UUID: Int]
     private let isEditingExisting: Bool
     let onAdd: (Product, UUID?, Double, MeasurementUnit, Bool) -> Void
 
     @State private var searchText = ""
-    @State private var selectedCategory: ProductCategory?
-    @State private var onlyInFridge = false
     @State private var selectedProduct: Product?
     @State private var selectedVariantID: UUID?
     @State private var quantityValue: Double
@@ -902,6 +912,8 @@ private struct IngredientPickerSheet: View {
         products: [Product],
         variantsByProductID: [UUID: [ProductVariant]],
         fridgeProductIDs: Set<UUID>,
+        fridgeQuantityByProductID: [UUID: String] = [:],
+        frequentScoreByProductID: [UUID: Int] = [:],
         initialProduct: Product? = nil,
         initialIngredient: RecipeIngredient? = nil,
         onAdd: @escaping (Product, UUID?, Double, MeasurementUnit, Bool) -> Void
@@ -909,6 +921,8 @@ private struct IngredientPickerSheet: View {
         self.products = products
         self.variantsByProductID = variantsByProductID
         self.fridgeProductIDs = fridgeProductIDs
+        self.fridgeQuantityByProductID = fridgeQuantityByProductID
+        self.frequentScoreByProductID = frequentScoreByProductID
         self.isEditingExisting = initialProduct != nil && initialIngredient != nil
         self.onAdd = onAdd
         _selectedProduct = State(initialValue: initialProduct)
@@ -920,18 +934,6 @@ private struct IngredientPickerSheet: View {
 
     private var variantsByID: [UUID: ProductVariant] {
         Dictionary(uniqueKeysWithValues: variantsByProductID.values.flatMap { $0 }.map { ($0.id, $0) })
-    }
-
-    private var filtered: [Product] {
-        products.filter { product in
-            let matchesFridge = !onlyInFridge || fridgeProductIDs.contains(product.id)
-            let matchesCat = selectedCategory == nil || product.category == selectedCategory
-            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = q.isEmpty ||
-                product.name.matchesCoolinarSearch(q) ||
-                (product.nameEn?.matchesCoolinarSearch(q) == true)
-            return matchesFridge && matchesCat && matchesSearch
-        }
     }
 
     private var stepAmount: Double {
@@ -975,109 +977,25 @@ private struct IngredientPickerSheet: View {
     }
 
     private var catalogList: some View {
-        List {
-            Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        if !fridgeProductIDs.isEmpty {
-                            Button {
-                                onlyInFridge.toggle()
-                            } label: {
-                                Label(
-                                    "В холодильнике",
-                                    systemImage: onlyInFridge ? "checkmark.circle.fill" : "circle"
-                                )
-                                .font(.subheadline.weight(onlyInFridge ? .semibold : .regular))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(
-                                    onlyInFridge ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
-                                    in: Capsule()
-                                )
-                                .foregroundStyle(onlyInFridge ? CoolinarTheme.accentForeground : .primary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        categoryChip(title: "Все", category: nil)
-                        ForEach(ProductCategory.allCases, id: \.self) { category in
-                            categoryChip(title: category.localizedTitle, category: category)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+        ProductCatalogListView(
+            products: products,
+            fridgeQuantityByProductID: fridgeQuantityByProductID,
+            frequentScoreByProductID: frequentScoreByProductID,
+            searchText: $searchText,
+            accessibilityPrefix: "ingredientPicker.product."
+        ) { product in
+            selectedUnit = product.isDefaultToTaste ? .toTaste : product.defaultDisplayUnit
+            if selectedUnit.isPackage || product.baseUnit == .piece {
+                quantityValue = 1
+            } else if selectedUnit == .kilogram || selectedUnit == .liter {
+                quantityValue = 0.5
+            } else {
+                quantityValue = 100
             }
-
-            Section {
-                ForEach(filtered) { product in
-                    Button {
-                        selectedUnit = product.isDefaultToTaste ? .toTaste : product.defaultDisplayUnit
-                        if selectedUnit.isPackage || product.baseUnit == .piece {
-                            quantityValue = 1
-                        } else if selectedUnit == .kilogram || selectedUnit == .liter {
-                            quantityValue = 0.5
-                        } else {
-                            quantityValue = 100
-                        }
-                        selectedVariantID = nil
-                        isOptional = false
-                        selectedProduct = product
-                    } label: {
-                        HStack(spacing: 12) {
-                            ProductIconView(iconName: product.iconName, category: product.category, size: 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(product.name)
-                                    .font(.body)
-                                    .foregroundStyle(.primary)
-                                Text(product.category.localizedTitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if fridgeProductIDs.contains(product.id) {
-                                Text("Дома")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(CoolinarTheme.positive)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(CoolinarTheme.positive.opacity(0.12), in: Capsule())
-                            }
-                            Text(product.baseUnit.localizedShortTitle)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("ingredientPicker.product.\(product.name)")
-                }
-            }
+            selectedVariantID = nil
+            isOptional = false
+            selectedProduct = product
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(8)
-        .contentMargins(.top, 4, for: .scrollContent)
-        .searchable(text: $searchText, prompt: "Поиск по каталогу")
-    }
-
-    private func categoryChip(title: String, category: ProductCategory?) -> some View {
-        let isSelected = selectedCategory == category
-        return Button {
-            selectedCategory = category
-        } label: {
-            Text(title)
-                .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    isSelected ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
-                    in: Capsule()
-                )
-                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
-        }
-        .buttonStyle(.plain)
     }
 
     private func ingredientDetailEditor(for product: Product) -> some View {

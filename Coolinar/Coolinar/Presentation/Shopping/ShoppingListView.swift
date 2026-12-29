@@ -264,6 +264,8 @@ struct ShoppingListView: View {
         .sheet(isPresented: $isShowingAddManual) {
             ShoppingProductPickerSheet(
                 products: viewModel.allProducts,
+                fridgeQuantityByProductID: viewModel.fridgeQuantityByProductID,
+                frequentScoreByProductID: viewModel.frequentScoreByProductID,
                 onAddProduct: { product, qty, unit in
                     await viewModel.addManualProduct(product: product, quantity: qty, unit: unit)
                 },
@@ -486,28 +488,18 @@ private struct ShoppingProductPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let products: [Product]
+    var fridgeQuantityByProductID: [UUID: String] = [:]
+    var frequentScoreByProductID: [UUID: Int] = [:]
     let onAddProduct: (Product, Double, MeasurementUnit) async -> Void
     let onAddCustomText: (String) async -> Void
 
     @State private var searchText = ""
-    @State private var selectedCategory: ProductCategory?
     @State private var selectedProduct: Product?
     @State private var quantityValue: Double = 500
     @State private var selectedUnit: MeasurementUnit = .gram
 
     @State private var isCreatingCustomText = false
     @State private var customName = ""
-
-    private var filteredProducts: [Product] {
-        products.filter { product in
-            let matchesCat = selectedCategory == nil || product.category == selectedCategory
-            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = q.isEmpty ||
-                product.name.matchesCoolinarSearch(q) ||
-                (product.nameEn?.matchesCoolinarSearch(q) == true)
-            return matchesCat && matchesSearch
-        }
-    }
 
     private var stepAmount: Double {
         switch selectedUnit {
@@ -571,78 +563,23 @@ private struct ShoppingProductPickerSheet: View {
     }
 
     private var catalogList: some View {
-        List {
-            Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        categoryChip(title: "Все", category: nil)
-                        ForEach(ProductCategory.allCases, id: \.self) { category in
-                            categoryChip(title: category.localizedTitle, category: category)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+        ProductCatalogListView(
+            products: products,
+            fridgeQuantityByProductID: fridgeQuantityByProductID,
+            frequentScoreByProductID: frequentScoreByProductID,
+            searchText: $searchText,
+            accessibilityPrefix: "shoppingPicker.product."
+        ) { product in
+            selectedUnit = product.defaultDisplayUnit
+            if selectedUnit.isPackage || product.baseUnit == .piece {
+                quantityValue = 1
+            } else if selectedUnit == .kilogram || selectedUnit == .liter {
+                quantityValue = 0.5
+            } else {
+                quantityValue = 500
             }
-
-            Section {
-                ForEach(filteredProducts) { product in
-                    Button {
-                        selectedUnit = product.defaultDisplayUnit
-                        if selectedUnit.isPackage || product.baseUnit == .piece {
-                            quantityValue = 1
-                        } else if selectedUnit == .kilogram || selectedUnit == .liter {
-                            quantityValue = 0.5
-                        } else {
-                            quantityValue = 500
-                        }
-                        selectedProduct = product
-                    } label: {
-                        HStack(spacing: 12) {
-                            ProductIconView(iconName: product.iconName, category: product.category, size: 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(product.name)
-                                    .font(.body)
-                                    .foregroundStyle(.primary)
-                                Text(product.category.localizedTitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(product.baseUnit.localizedShortTitle)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            selectedProduct = product
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(8)
-        .contentMargins(.top, 4, for: .scrollContent)
-        .searchable(text: $searchText, prompt: "Поиск по каталогу")
-    }
-
-    private func categoryChip(title: String, category: ProductCategory?) -> some View {
-        let isSelected = selectedCategory == category
-        return Button {
-            selectedCategory = category
-        } label: {
-            Text(title)
-                .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    isSelected ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
-                    in: Capsule()
-                )
-                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
-        }
-        .buttonStyle(.plain)
     }
 
     private func productQuantityCard(for product: Product) -> some View {

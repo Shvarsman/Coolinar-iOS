@@ -43,6 +43,8 @@ struct PantryView: View {
                 stores: viewModel.stores,
                 storePrices: viewModel.storePrices,
                 preferredStoreID: viewModel.preferredStoreID,
+                fridgeQuantityByProductID: viewModel.fridgeQuantityByProductID,
+                frequentScoreByProductID: viewModel.frequentScoreByProductID,
                 onCreateCustomProduct: { name, category, baseUnit, kcal, protein, fat, carbs, gramsPerPiece in
                     await viewModel.createCustomProduct(
                         name: name,

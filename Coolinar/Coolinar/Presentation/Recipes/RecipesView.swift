@@ -171,6 +171,8 @@ struct RecipesView: View {
                 products: viewModel.allProducts,
                 variantsByProductID: viewModel.variantsByProductID,
                 fridgeProductIDs: viewModel.fridgeProductIDs,
+                fridgeQuantityByProductID: viewModel.fridgeQuantityByProductID,
+                frequentScoreByProductID: viewModel.frequentScoreByProductID,
                 initialDraft: pendingImportedDraft
             ) { newRecipe in
                 await viewModel.saveRecipe(newRecipe)
