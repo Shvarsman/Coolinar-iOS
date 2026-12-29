@@ -4,7 +4,7 @@ struct ShoppingListView: View {
     @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: ShoppingListViewModel
-    @State private var activeRequirement: ShoppingRequirement?
+    @State private var isShowingCheckoutReview = false
     @State private var isShowingAddManual = false
     @State private var isShowingReceiptScanner = false
     @State private var shareSheetPayload: SharePayloadItem?
@@ -100,10 +100,14 @@ struct ShoppingListView: View {
                                 Text("Куплено (\(viewModel.checkedCount))")
                                 Spacer()
                                 Button {
-                                    Task { await viewModel.commitCheckedPurchases() }
+                                    if viewModel.hasCheckedCatalogProducts {
+                                        isShowingCheckoutReview = true
+                                    } else {
+                                        Task { await viewModel.commitCheckedPurchases() }
+                                    }
                                 } label: {
                                     CoolinarLabel(
-                                        viewModel.hasCheckedCatalogProducts ? "В запасы" : "Убрать",
+                                        viewModel.hasCheckedCatalogProducts ? "Перенести в запасы" : "Убрать",
                                         icon: viewModel.hasCheckedCatalogProducts ? .arrowRightCircle : .trash,
                                         size: CoolinarIconSize.inline,
                                         spacing: 5
@@ -250,23 +254,15 @@ struct ShoppingListView: View {
         .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
             Task { await viewModel.load() }
         }
-        .sheet(item: $activeRequirement) { req in
-            PurchasePriceSheet(
-                requirement: req,
-                existingPending: viewModel.checkedRequirements[req.id],
+        .sheet(isPresented: $isShowingCheckoutReview) {
+            PurchaseCheckoutReviewSheet(
+                initialItems: viewModel.buildCheckoutDraftItems(),
                 stores: viewModel.stores,
                 storePrices: viewModel.storePrices,
                 initialStoreID: viewModel.settings.preferredStoreID
-            ) { qtyInBase, totalPrice, storeID in
-                viewModel.markRequirementPurchased(
-                    product: req.product,
-                    variantID: req.variant?.id,
-                    quantityInBaseUnit: qtyInBase,
-                    totalPrice: totalPrice,
-                    storeID: storeID
-                )
+            ) { items, storeID in
+                await viewModel.commitCheckout(items: items, storeID: storeID)
             }
-            .id(req.id)
         }
         .sheet(isPresented: $isShowingAddManual) {
             ShoppingProductPickerSheet(
@@ -375,10 +371,8 @@ struct ShoppingListView: View {
 
         return HStack(spacing: 12) {
             Button {
-                if isChecked {
-                    viewModel.uncheckRequirement(id: req.id)
-                } else {
-                    activeRequirement = req
+                withAnimation(.snappy) {
+                    viewModel.toggleRequirementQuickCheck(req)
                 }
             } label: {
                 CoolinarIconView(icon: isChecked ? .checkmarkCircle : .circle, size: CoolinarIconSize.toolbar)
@@ -397,7 +391,7 @@ struct ShoppingListView: View {
                     .foregroundStyle(isChecked ? .secondary : .primary)
 
                 if let pending, pending.totalPrice > 0 {
-                    Text("Куплено за \(StorePriceEngine.formatAmount(pending.totalPrice))")
+                    Text("~\(StorePriceEngine.formatAmount(pending.totalPrice))")
                         .font(.caption)
                         .foregroundStyle(CoolinarTheme.positive)
                 } else if let est = req.estimatedTotalPrice, est > 0 {
@@ -413,21 +407,12 @@ struct ShoppingListView: View {
             Text(UnitConverter.formatBaseQuantity(pending?.quantityInBaseUnit ?? req.deficitInBaseUnit, baseUnit: req.product.baseUnit))
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
-
-            if isChecked {
-                Button {
-                    activeRequirement = req
-                } label: {
-                    CoolinarIconView(icon: .edit, size: CoolinarIconSize.control)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-            }
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            activeRequirement = req
+            withAnimation(.snappy) {
+                viewModel.toggleRequirementQuickCheck(req)
+            }
         }
     }
 

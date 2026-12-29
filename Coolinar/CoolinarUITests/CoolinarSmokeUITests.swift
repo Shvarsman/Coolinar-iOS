@@ -193,6 +193,14 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertTrue(checkButton.waitForExistence(timeout: 5))
         checkButton.tap()
 
+        let commitButton = app.buttons["shopping.commitButton"]
+        XCTAssertTrue(commitButton.waitForExistence(timeout: 5))
+        commitButton.tap()
+
+        let editItemButton = app.buttons["checkout.edit.Абрикос"]
+        XCTAssertTrue(editItemButton.waitForExistence(timeout: 5))
+        editItemButton.tap()
+
         let priceField = app.textFields["purchase.priceField"]
         XCTAssertTrue(priceField.waitForExistence(timeout: 5))
         priceField.tap()
@@ -201,21 +209,15 @@ final class CoolinarSmokeUITests: XCTestCase {
         let doneButton = app.toolbars.buttons["Готово"]
         if doneButton.waitForExistence(timeout: 2) {
             doneButton.tap()
-        } else {
-            let navBar = app.navigationBars["Покупка"]
-            if navBar.exists {
-                navBar.tap()
-            }
         }
 
         let confirmPurchase = app.buttons["purchase.confirmButton"]
-        scrollToElement(confirmPurchase, in: app)
         XCTAssertTrue(confirmPurchase.waitForExistence(timeout: 5))
         confirmPurchase.tap()
 
-        let commitButton = app.buttons["shopping.commitButton"]
-        XCTAssertTrue(commitButton.waitForExistence(timeout: 5))
-        commitButton.tap()
+        let confirmCommit = app.buttons["checkout.confirmCommitButton"]
+        XCTAssertTrue(confirmCommit.waitForExistence(timeout: 5))
+        confirmCommit.tap()
 
         XCTAssertTrue(app.staticTexts["Список покупок пуст"].waitForExistence(timeout: 5))
 

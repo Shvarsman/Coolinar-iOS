@@ -9,6 +9,21 @@ struct PendingPurchase: Equatable {
     var storeID: UUID? = nil
 }
 
+struct CheckoutDraftItem: Identifiable, Equatable {
+    enum Source: Equatable {
+        case requirement(id: UUID)
+        case manual(item: ShoppingListItem)
+    }
+
+    let id: UUID
+    let source: Source
+    let product: Product?
+    let variant: ProductVariant?
+    let displayName: String
+    var quantityInBaseUnit: Double
+    var totalPrice: Double
+}
+
 @Observable
 final class ShoppingListViewModel {
     let householdID: UUID
@@ -233,6 +248,156 @@ final class ShoppingListViewModel {
 
     func uncheckRequirement(id: UUID) {
         checkedRequirements.removeValue(forKey: id)
+    }
+
+    func toggleRequirementQuickCheck(_ req: ShoppingRequirement) {
+        if checkedRequirements[req.id] != nil {
+            uncheckRequirement(id: req.id)
+        } else {
+            checkedRequirements[req.id] = PendingPurchase(
+                product: req.product,
+                variantID: req.variant?.id,
+                quantityInBaseUnit: req.deficitInBaseUnit,
+                totalPrice: req.estimatedTotalPrice ?? 0,
+                storeID: settings.preferredStoreID
+            )
+        }
+    }
+
+    func buildCheckoutDraftItems() -> [CheckoutDraftItem] {
+        var catalog: [CheckoutDraftItem] = []
+        var textOnly: [CheckoutDraftItem] = []
+
+        let reqsByID = Dictionary(uniqueKeysWithValues: calculation.requirements.map { ($0.id, $0) })
+        for (reqID, pending) in checkedRequirements {
+            let variant = pending.variantID.flatMap { variantsByID[$0] }
+            let displayName = reqsByID[reqID]?.displayName
+                ?? variant.map { "\(pending.product.name) · \($0.name)" }
+                ?? pending.product.name
+            catalog.append(
+                CheckoutDraftItem(
+                    id: reqID,
+                    source: .requirement(id: reqID),
+                    product: pending.product,
+                    variant: variant,
+                    displayName: displayName,
+                    quantityInBaseUnit: pending.quantityInBaseUnit,
+                    totalPrice: pending.totalPrice
+                )
+            )
+        }
+
+        for item in checkedManualItems {
+            if let productID = item.productID, let product = productsByID[productID] {
+                let variant = item.variantID.flatMap { variantsByID[$0] }
+                let qty = item.quantityInBaseUnit ?? (product.baseUnit == .piece ? 1 : 500)
+                let price = (item.purchasedPriceTotal ?? 0) > 0
+                    ? (item.purchasedPriceTotal ?? 0)
+                    : (estimatedPrice(for: item) ?? 0)
+                catalog.append(
+                    CheckoutDraftItem(
+                        id: item.id,
+                        source: .manual(item: item),
+                        product: product,
+                        variant: variant,
+                        displayName: variant.map { "\(product.name) · \($0.name)" } ?? product.name,
+                        quantityInBaseUnit: qty,
+                        totalPrice: price
+                    )
+                )
+            } else {
+                textOnly.append(
+                    CheckoutDraftItem(
+                        id: item.id,
+                        source: .manual(item: item),
+                        product: nil,
+                        variant: nil,
+                        displayName: item.customName ?? "Позиция",
+                        quantityInBaseUnit: 1,
+                        totalPrice: 0
+                    )
+                )
+            }
+        }
+
+        catalog.sort { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+        textOnly.sort { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+        return catalog + textOnly
+    }
+
+    func commitCheckout(items: [CheckoutDraftItem], storeID: UUID?) async {
+        guard !items.isEmpty else { return }
+
+        var fridgeUpdatesByKey: [FridgeVariantKey: FridgeItem] = [:]
+        var storePriceUpdates: [StoreProductPrice] = []
+        var workingStorePrices = storePrices
+        var records: [PurchaseRecord] = []
+        var manualIDsToDelete: [UUID] = []
+        var reqIDsToClear: [UUID] = []
+        let now = Date()
+
+        for entry in items {
+            switch entry.source {
+            case .requirement(let id):
+                reqIDsToClear.append(id)
+            case .manual(let manualItem):
+                manualIDsToDelete.append(manualItem.id)
+            }
+
+            guard let product = entry.product else { continue }
+            let key = FridgeVariantKey(productID: product.id, variantID: entry.variant?.id)
+            let existing = fridgeUpdatesByKey[key] ?? fridgeByKey[key]
+            let result = CostAndDeductionEngine.completePurchase(
+                householdID: householdID,
+                product: product,
+                purchasedQuantityInBaseUnit: entry.quantityInBaseUnit,
+                totalPrice: entry.totalPrice,
+                existingFridgeItem: existing,
+                variantID: entry.variant?.id,
+                purchasedAt: now
+            )
+            fridgeUpdatesByKey[key] = result.updatedFridgeItem
+            records.append(result.purchaseRecord)
+
+            if entry.totalPrice > 0,
+               entry.quantityInBaseUnit > 0,
+               let targetStoreID = storeID,
+               let updatedPrice = StorePriceEngine.updatedStorePriceIfChanged(
+                   householdID: householdID,
+                   storeID: targetStoreID,
+                   productID: product.id,
+                   variantID: entry.variant?.id,
+                   purchasedUnitPrice: entry.totalPrice / entry.quantityInBaseUnit,
+                   existingStorePrices: workingStorePrices,
+                   source: .manual,
+                   now: now
+               ) {
+                storePriceUpdates.append(updatedPrice)
+                workingStorePrices.removeAll { $0.id == updatedPrice.id }
+                workingStorePrices.append(updatedPrice)
+            }
+        }
+
+        do {
+            if !fridgeUpdatesByKey.isEmpty {
+                try await fridgeRepository.upsertBatch(Array(fridgeUpdatesByKey.values))
+            }
+            if !storePriceUpdates.isEmpty {
+                try await storePriceRepository.upsertBatch(storePriceUpdates)
+            }
+            for record in records {
+                try await purchaseHistoryRepository.recordPurchase(record)
+            }
+            for id in manualIDsToDelete {
+                try await shoppingRepository.delete(id: id)
+            }
+            for id in reqIDsToClear {
+                checkedRequirements.removeValue(forKey: id)
+            }
+            await load()
+        } catch {
+            errorMessage = "Ошибка переноса покупок: \(error.localizedDescription)"
+        }
     }
 
     func commitCheckedPurchases() async {
