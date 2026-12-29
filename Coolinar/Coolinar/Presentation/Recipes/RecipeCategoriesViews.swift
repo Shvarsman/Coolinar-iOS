@@ -287,7 +287,6 @@ struct RecipeCategoriesGridView: View {
         .navigationTitle("Категории")
         .navigationBarTitleDisplayMode(.inline)
         .coolinarBackButton()
-        .toolbarVisibility(.hidden, for: .tabBar)
         .navigationDestination(item: $selectedCategory) { category in
             RecipeCategoryDetailView(category: category, viewModel: viewModel)
         }
@@ -409,7 +408,6 @@ struct RecipeCategoryDetailView: View {
         .navigationTitle(category.localizedTitle)
         .navigationBarTitleDisplayMode(.inline)
         .coolinarBackButton()
-        .toolbarVisibility(.hidden, for: .tabBar)
         .searchable(text: $searchText, prompt: "Поиск в категории...")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

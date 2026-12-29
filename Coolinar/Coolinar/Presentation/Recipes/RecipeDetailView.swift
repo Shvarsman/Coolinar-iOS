@@ -121,7 +121,6 @@ struct RecipeDetailView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .coolinarBackButton(color: toolbarIconColor)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .toolbarBackground(hasCoverImage ? .hidden : .automatic, for: .navigationBar)
         .toolbarColorScheme(isNavBarOpaque ? nil : .dark, for: .navigationBar)
         .task {

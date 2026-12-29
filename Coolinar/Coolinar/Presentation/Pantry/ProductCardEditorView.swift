@@ -281,7 +281,8 @@ struct ProductCardEditorView: View {
         GeometryReader { geo in
             let topBarHeight = max(0, geo.frame(in: .global).minY)
             let fullHeight = topBarHeight + geo.size.height
-            let heroBelowBarHeight = max(210, geo.size.height * 0.30)
+            let heroBelowBarHeight = max(236, geo.size.height * 0.32)
+            let topVisualLead = min(48, topBarHeight * 0.44)
             let expandDistance = max(140, heroBelowBarHeight)
             let pullDown = max(0, -scrollOffset)
             let progress = min(max(scrollOffset / expandDistance, 0), 1)
@@ -292,7 +293,7 @@ struct ProductCardEditorView: View {
             let iconEndSize: CGFloat = 52
             let currentIconSize = lerp(iconStartSize, iconEndSize, progress)
             let heroCenterX = geo.size.width / 2
-            let heroCenterY = (heroBelowBarHeight + pullDown) / 2
+            let heroCenterY = (heroBelowBarHeight - topVisualLead + pullDown) / 2
             // Иконка летит ВПРАВО в фиксированный правый слот шапки, текст слева не сдвигается
             let targetCenterX = geo.size.width - 16 - iconEndSize / 2
             let targetCenterY: CGFloat = inlineIconFrame.midY > 0
@@ -850,7 +851,6 @@ struct ProductCardEditorView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .coolinarBackButton()
-        .toolbarVisibility(.hidden, for: .tabBar)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {

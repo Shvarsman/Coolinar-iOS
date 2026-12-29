@@ -21,7 +21,6 @@ struct BudgetAnalyticsView: View {
         .navigationTitle("Бюджет и статистика")
         .navigationBarTitleDisplayMode(.inline)
         .coolinarBackButton()
-        .toolbarVisibility(.hidden, for: .tabBar)
         .task {
             await viewModel.load()
         }

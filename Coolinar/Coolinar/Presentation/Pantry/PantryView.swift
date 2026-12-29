@@ -10,6 +10,10 @@ struct PantryView: View {
         _viewModel = State(initialValue: PantryViewModel(dependencies: dependencies))
     }
 
+    private var isAtRoot: Bool {
+        selectedItem == nil
+    }
+
     var body: some View {
         productsContent
             .overlay(alignment: .bottom) {
@@ -19,6 +23,7 @@ struct PantryView: View {
             }
             .background(CoolinarTheme.warmBackground)
             .navigationTitle("Запасы")
+            .toolbarVisibility(isAtRoot ? .visible : .hidden, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
