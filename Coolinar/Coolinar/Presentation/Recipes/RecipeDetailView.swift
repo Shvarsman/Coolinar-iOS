@@ -23,8 +23,23 @@ struct RecipeDetailView: View {
     @Bindable var viewModel: RecipesViewModel
     let onDidMutate: (() async -> Void)?
 
+    private let heroBelowBarHeight: CGFloat = 190
+    private let heroSheetOverlap: CGFloat = 24
+    private var maxHeroCollapse: CGFloat { heroBelowBarHeight - heroSheetOverlap }
+
     @State private var selectedServings: Int
     @State private var selectedTab: RecipeDetailTab = .overview
+    @State private var stickyHeaderHeight: CGFloat = 148
+    @State private var heroCollapseOffset: CGFloat = 0
+    @State private var heroPullDown: CGFloat = 0
+    @State private var tabScrollOffsets: [RecipeDetailTab: CGFloat] = [
+        .overview: 0,
+        .ingredients: 0,
+        .steps: 0
+    ]
+    @State private var overviewScrollPosition = ScrollPosition(edge: .top)
+    @State private var ingredientsScrollPosition = ScrollPosition(edge: .top)
+    @State private var stepsScrollPosition = ScrollPosition(edge: .top)
     @State private var isShowingEditor = false
     @State private var isShowingAddToMenuSheet = false
     @State private var shareSheetPayload: SharePayloadItem?
@@ -76,77 +91,38 @@ struct RecipeDetailView: View {
         currentRecipe.imagePath.flatMap { RecipeImageStorage.loadImage(at: $0) } != nil
     }
 
-    private var showsHeroPhoto: Bool {
-        hasCoverImage && selectedTab == .overview
+    private var heroCollapseProgress: CGFloat {
+        guard hasCoverImage else { return 1 }
+        return min(1, max(0, heroCollapseOffset / max(1, maxHeroCollapse)))
+    }
+
+    private var isNavBarOpaque: Bool {
+        !hasCoverImage || heroCollapseProgress >= 0.78
+    }
+
+    private var navBarBackdropOpacity: Double {
+        guard hasCoverImage else { return 1 }
+        return Double(min(1, max(0, (heroCollapseProgress - 0.55) / 0.45)))
+    }
+
+    private var toolbarIconColor: Color {
+        isNavBarOpaque ? .primary : .white
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if showsHeroPhoto, let path = currentRecipe.imagePath {
-                RecipeImageView(path: path, contentMode: .fill)
-                    .id("\(path)-\(dependencies.syncEngine.remoteRevision)")
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 200)
-                    .clipped()
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+        Group {
+            if hasCoverImage, let coverPath = currentRecipe.imagePath {
+                heroLayout(coverPath: coverPath)
+            } else {
+                compactLayout
             }
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text(currentRecipe.title)
-                    .font(.title2.bold())
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Button {
-                    isShowingAddToMenuSheet = true
-                } label: {
-                    Label("Добавить в меню", systemImage: "calendar.badge.plus")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(CoolinarTheme.accent, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("recipeDetail.addToMenuButton")
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, showsHeroPhoto ? 18 : 8)
-            .padding(.bottom, 10)
-            .background(
-                CoolinarTheme.warmBackground,
-                in: UnevenRoundedRectangle(
-                    topLeadingRadius: showsHeroPhoto ? 24 : 0,
-                    bottomLeadingRadius: 0,
-                    bottomTrailingRadius: 0,
-                    topTrailingRadius: showsHeroPhoto ? 24 : 0,
-                    style: .continuous
-                )
-            )
-            .padding(.top, showsHeroPhoto ? -24 : 0)
-
-            tabBar
-
-            TabView(selection: $selectedTab) {
-                overviewTab
-                    .tag(RecipeDetailTab.overview)
-
-                ingredientsTab
-                    .tag(RecipeDetailTab.ingredients)
-
-                stepsTab
-                    .tag(RecipeDetailTab.steps)
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .animation(.snappy(duration: 0.25), value: selectedTab)
         }
-        .animation(.snappy(duration: 0.25), value: showsHeroPhoto)
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(.hidden, for: .tabBar)
+        .toolbarBackground(hasCoverImage ? .hidden : .automatic, for: .navigationBar)
+        .toolbarColorScheme(isNavBarOpaque ? nil : .dark, for: .navigationBar)
         .task {
             if viewModel.items.isEmpty {
                 await viewModel.load()
@@ -155,7 +131,19 @@ struct RecipeDetailView: View {
         .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
             Task { await viewModel.load() }
         }
+        .onChange(of: selectedTab) { _, newTab in
+            syncScrollForTab(newTab)
+        }
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(currentRecipe.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .opacity(hasCoverImage && isNavBarOpaque ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.18), value: isNavBarOpaque)
+            }
+
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
@@ -203,7 +191,7 @@ struct RecipeDetailView: View {
                     .accessibilityIdentifier("recipeDetail.copyTextButton")
                 } label: {
                     Image(systemName: "square.and.arrow.up")
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(toolbarIconColor)
                 }
                 .accessibilityLabel("Поделиться")
                 .accessibilityIdentifier("recipeDetail.shareMenu")
@@ -217,7 +205,7 @@ struct RecipeDetailView: View {
                     }
                 } label: {
                     Image(systemName: currentRecipe.isFavorite ? "heart.fill" : "heart")
-                        .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.favorite : .primary)
+                        .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.favorite : toolbarIconColor)
                 }
             }
 
@@ -225,7 +213,7 @@ struct RecipeDetailView: View {
                 Button("Изменить") {
                     isShowingEditor = true
                 }
-                .foregroundStyle(.primary)
+                .foregroundStyle(toolbarIconColor)
             }
         }
         .sheet(isPresented: $isShowingAddToMenuSheet) {
@@ -325,59 +313,271 @@ struct RecipeDetailView: View {
         .background(CoolinarTheme.warmBackground)
     }
 
-    private var overviewTab: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                metricsBar
+    private var compactLayout: some View {
+        VStack(spacing: 0) {
+            headerBlock(cornerRadius: 0)
+            tabBar
 
-                HStack(spacing: 12) {
-                    RecipeBentoTile(title: "Категория", subtitle: currentRecipe.category.localizedTitle) {
-                        DishCategoryIllustration(category: currentRecipe.category, isAccent: true)
-                    }
-
-                    RecipeBentoTile(
-                        title: "Способ готовки",
-                        subtitle: currentRecipe.cookingMethod?.localizedTitle ?? "Не указан",
-                        subtitleColor: currentRecipe.cookingMethod == nil ? .secondary : .primary
-                    ) {
-                        if let method = currentRecipe.cookingMethod {
-                            KitchenApplianceIllustration(method: method, isAccent: true)
-                        } else {
-                            Text("—")
-                                .font(.system(size: 30, weight: .bold, design: .rounded))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+            TabView(selection: $selectedTab) {
+                ScrollView {
+                    overviewTabContent
+                        .padding()
                 }
+                .tag(RecipeDetailTab.overview)
 
-                if nutrition.hasData {
-                    NutritionSummaryCard(
-                        title: "КБЖУ на 1 порцию",
-                        subtitle: selectedServings > 1
-                            ? "Всего на \(selectedServings) порц.: \(NutritionFormatter.kcal(nutrition.total.calories)) ккал"
-                            : "По сырым ингредиентам",
-                        macros: nutrition.perServing,
-                        footerNote: nutrition.hasMissingNutrition
-                            ? "Учтено \(nutrition.coveredIngredientsCount) из \(nutrition.totalExactIngredientsCount) ингредиентов (у остальных не задано КБЖУ или вес 1 шт)"
-                            : nil
+                ScrollView {
+                    ingredientsTabContent
+                        .padding()
+                }
+                .tag(RecipeDetailTab.ingredients)
+
+                ScrollView {
+                    stepsTabContent
+                        .padding()
+                }
+                .tag(RecipeDetailTab.steps)
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .animation(.snappy(duration: 0.25), value: selectedTab)
+        }
+    }
+
+    private func heroLayout(coverPath: String) -> some View {
+        GeometryReader { rootGeo in
+            let topBarHeight = max(0, rootGeo.frame(in: .global).minY)
+            let headerCornerRadius = heroSheetOverlap * (1 - heroCollapseProgress)
+            let headerOffsetY = maxHeroCollapse - heroCollapseOffset + heroPullDown
+
+            ZStack(alignment: .top) {
+                // Слой 0: Hero-фото под статусбар с верхним градиентом и мягким исчезновением
+                ZStack(alignment: .top) {
+                    RecipeImageView(path: coverPath, contentMode: .fill)
+                        .id("\(coverPath)-\(dependencies.syncEngine.remoteRevision)")
+                        .frame(
+                            width: rootGeo.size.width,
+                            height: topBarHeight + heroBelowBarHeight + heroPullDown
+                        )
+                        .clipped()
+
+                    LinearGradient(
+                        colors: [
+                            Color.black.opacity(0.48),
+                            Color.black.opacity(0.18),
+                            Color.clear
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
+                    .frame(width: rootGeo.size.width, height: topBarHeight + 56)
+                }
+                .offset(y: -topBarHeight - heroCollapseOffset * 0.35)
+                .opacity(Double(1 - heroCollapseProgress))
+                .allowsHitTesting(false)
+                .zIndex(0)
+
+                // Слой 1: Пейджер 3 вкладок с общим сворачиваемым спейсером
+                TabView(selection: $selectedTab) {
+                    heroScrollTab(
+                        tab: .overview,
+                        scrollPosition: $overviewScrollPosition,
+                        viewportHeight: rootGeo.size.height
+                    ) {
+                        overviewTabContent
+                    }
+                    .tag(RecipeDetailTab.overview)
+
+                    heroScrollTab(
+                        tab: .ingredients,
+                        scrollPosition: $ingredientsScrollPosition,
+                        viewportHeight: rootGeo.size.height
+                    ) {
+                        ingredientsTabContent
+                    }
+                    .tag(RecipeDetailTab.ingredients)
+
+                    heroScrollTab(
+                        tab: .steps,
+                        scrollPosition: $stepsScrollPosition,
+                        viewportHeight: rootGeo.size.height
+                    ) {
+                        stepsTabContent
+                    }
+                    .tag(RecipeDetailTab.steps)
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .frame(width: rootGeo.size.width, height: rootGeo.size.height)
+                .zIndex(1)
+
+                // Слой 2: Скруглённая шапка + панель вкладок, синхронно поднимающаяся со скроллом
+                VStack(spacing: 0) {
+                    headerBlock(cornerRadius: headerCornerRadius)
+                    tabBar
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
+                    if newHeight > 0 { stickyHeaderHeight = newHeight }
+                }
+                .offset(y: headerOffsetY)
+                .zIndex(2)
+
+                // Слой 3: Непрозрачная подложка топбара, проявляющаяся при сворачивании шапки
+                VStack(spacing: 0) {
+                    CoolinarTheme.warmBackground
+                    Divider()
+                }
+                .frame(width: rootGeo.size.width, height: topBarHeight)
+                .offset(y: -topBarHeight)
+                .opacity(navBarBackdropOpacity)
+                .allowsHitTesting(false)
+                .zIndex(3)
+            }
+        }
+    }
+
+    private func heroScrollTab<Content: View>(
+        tab: RecipeDetailTab,
+        scrollPosition: Binding<ScrollPosition>,
+        viewportHeight: CGFloat,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Color.clear
+                    .frame(height: maxHeroCollapse + stickyHeaderHeight)
+
+                content()
+                    .padding()
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: max(0, viewportHeight - stickyHeaderHeight + 24),
+                        alignment: .top
+                    )
+                    .background(CoolinarTheme.warmBackground)
+            }
+        }
+        .scrollPosition(scrollPosition)
+        .onScrollGeometryChange(for: CGFloat.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top
+        } action: { _, newY in
+            handleTabScroll(tab: tab, offsetY: newY)
+        }
+    }
+
+    private func handleTabScroll(tab: RecipeDetailTab, offsetY: CGFloat) {
+        tabScrollOffsets[tab] = offsetY
+        guard tab == selectedTab else { return }
+        heroCollapseOffset = min(maxHeroCollapse, max(0, offsetY))
+        heroPullDown = max(0, -offsetY)
+    }
+
+    private func syncScrollForTab(_ newTab: RecipeDetailTab) {
+        guard hasCoverImage else { return }
+        let currentOffset = tabScrollOffsets[newTab] ?? 0
+        if heroCollapseOffset < maxHeroCollapse {
+            if abs(currentOffset - heroCollapseOffset) > 1 {
+                scrollPositionBinding(for: newTab).wrappedValue.scrollTo(y: heroCollapseOffset)
+                tabScrollOffsets[newTab] = heroCollapseOffset
+            }
+        } else if currentOffset < maxHeroCollapse {
+            scrollPositionBinding(for: newTab).wrappedValue.scrollTo(y: maxHeroCollapse)
+            tabScrollOffsets[newTab] = maxHeroCollapse
+        }
+    }
+
+    private func scrollPositionBinding(for tab: RecipeDetailTab) -> Binding<ScrollPosition> {
+        switch tab {
+        case .overview: return $overviewScrollPosition
+        case .ingredients: return $ingredientsScrollPosition
+        case .steps: return $stepsScrollPosition
+        }
+    }
+
+    private func headerBlock(cornerRadius: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(currentRecipe.title)
+                .font(.title2.bold())
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                isShowingAddToMenuSheet = true
+            } label: {
+                Label("Добавить в меню", systemImage: "calendar.badge.plus")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(CoolinarTheme.accentForeground)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(CoolinarTheme.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("recipeDetail.addToMenuButton")
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, cornerRadius > 0 ? 18 : 10)
+        .padding(.bottom, 10)
+        .background(
+            CoolinarTheme.warmBackground,
+            in: UnevenRoundedRectangle(
+                topLeadingRadius: cornerRadius,
+                bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0,
+                topTrailingRadius: cornerRadius,
+                style: .continuous
+            )
+        )
+    }
+
+    private var overviewTabContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            metricsBar
+
+            HStack(spacing: 12) {
+                RecipeBentoTile(title: "Категория", subtitle: currentRecipe.category.localizedTitle) {
+                    DishCategoryIllustration(category: currentRecipe.category, isAccent: true)
                 }
 
-                let trimmedDescription = currentRecipe.descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmedDescription.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Описание")
-                            .font(.subheadline.weight(.semibold))
+                RecipeBentoTile(
+                    title: "Способ готовки",
+                    subtitle: currentRecipe.cookingMethod?.localizedTitle ?? "Не указан",
+                    subtitleColor: currentRecipe.cookingMethod == nil ? .secondary : .primary
+                ) {
+                    if let method = currentRecipe.cookingMethod {
+                        KitchenApplianceIllustration(method: method, isAccent: true)
+                    } else {
+                        Text("—")
+                            .font(.system(size: 30, weight: .bold, design: .rounded))
                             .foregroundStyle(.secondary)
-                        Text(trimmedDescription)
-                            .font(.body)
-                            .foregroundStyle(.primary)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .coolinarCardStyle()
                 }
             }
-            .padding()
+
+            if nutrition.hasData {
+                NutritionSummaryCard(
+                    title: "КБЖУ на 1 порцию",
+                    subtitle: selectedServings > 1
+                        ? "Всего на \(selectedServings) порц.: \(NutritionFormatter.kcal(nutrition.total.calories)) ккал"
+                        : "По сырым ингредиентам",
+                    macros: nutrition.perServing,
+                    footerNote: nutrition.hasMissingNutrition
+                        ? "Учтено \(nutrition.coveredIngredientsCount) из \(nutrition.totalExactIngredientsCount) ингредиентов (у остальных не задано КБЖУ или вес 1 шт)"
+                        : nil
+                )
+            }
+
+            let trimmedDescription = currentRecipe.descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedDescription.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Описание")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(trimmedDescription)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .coolinarCardStyle()
+            }
         }
     }
 
@@ -449,13 +649,10 @@ struct RecipeDetailView: View {
         .coolinarCardStyle()
     }
 
-    private var ingredientsTab: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                servingsCard
-                ingredientsCard
-            }
-            .padding()
+    private var ingredientsTabContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            servingsCard
+            ingredientsCard
         }
     }
 
@@ -515,27 +712,24 @@ struct RecipeDetailView: View {
         .coolinarCardStyle()
     }
 
-    private var stepsTab: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if currentRecipe.steps.isEmpty {
-                    VStack(spacing: 8) {
-                        Text("Шаги приготовления пока не добавлены")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.primary)
-                        Text("Нажмите «Изменить», чтобы добавить пошаговую инструкцию")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-                    .coolinarCardStyle()
-                } else {
-                    stepsCard
+    private var stepsTabContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if currentRecipe.steps.isEmpty {
+                VStack(spacing: 8) {
+                    Text("Шаги приготовления пока не добавлены")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                    Text("Нажмите «Изменить», чтобы добавить пошаговую инструкцию")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+                .coolinarCardStyle()
+            } else {
+                stepsCard
             }
-            .padding()
         }
     }
 
