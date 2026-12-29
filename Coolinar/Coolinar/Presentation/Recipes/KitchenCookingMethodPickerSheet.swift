@@ -438,9 +438,10 @@ private struct KitchenFlatScene: View {
                 // Интерактивный слой: 4 фронтальных прибора ровно на столешнице и конфорках
                 HStack(alignment: .bottom, spacing: 0) {
                     counterApplianceButton(.airFryer, label: "Аэрогриль", maxWidth: 56, maxHeight: 60, shadowWidth: 42, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
-                    counterApplianceButton(.stovetop, label: "Варка", maxWidth: 62, maxHeight: 54, shadowWidth: 48, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
-                    counterApplianceButton(.frying, label: "Жарка", maxWidth: 74, maxHeight: 34, shadowWidth: 40, xOffset: 10, shadowXOffset: 0, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
-                    counterApplianceButton(.slowCooker, label: "Мультиварка", maxWidth: 58, maxHeight: 54, shadowWidth: 44, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterApplianceButton(.stovetop, label: "Варка", maxWidth: 62, maxHeight: 54, shadowWidth: 48, xOffset: -4, shadowXOffset: -4, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                    counterApplianceButton(.frying, label: "Жарка", maxWidth: 100, maxHeight: 38, shadowWidth: 52, fixedWidth: 100, xOffset: 10, shadowXOffset: -2, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
+                        .zIndex(2)
+                    counterApplianceButton(.slowCooker, label: "Мультиварка", maxWidth: 58, maxHeight: 54, shadowWidth: 44, xOffset: 5, shadowXOffset: 5, baseSpacer: baseSpacer, labelBottomPadding: labelBottomPadding)
                 }
                 .padding(.horizontal, 3)
                 .zIndex(5)
@@ -878,6 +879,7 @@ private struct KitchenFlatScene: View {
         maxWidth: CGFloat,
         maxHeight: CGFloat,
         shadowWidth: CGFloat,
+        fixedWidth: CGFloat? = nil,
         xOffset: CGFloat = 0,
         shadowXOffset: CGFloat = 0,
         baseSpacer: CGFloat,
@@ -896,7 +898,7 @@ private struct KitchenFlatScene: View {
                     if isSelected {
                         Ellipse()
                             .fill(glow)
-                            .frame(width: maxWidth, height: max(28, maxHeight * 0.9))
+                            .frame(width: fixedWidth ?? maxWidth, height: max(28, maxHeight * 0.9))
                             .blur(radius: 12)
                             .opacity(colorScheme == .dark ? 0.55 : 0.42)
                             .offset(x: shadowXOffset, y: -4)
@@ -905,13 +907,23 @@ private struct KitchenFlatScene: View {
                     contactShadow(width: shadowWidth, height: 6, isSelected: isSelected)
                         .offset(x: shadowXOffset, y: 2)
 
-                    Image(method.kitchenSceneAssetName)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .bottom)
-                        .opacity(isSelected ? 1.0 : 0.96)
-                        .scaleEffect(isSelected ? 1.08 : 1.0, anchor: .bottom)
-                        .offset(x: xOffset, y: isSelected ? -4 : 0)
+                    if let fixedWidth {
+                        Image(method.kitchenSceneAssetName)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: fixedWidth, height: maxHeight, alignment: .bottom)
+                            .opacity(isSelected ? 1.0 : 0.96)
+                            .scaleEffect(isSelected ? 1.08 : 1.0, anchor: .bottom)
+                            .offset(x: xOffset, y: isSelected ? -4 : 0)
+                    } else {
+                        Image(method.kitchenSceneAssetName)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .bottom)
+                            .opacity(isSelected ? 1.0 : 0.96)
+                            .scaleEffect(isSelected ? 1.08 : 1.0, anchor: .bottom)
+                            .offset(x: xOffset, y: isSelected ? -4 : 0)
+                    }
                 }
                 .frame(height: maxHeight + 2, alignment: .bottom)
 
