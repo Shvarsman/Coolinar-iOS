@@ -42,6 +42,36 @@ struct RecipeDisplayItem: Identifiable, Equatable {
     }
 }
 
+enum RecipeSortOption: String, CaseIterable, Identifiable {
+    case titleAsc
+    case prepTimeAsc
+    case caloriesAsc
+    case costAsc
+    case newestFirst
+
+    var id: String { rawValue }
+
+    var menuTitle: String {
+        switch self {
+        case .titleAsc: return "По названию (А–Я)"
+        case .prepTimeAsc: return "Быстрые сначала"
+        case .caloriesAsc: return "По калорийности"
+        case .costAsc: return "По стоимости"
+        case .newestFirst: return "Сначала новые"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .titleAsc: return "Сортировка"
+        case .prepTimeAsc: return "По времени"
+        case .caloriesAsc: return "Ккал"
+        case .costAsc: return "По цене"
+        case .newestFirst: return "Новые"
+        }
+    }
+}
+
 @Observable
 final class RecipesViewModel {
     let householdID: UUID
@@ -54,9 +84,11 @@ final class RecipesViewModel {
     private let plannerSettingsRepository: PlannerSettingsRepository
 
     var searchText: String = ""
-    var selectedCategory: RecipeCategory?
+    var sortOption: RecipeSortOption = .titleAsc
     var onlyReadyToCook: Bool = false
     var onlyFavorites: Bool = false
+    var selectedCookingMethod: CookingMethod?
+    var selectedDifficulty: RecipeDifficulty?
 
     private(set) var items: [RecipeDisplayItem] = []
     private(set) var productsByID: [UUID: Product] = [:]
@@ -84,15 +116,89 @@ final class RecipesViewModel {
         Set(fridgeItems.filter { $0.deletedAt == nil && $0.quantityInBaseUnit > 0 }.map(\.productID))
     }
 
-    var filteredItems: [RecipeDisplayItem] {
-        items.filter { item in
-            let matchesCat = selectedCategory == nil || item.recipe.category == selectedCategory
+    func recipeCount(for category: RecipeCategory) -> Int {
+        items.filter { $0.recipe.category == category }.count
+    }
+
+    func filteredAndSortedItems(
+        category: RecipeCategory? = nil,
+        searchText: String,
+        onlyReadyToCook: Bool,
+        onlyFavorites: Bool,
+        cookingMethod: CookingMethod?,
+        difficulty: RecipeDifficulty?,
+        sortOption: RecipeSortOption
+    ) -> [RecipeDisplayItem] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = items.filter { item in
+            let matchesCat = category == nil || item.recipe.category == category
             let matchesReady = !onlyReadyToCook || item.isReadyToCook
             let matchesFav = !onlyFavorites || item.recipe.isFavorite
-            let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matchesMethod = cookingMethod == nil || item.recipe.cookingMethod == cookingMethod
+            let matchesDifficulty = difficulty == nil || item.recipe.difficulty == difficulty
             let matchesSearch = query.isEmpty || item.recipe.title.matchesCoolinarSearch(query)
-            return matchesCat && matchesReady && matchesFav && matchesSearch
+            return matchesCat && matchesReady && matchesFav && matchesMethod && matchesDifficulty && matchesSearch
         }
+
+        return filtered.sorted { lhs, rhs in
+            let titleTieBreak = lhs.recipe.title.localizedCaseInsensitiveCompare(rhs.recipe.title) == .orderedAscending
+            switch sortOption {
+            case .titleAsc:
+                let cmp = lhs.recipe.title.localizedCaseInsensitiveCompare(rhs.recipe.title)
+                if cmp != .orderedSame { return cmp == .orderedAscending }
+                return lhs.recipe.id.uuidString < rhs.recipe.id.uuidString
+
+            case .prepTimeAsc:
+                let lTime = lhs.recipe.prepTimeMinutes ?? Int.max
+                let rTime = rhs.recipe.prepTimeMinutes ?? Int.max
+                if lTime != rTime { return lTime < rTime }
+                return titleTieBreak
+
+            case .caloriesAsc:
+                let lHas = lhs.nutrition.hasData
+                let rHas = rhs.nutrition.hasData
+                if lHas != rHas { return lHas }
+                if lHas && rHas {
+                    let lKcal = lhs.nutrition.perServing.calories
+                    let rKcal = rhs.nutrition.perServing.calories
+                    if abs(lKcal - rKcal) > 0.01 { return lKcal < rKcal }
+                }
+                return titleTieBreak
+
+            case .costAsc:
+                let lCost = lhs.estimate.costPerServing.flatMap { $0 > 0 ? $0 : nil }
+                let rCost = rhs.estimate.costPerServing.flatMap { $0 > 0 ? $0 : nil }
+                switch (lCost, rCost) {
+                case let (l?, r?):
+                    if abs(l - r) > 0.001 { return l < r }
+                case (_?, nil):
+                    return true
+                case (nil, _?):
+                    return false
+                case (nil, nil):
+                    break
+                }
+                return titleTieBreak
+
+            case .newestFirst:
+                if lhs.recipe.updatedAt != rhs.recipe.updatedAt {
+                    return lhs.recipe.updatedAt > rhs.recipe.updatedAt
+                }
+                return titleTieBreak
+            }
+        }
+    }
+
+    var filteredItems: [RecipeDisplayItem] {
+        filteredAndSortedItems(
+            category: nil,
+            searchText: searchText,
+            onlyReadyToCook: onlyReadyToCook,
+            onlyFavorites: onlyFavorites,
+            cookingMethod: selectedCookingMethod,
+            difficulty: selectedDifficulty,
+            sortOption: sortOption
+        )
     }
 
     func load() async {

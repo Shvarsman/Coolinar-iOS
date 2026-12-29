@@ -47,6 +47,7 @@ struct RecipeEditorView: View {
         variantsByProductID: [UUID: [ProductVariant]] = [:],
         fridgeProductIDs: Set<UUID> = [],
         initialDraft: ParsedRecipeDraft? = nil,
+        initialCategory: RecipeCategory? = nil,
         onSave: @escaping (Recipe) async -> Void
     ) {
         self.householdID = householdID
@@ -109,7 +110,7 @@ struct RecipeEditorView: View {
 
         _title = State(initialValue: initialTitle)
         _descriptionText = State(initialValue: initialDescription)
-        _category = State(initialValue: existingRecipe?.category ?? .mainMeat)
+        _category = State(initialValue: existingRecipe?.category ?? initialCategory ?? .mainMeat)
         _difficulty = State(initialValue: existingRecipe?.difficulty ?? .easy)
         _cookingMethod = State(initialValue: existingRecipe?.cookingMethod)
         _prepTimeMinutes = State(initialValue: initialPrepTime)
