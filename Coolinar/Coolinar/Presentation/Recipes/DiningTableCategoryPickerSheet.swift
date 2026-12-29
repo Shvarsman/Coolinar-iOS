@@ -212,74 +212,76 @@ private struct DiningTableFlatScene: View {
         )
     }
 
-    // MARK: - Tier 1: Top Shelf with Wavy Green Branch (Салаты, Веган | Другое)
+    // MARK: - Tier 1: Thick Wavy Green Branch (Салаты, Веган) + Standalone Right Oak Shelf (Другое)
 
     private var topBranchShelfSection: some View {
         let labelBand = shelfLabelHeight + shelfLabelGap
         let baseSpacer = shelfEdgeHeight + labelBand + 5 - shelfLabelHeight
+        let shelfTotalH = shelfTopHeight + shelfEdgeHeight
 
         return ZStack(alignment: .bottom) {
-            VStack(spacing: 0) {
-                ZStack(alignment: .top) {
-                    CoolinarPerspectiveSurface(topInset: 9)
-                        .fill(
-                            LinearGradient(
-                                colors: [oakTopBack, oakTopFront],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .frame(height: shelfTopHeight)
-
-                    CoolinarPerspectiveSurface(topInset: 9)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.black.opacity(colorScheme == .dark ? 0.34 : 0.14), .clear],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .frame(height: 5)
-                }
-                .frame(height: shelfTopHeight)
+            // Фоновый слой: слева ТОЛЬКО толстая волнистая ветка, справа отдельная дубовая полка под «Другое»
+            HStack(alignment: .bottom, spacing: 10) {
+                WavyGreenBranchView(isDark: colorScheme == .dark)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: shelfTotalH + 8)
+                    .offset(y: 4)
 
                 VStack(spacing: 0) {
-                    Rectangle()
-                        .fill(Color.white.opacity(colorScheme == .dark ? 0.14 : 0.42))
-                        .frame(height: 1)
-                    LinearGradient(
-                        colors: [oakEdgeTop, oakEdgeBottom],
-                        startPoint: .top,
-                        endPoint: .bottom
+                    ZStack(alignment: .top) {
+                        CoolinarPerspectiveSurface(topInset: 7)
+                            .fill(
+                                LinearGradient(
+                                    colors: [oakTopBack, oakTopFront],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(height: shelfTopHeight)
+
+                        CoolinarPerspectiveSurface(topInset: 7)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.black.opacity(colorScheme == .dark ? 0.34 : 0.14), .clear],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(height: 5)
+                    }
+                    .frame(height: shelfTopHeight)
+
+                    VStack(spacing: 0) {
+                        Rectangle()
+                            .fill(Color.white.opacity(colorScheme == .dark ? 0.14 : 0.42))
+                            .frame(height: 1)
+                        LinearGradient(
+                            colors: [oakEdgeTop, oakEdgeBottom],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: shelfEdgeHeight - 1)
+                    }
+                    .clipShape(
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 1,
+                            bottomLeadingRadius: 3.5,
+                            bottomTrailingRadius: 3.5,
+                            topTrailingRadius: 1,
+                            style: .continuous
+                        )
                     )
-                    .frame(height: shelfEdgeHeight - 1)
+                    .shadow(
+                        color: .black.opacity(colorScheme == .dark ? 0.50 : 0.20),
+                        radius: 6,
+                        y: 4
+                    )
                 }
-                .clipShape(
-                    UnevenRoundedRectangle(
-                        topLeadingRadius: 1,
-                        bottomLeadingRadius: 3.5,
-                        bottomTrailingRadius: 3.5,
-                        topTrailingRadius: 1,
-                        style: .continuous
-                    )
-                )
-                .shadow(
-                    color: .black.opacity(colorScheme == .dark ? 0.50 : 0.20),
-                    radius: 6,
-                    y: 4
-                )
+                .frame(width: 96)
             }
             .padding(.bottom, labelBand)
-            .overlay(alignment: .bottomLeading) {
-                // Волнистая зелёная ветка под левыми 2/3 полки («Салаты» и «Веган»)
-                WavyGreenBranchView(isDark: colorScheme == .dark)
-                    .frame(height: 22)
-                    .frame(maxWidth: .infinity)
-                    .padding(.bottom, labelBand - 5)
-                    .allowsHitTesting(false)
-            }
 
-            // 3 равные колонки: Салаты | Веган | Другое
+            // 3 колонки: «Салаты» и «Веган» прямо на зелёной ветке, «Другое» — на дубовой полке справа
             HStack(alignment: .bottom, spacing: 2) {
                 shelfCategoryButton(
                     .saladsAndAppetizers,
@@ -311,8 +313,8 @@ private struct DiningTableFlatScene: View {
                     bottomGapFraction: 0.207,
                     baseSpacer: baseSpacer
                 )
+                .frame(width: 96)
             }
-            .padding(.horizontal, 12)
         }
     }
 
@@ -461,7 +463,7 @@ private struct DiningTableFlatScene: View {
             }
         } label: {
             ZStack(alignment: .bottom) {
-                // Полка под краном
+                // Дубовая полка
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {
                         CoolinarPerspectiveSurface(topInset: 8)
@@ -514,12 +516,14 @@ private struct DiningTableFlatScene: View {
                 }
                 .padding(.bottom, labelBand)
 
-                // Кран + стакан строго под носиком крана + подпись под полкой
-                VStack(spacing: 0) {
-                    WallFaucetView(isActive: isSelected)
-                        .frame(width: 64, height: 26)
-                        .padding(.bottom, 2)
+                // Г-образный кран, закреплённый прямо НА правой части полки
+                ShelfMountedFaucetView(isActive: isSelected)
+                    .frame(height: 68)
+                    .padding(.bottom, labelBand + shelfEdgeHeight + 6)
+                    .allowsHitTesting(false)
 
+                // Стакан прямо под носиком крана + подпись под полкой
+                VStack(spacing: 0) {
                     ZStack(alignment: .bottom) {
                         if isSelected {
                             Ellipse()
@@ -544,6 +548,7 @@ private struct DiningTableFlatScene: View {
                             .offset(y: isSelected ? -4 : 0)
                     }
                     .frame(height: 48, alignment: .bottom)
+                    .offset(x: -10)
 
                     Color.clear
                         .frame(height: shelfEdgeHeight + 5 + shelfLabelGap)
@@ -1186,65 +1191,103 @@ private struct DiningTableFlatScene: View {
     }
 }
 
-// MARK: - Minimalist Botanical Wavy Branch (under Салаты & Веган)
+// MARK: - Thick Sculptural Wavy Green Branch (holds Салаты & Веган)
 
 private struct WavyGreenBranchView: View {
     let isDark: Bool
 
     var body: some View {
         Canvas { context, size in
-            let maxX = size.width * 0.66
-            let midY = size.height * 0.45
+            let startX: CGFloat = 10
+            let endX = size.width - 8
+            let midY = size.height * 0.56
 
-            // Изящный волнистый стебель вдоль левых 2/3 полки
-            var stem = Path()
-            stem.move(to: CGPoint(x: 6, y: midY + 1))
-            stem.addCurve(
-                to: CGPoint(x: maxX * 0.50, y: midY + 2),
-                control1: CGPoint(x: maxX * 0.16, y: midY - 6),
-                control2: CGPoint(x: maxX * 0.34, y: midY + 8)
+            func branchPath(yOffset: CGFloat = 0) -> Path {
+                var p = Path()
+                p.move(to: CGPoint(x: startX, y: midY + 1 + yOffset))
+                p.addCurve(
+                    to: CGPoint(x: startX + (endX - startX) * 0.50, y: midY + 1.5 + yOffset),
+                    control1: CGPoint(x: startX + (endX - startX) * 0.18, y: midY - 6.5 + yOffset),
+                    control2: CGPoint(x: startX + (endX - startX) * 0.34, y: midY + 7.5 + yOffset)
+                )
+                p.addCurve(
+                    to: CGPoint(x: endX, y: midY - 0.5 + yOffset),
+                    control1: CGPoint(x: startX + (endX - startX) * 0.68, y: midY - 6 + yOffset),
+                    control2: CGPoint(x: startX + (endX - startX) * 0.86, y: midY + 5.5 + yOffset)
+                )
+                return p
+            }
+
+            // Мягкая падающая тень от толстой ветки на стену
+            context.stroke(
+                branchPath(yOffset: 4.5),
+                with: .color(Color.black.opacity(isDark ? 0.46 : 0.18)),
+                style: StrokeStyle(lineWidth: 16, lineCap: .round)
             )
-            stem.addCurve(
-                to: CGPoint(x: maxX, y: midY),
-                control1: CGPoint(x: maxX * 0.68, y: midY - 5),
-                control2: CGPoint(x: maxX * 0.86, y: midY + 5)
+
+            // Толстая ветка (примерно как дубовая полка по массе — 16pt) с объёмным градиентом
+            let branchGradient = GraphicsContext.Shading.linearGradient(
+                Gradient(
+                    colors: isDark
+                        ? [
+                            Color(red: 0.44, green: 0.63, blue: 0.36),
+                            Color(red: 0.28, green: 0.46, blue: 0.24),
+                            Color(red: 0.16, green: 0.29, blue: 0.15)
+                        ]
+                        : [
+                            Color(red: 0.48, green: 0.68, blue: 0.37),
+                            Color(red: 0.32, green: 0.53, blue: 0.26),
+                            Color(red: 0.20, green: 0.36, blue: 0.17)
+                        ]
+                ),
+                startPoint: CGPoint(x: 0, y: midY - 10),
+                endPoint: CGPoint(x: 0, y: midY + 11)
+            )
+            context.stroke(
+                branchPath(),
+                with: branchGradient,
+                style: StrokeStyle(lineWidth: 16, lineCap: .round)
             )
 
-            let stemColor = isDark
-                ? Color(red: 0.35, green: 0.55, blue: 0.33)
-                : Color(red: 0.28, green: 0.48, blue: 0.26)
-            context.stroke(stem, with: .color(stemColor), style: StrokeStyle(lineWidth: 2.0, lineCap: .round))
+            // Деликатный верхний блик, задающий объёмную поверхность ветки
+            context.stroke(
+                branchPath(yOffset: -4.2),
+                with: .color(Color.white.opacity(isDark ? 0.16 : 0.28)),
+                style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
+            )
 
-            // Небольшие органические листочки вдоль ветки
-            let leaves: [(x: CGFloat, y: CGFloat, angle: Double, len: CGFloat, shade: Int)] = [
-                (0.09, -2.5, -0.55, 9, 0),
-                (0.18, 2.0, 0.55, 8.5, 1),
-                (0.29, -1.5, -0.45, 9.5, 2),
-                (0.41, 3.5, 0.50, 9, 0),
-                (0.53, -1.0, -0.50, 9.5, 1),
-                (0.65, -2.0, -0.40, 8.5, 2),
-                (0.77, 2.5, 0.45, 8.5, 0),
-                (0.89, -0.5, -0.42, 7.5, 1)
+            // Пышные минималистичные листики по изгибам и кончикам ветки
+            let leaves: [(t: CGFloat, dy: CGFloat, angle: Double, len: CGFloat, shade: Int)] = [
+                (0.02, -5, -2.55, 11, 1),
+                (0.04, 6, 2.35, 10, 2),
+                (0.16, 8, 1.05, 10, 0),
+                (0.28, -7, -0.75, 11, 1),
+                (0.42, 9, 0.85, 11.5, 2),
+                (0.56, -7, -0.80, 10.5, 0),
+                (0.71, 8, 0.90, 10.5, 1),
+                (0.84, -7, -0.72, 10, 2),
+                (0.97, -5, -0.35, 11.5, 1),
+                (0.98, 5, 0.45, 10, 0)
             ]
 
             let palette: [Color] = isDark
                 ? [
-                    Color(red: 0.36, green: 0.58, blue: 0.34),
-                    Color(red: 0.46, green: 0.68, blue: 0.40),
-                    Color(red: 0.27, green: 0.46, blue: 0.28)
+                    Color(red: 0.36, green: 0.58, blue: 0.32),
+                    Color(red: 0.48, green: 0.70, blue: 0.40),
+                    Color(red: 0.24, green: 0.42, blue: 0.22)
                 ]
                 : [
-                    Color(red: 0.34, green: 0.58, blue: 0.31),
-                    Color(red: 0.45, green: 0.69, blue: 0.38),
-                    Color(red: 0.25, green: 0.46, blue: 0.25)
+                    Color(red: 0.34, green: 0.58, blue: 0.29),
+                    Color(red: 0.48, green: 0.72, blue: 0.37),
+                    Color(red: 0.23, green: 0.44, blue: 0.22)
                 ]
 
             for leaf in leaves {
-                let pt = CGPoint(x: 6 + (maxX - 6) * leaf.x, y: midY + leaf.y)
+                let pt = CGPoint(x: startX + (endX - startX) * leaf.t, y: midY + leaf.dy)
                 var leafPath = Path()
                 leafPath.move(to: .zero)
-                leafPath.addQuadCurve(to: CGPoint(x: leaf.len, y: 0), control: CGPoint(x: leaf.len * 0.45, y: -leaf.len * 0.45))
-                leafPath.addQuadCurve(to: .zero, control: CGPoint(x: leaf.len * 0.45, y: leaf.len * 0.45))
+                leafPath.addQuadCurve(to: CGPoint(x: leaf.len, y: 0), control: CGPoint(x: leaf.len * 0.45, y: -leaf.len * 0.48))
+                leafPath.addQuadCurve(to: .zero, control: CGPoint(x: leaf.len * 0.45, y: leaf.len * 0.48))
                 leafPath.closeSubpath()
 
                 var transform = CGAffineTransform(translationX: pt.x, y: pt.y)
@@ -1255,49 +1298,70 @@ private struct WavyGreenBranchView: View {
     }
 }
 
-// MARK: - Minimalist Wall-Mounted Brushed-Steel Faucet (above Напитки)
+// MARK: - Shelf-Mounted Г-Shaped Brushed-Steel Faucet (rises from right edge of shelf)
 
-private struct WallFaucetView: View {
+private struct ShelfMountedFaucetView: View {
     let isActive: Bool
 
     var body: some View {
         Canvas { context, size in
-            let cx = size.width * 0.5
+            let baseX = size.width * 0.81
+            let spoutX = size.width * 0.5 - 10
+            let baseY = size.height - 2
+            let topY: CGFloat = 7
+            let radius: CGFloat = 10
+
             let metal = GraphicsContext.Shading.linearGradient(
-                Gradient(colors: [Color(white: 0.86), Color(white: 0.55), Color(white: 0.72)]),
-                startPoint: CGPoint(x: cx - 10, y: 0),
-                endPoint: CGPoint(x: cx + 10, y: size.height)
+                Gradient(colors: [Color(white: 0.88), Color(white: 0.54), Color(white: 0.76)]),
+                startPoint: CGPoint(x: spoutX, y: topY),
+                endPoint: CGPoint(x: baseX + 6, y: baseY)
             )
 
-            // Круглая розетка крепления на стене
-            let plate = Path(ellipseIn: CGRect(x: cx - 7, y: 2, width: 14, height: 14))
-            context.fill(plate, with: metal)
-            context.stroke(plate, with: .color(.black.opacity(0.28)), lineWidth: 0.75)
+            // Основание-фланец на поверхности полки справа
+            let collar = Path(roundedRect: CGRect(x: baseX - 6.5, y: baseY - 5, width: 13, height: 6), cornerRadius: 2)
+            context.fill(collar, with: metal)
+            context.stroke(collar, with: .color(.black.opacity(0.28)), lineWidth: 0.6)
 
-            // Изогнутый вниз носик крана
-            var spout = Path()
-            spout.move(to: CGPoint(x: cx, y: 9))
-            spout.addQuadCurve(
-                to: CGPoint(x: cx, y: size.height - 2),
-                control: CGPoint(x: cx, y: size.height * 0.58)
+            // Труба крана буквой «Г»: вверх от полки → скруглённый угол → влево над стаканом → короткий носик вниз
+            var pipe = Path()
+            pipe.move(to: CGPoint(x: baseX, y: baseY - 4))
+            pipe.addLine(to: CGPoint(x: baseX, y: topY + radius))
+            pipe.addQuadCurve(
+                to: CGPoint(x: baseX - radius, y: topY),
+                control: CGPoint(x: baseX, y: topY)
             )
-            context.stroke(spout, with: metal, style: StrokeStyle(lineWidth: 5.5, lineCap: .round))
+            pipe.addLine(to: CGPoint(x: spoutX + 5, y: topY))
+            pipe.addQuadCurve(
+                to: CGPoint(x: spoutX, y: topY + 6),
+                control: CGPoint(x: spoutX, y: topY)
+            )
+            pipe.addLine(to: CGPoint(x: spoutX, y: topY + 11))
 
-            // Маленькая ручка-рычаг справа
+            // Тень от трубы для объёма
+            var shadowPipe = pipe
+            shadowPipe = shadowPipe.applying(CGAffineTransform(translationX: 1.5, y: 1.5))
+            context.stroke(shadowPipe, with: .color(.black.opacity(0.18)), style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
+
+            context.stroke(pipe, with: metal, style: StrokeStyle(lineWidth: 5.0, lineCap: .round, lineJoin: .round))
+
+            // Тонкий верхний блик
+            context.stroke(pipe, with: .color(.white.opacity(0.35)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
+
+            // Компактный рычажок смешивания справа у основания
             var lever = Path()
-            lever.move(to: CGPoint(x: cx + 6, y: 8))
-            lever.addLine(to: CGPoint(x: cx + 16, y: 5))
-            context.stroke(lever, with: metal, style: StrokeStyle(lineWidth: 2.8, lineCap: .round))
+            lever.move(to: CGPoint(x: baseX + 2.5, y: baseY - 11))
+            lever.addLine(to: CGPoint(x: baseX + 12, y: baseY - 16))
+            context.stroke(lever, with: metal, style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
 
-            // Лёгкая капелька/струйка воды при выборе «Напитки»
+            // Лёгкая струйка воды прямо в стакан при выборе «Напитки»
             if isActive {
                 var stream = Path()
-                stream.move(to: CGPoint(x: cx, y: size.height))
-                stream.addLine(to: CGPoint(x: cx, y: size.height + 3))
+                stream.move(to: CGPoint(x: spoutX, y: topY + 13))
+                stream.addLine(to: CGPoint(x: spoutX, y: topY + 23))
                 context.stroke(
                     stream,
-                    with: .color(Color(red: 0.55, green: 0.82, blue: 0.98).opacity(0.85)),
-                    style: StrokeStyle(lineWidth: 2, lineCap: .round)
+                    with: .color(Color(red: 0.50, green: 0.80, blue: 0.98).opacity(0.88)),
+                    style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
                 )
             }
         }
