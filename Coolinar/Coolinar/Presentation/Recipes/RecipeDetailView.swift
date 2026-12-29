@@ -157,7 +157,7 @@ struct RecipeDetailView: View {
                             shareSheetPayload = SharePayloadItem(items: [url])
                         }
                     } label: {
-                        Label("Поделиться PDF", systemImage: "doc.richtext")
+                        Label("Поделиться PDF", image: CoolinarIcon.docPDF.rawValue)
                     }
                     .accessibilityIdentifier("recipeDetail.sharePDFButton")
 
@@ -171,7 +171,7 @@ struct RecipeDetailView: View {
                         )
                         shareSheetPayload = SharePayloadItem(items: [text])
                     } label: {
-                        Label("Поделиться текстом", systemImage: "text.alignleft")
+                        Label("Поделиться текстом", image: CoolinarIcon.docText.rawValue)
                     }
                     .accessibilityIdentifier("recipeDetail.shareTextButton")
 
@@ -190,7 +190,7 @@ struct RecipeDetailView: View {
                     }
                     .accessibilityIdentifier("recipeDetail.copyTextButton")
                 } label: {
-                    CoolinarIconView(icon: .share, size: 19)
+                    CoolinarIconView(icon: .share, size: CoolinarIconSize.toolbar)
                         .foregroundStyle(toolbarIconColor)
                 }
                 .accessibilityLabel("Поделиться")
@@ -204,7 +204,7 @@ struct RecipeDetailView: View {
                         await onDidMutate?()
                     }
                 } label: {
-                    CoolinarIconView(icon: currentRecipe.isFavorite ? .heartFill : .heart, size: 19)
+                    CoolinarIconView(icon: currentRecipe.isFavorite ? .heartFill : .heart, size: CoolinarIconSize.toolbar)
                         .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.favorite : toolbarIconColor)
                 }
             }
@@ -237,7 +237,7 @@ struct RecipeDetailView: View {
         .overlay(alignment: .bottom) {
             if let toast = copiedToastText {
                 HStack(spacing: 8) {
-                    CoolinarIconView(icon: .checkmarkCircle, size: 18)
+                    CoolinarIconView(icon: .checkmarkCircle, size: CoolinarIconSize.control)
                         .foregroundStyle(CoolinarTheme.positive)
                     Text(toast)
                         .font(.subheadline.weight(.semibold))
@@ -494,7 +494,7 @@ struct RecipeDetailView: View {
                 Button {
                     isShowingAddToMenuSheet = true
                 } label: {
-                    Label("Добавить в меню", image: CoolinarIcon.calendarAdd.rawValue)
+                    CoolinarLabel("Добавить в меню", icon: .calendarAdd, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(CoolinarTheme.accentForeground)
                         .frame(maxWidth: .infinity)
@@ -507,7 +507,7 @@ struct RecipeDetailView: View {
                 Button {
                     isShowingEditor = true
                 } label: {
-                    Label("Изменить", image: CoolinarIcon.edit.rawValue)
+                    CoolinarLabel("Изменить", icon: .edit, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .padding(.horizontal, 16)
@@ -615,7 +615,7 @@ struct RecipeDetailView: View {
                     .foregroundStyle(.secondary)
                 HStack(spacing: 2) {
                     ForEach(1...3, id: \.self) { star in
-                        Image(systemName: star <= currentRecipe.difficulty.starCount ? "star.fill" : "star")
+                        CoolinarIconView(icon: star <= currentRecipe.difficulty.starCount ? .starFill : .star, size: CoolinarIconSize.inline)
                             .font(.caption2)
                             .foregroundStyle(star <= currentRecipe.difficulty.starCount ? Color.primary : Color.secondary.opacity(0.45))
                     }
@@ -687,7 +687,7 @@ struct RecipeDetailView: View {
                 Button {
                     selectedServings = max(1, selectedServings - 1)
                 } label: {
-                    CoolinarIconView(icon: .minus, size: 18)
+                    CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .frame(width: 34, height: 34)
                         .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -704,7 +704,7 @@ struct RecipeDetailView: View {
                 Button {
                     selectedServings += 1
                 } label: {
-                    CoolinarIconView(icon: .plus, size: 18)
+                    CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .frame(width: 34, height: 34)
                         .background(CoolinarTheme.accent, in: Circle())

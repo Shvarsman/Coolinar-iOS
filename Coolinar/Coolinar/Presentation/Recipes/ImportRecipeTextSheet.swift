@@ -139,7 +139,7 @@ struct ImportRecipeTextSheet: View {
                 }
                 hideKeyboard()
             } label: {
-                Label("Распознать рецепт", systemImage: "text.viewfinder")
+                CoolinarLabel("Распознать рецепт", icon: .scan, size: CoolinarIconSize.control)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .white : CoolinarTheme.accentForeground)
                     .frame(maxWidth: .infinity)
@@ -168,10 +168,10 @@ struct ImportRecipeTextSheet: View {
                 if draft.servings != nil || draft.prepTimeMinutes != nil {
                     HStack(spacing: 12) {
                         if let servings = draft.servings {
-                            Label("\(servings) порц.", systemImage: "person.2")
+                            CoolinarLabel("\(servings) порц.", icon: .people, size: CoolinarIconSize.inline, spacing: 4)
                         }
                         if let mins = draft.prepTimeMinutes {
-                            Label("\(mins) мин", image: CoolinarIcon.clock.rawValue)
+                            CoolinarLabel("\(mins) мин", icon: .clock, size: CoolinarIconSize.inline, spacing: 4)
                         }
                     }
                     .font(.caption.weight(.medium))
@@ -292,7 +292,7 @@ struct ImportRecipeTextSheet: View {
                 .foregroundStyle(.primary)
                 .buttonStyle(.plain)
             } else {
-                Image(systemName: "questionmark.circle")
+                CoolinarIconView(icon: .question, size: CoolinarIconSize.control)
                     .font(.title3)
                     .foregroundStyle(CoolinarTheme.warning)
                     .frame(width: 30, height: 30)
@@ -329,7 +329,7 @@ struct ImportRecipeTextSheet: View {
             Button {
                 editableIngredients.removeAll { $0.id == ing.id }
             } label: {
-                CoolinarIconView(icon: .closeCircle, size: 16)
+                CoolinarIconView(icon: .closeCircle, size: CoolinarIconSize.control)
                     .foregroundStyle(.tertiary)
             }
             .buttonStyle(.plain)

@@ -41,9 +41,9 @@ struct StepTimerCard: View {
         return "Таймер · \(totalMinutes) мин"
     }
 
-    private var primarySystemImage: String {
-        if isFinished { return "arrow.clockwise" }
-        return isRunning ? "pause.fill" : "play.fill"
+    private var primaryIcon: CoolinarIcon {
+        if isFinished { return .undo }
+        return isRunning ? .pause : .play
     }
 
     private var primaryAccessibilityLabel: String {
@@ -66,10 +66,8 @@ struct StepTimerCard: View {
                     .rotationEffect(.degrees(-90))
                     .animation(.linear(duration: 0.25), value: progress)
 
-                Image(systemName: isFinished ? "bell.badge.fill" : "timer")
-                    .font(.system(size: 16, weight: .semibold))
+                CoolinarIconView(icon: isFinished ? .bell : .timer, size: CoolinarIconSize.control)
                     .foregroundStyle(accentColor)
-                    .symbolEffect(.bounce, value: isFinished)
             }
             .frame(width: 44, height: 44)
 
@@ -95,8 +93,7 @@ struct StepTimerCard: View {
                             remainingSeconds = totalSeconds
                         }
                     } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 15, weight: .semibold))
+                        CoolinarIconView(icon: .undo, size: CoolinarIconSize.control)
                             .foregroundStyle(.primary)
                             .frame(width: 40, height: 40)
                             .background(Color(uiColor: .tertiarySystemFill), in: Circle())
@@ -116,12 +113,10 @@ struct StepTimerCard: View {
                         startTimer()
                     }
                 } label: {
-                    Image(systemName: primarySystemImage)
-                        .font(.system(size: 16, weight: .semibold))
+                    CoolinarIconView(icon: primaryIcon, size: CoolinarIconSize.control)
                         .foregroundStyle(isFinished ? Color.white : CoolinarTheme.accentForeground)
                         .frame(width: 44, height: 44)
                         .background(accentColor, in: Circle())
-                        .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(primaryAccessibilityLabel)

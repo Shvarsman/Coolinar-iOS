@@ -24,7 +24,7 @@ struct PantryView: View {
                     Button {
                         isShowingPicker = true
                     } label: {
-                        CoolinarIconView(icon: .plus, size: 18)
+                        CoolinarIconView(icon: .plus, size: CoolinarIconSize.toolbar)
                     }
                     .accessibilityIdentifier("pantry.addButton")
                 }
@@ -145,11 +145,15 @@ struct PantryView: View {
     @ViewBuilder
     private var productsContent: some View {
         if viewModel.fridgeProducts.isEmpty {
-            ContentUnavailableView(
-                "Холодильник пуст",
-                systemImage: "refrigerator",
-                description: Text("Нажмите «+», чтобы добавить продукты, которые уже есть дома.")
-            )
+            ContentUnavailableView {
+                VStack(spacing: 12) {
+                    CoolinarIconView(icon: .tabPantry, size: CoolinarIconSize.empty)
+                        .foregroundStyle(.secondary)
+                    Text("Холодильник пуст")
+                }
+            } description: {
+                Text("Нажмите «+», чтобы добавить продукты, которые уже есть дома.")
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List {
@@ -166,11 +170,15 @@ struct PantryView: View {
 
                 if viewModel.groupedFridgeProducts.isEmpty {
                     Section {
-                        ContentUnavailableView(
-                            "Ничего не найдено",
-                            systemImage: "magnifyingglass",
-                            description: Text("Попробуйте изменить фильтр или поисковый запрос.")
-                        )
+                        ContentUnavailableView {
+                            VStack(spacing: 12) {
+                                CoolinarIconView(icon: .search, size: CoolinarIconSize.empty)
+                                    .foregroundStyle(.secondary)
+                                Text("Ничего не найдено")
+                            }
+                        } description: {
+                            Text("Попробуйте изменить фильтр или поисковый запрос.")
+                        }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 24)
                         .listRowBackground(Color.clear)
@@ -382,7 +390,7 @@ struct PantryView: View {
             Button {
                 viewModel.dismissUndo()
             } label: {
-                CoolinarIconView(icon: .close, size: 16)
+                CoolinarIconView(icon: .close, size: CoolinarIconSize.control)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

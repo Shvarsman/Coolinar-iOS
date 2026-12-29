@@ -50,11 +50,15 @@ struct RecipesView: View {
                 )
 
                 if viewModel.filteredItems.isEmpty {
-                    ContentUnavailableView(
-                        emptyTitle,
-                        systemImage: "book.closed",
-                        description: Text("Нажмите «+», чтобы добавить свой первый рецепт.")
-                    )
+                    ContentUnavailableView {
+                        VStack(spacing: 12) {
+                            CoolinarIconView(icon: .tabRecipes, size: CoolinarIconSize.empty)
+                                .foregroundStyle(.secondary)
+                            Text(emptyTitle)
+                        }
+                    } description: {
+                        Text("Нажмите «+», чтобы добавить свой первый рецепт.")
+                    }
                     .padding(.top, 48)
                 } else if layoutMode == .grid {
                     LazyVGrid(
@@ -111,7 +115,7 @@ struct RecipesView: View {
                         layoutModeRaw = (layoutMode == .list ? RecipesLayoutMode.grid : RecipesLayoutMode.list).rawValue
                     }
                 } label: {
-                    Image(systemName: layoutMode == .list ? "square.grid.2x2" : "list.bullet")
+                    CoolinarIconView(icon: layoutMode == .list ? .grid : .list, size: CoolinarIconSize.toolbar)
                 }
                 .accessibilityLabel(layoutMode == .list ? "Вид плиткой" : "Вид списком")
             }
@@ -129,11 +133,11 @@ struct RecipesView: View {
                     Button {
                         isShowingImportTextSheet = true
                     } label: {
-                        Label("Импортировать из текста", systemImage: "doc.on.clipboard")
+                        Label("Импортировать из текста", image: CoolinarIcon.clipboard.rawValue)
                     }
                     .accessibilityIdentifier("recipes.importTextButton")
                 } label: {
-                    CoolinarIconView(icon: .plus, size: 18)
+                    CoolinarIconView(icon: .plus, size: CoolinarIconSize.toolbar)
                 }
                 .accessibilityIdentifier("recipes.addButton")
             }
@@ -196,7 +200,7 @@ struct RecipesView: View {
         } label: {
             Label(
                 recipe.isFavorite ? "Убрать из избранного" : "В избранное",
-                systemImage: recipe.isFavorite ? "heart.slash" : "heart"
+                image: recipe.isFavorite ? CoolinarIcon.heartSlash.rawValue : CoolinarIcon.heart.rawValue
             )
         }
 
@@ -231,7 +235,7 @@ struct RecipesView: View {
                 } label: {
                     HStack(spacing: 3) {
                         Text("Все")
-                        CoolinarIconView(icon: .chevronRight, size: 13)
+                        CoolinarIconView(icon: .chevronRight, size: CoolinarIconSize.micro)
                             .font(.caption.weight(.semibold))
                     }
                     .font(.subheadline.weight(.medium))
@@ -293,7 +297,7 @@ struct RecipeListCard: View {
             .frame(height: 140)
             .overlay(alignment: .topLeading) {
                 HStack(spacing: 4) {
-                    Image(systemName: item.isReadyToCook ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    CoolinarIconView(icon: item.isReadyToCook ? .checkmarkCircle : .exclamationCircle, size: CoolinarIconSize.inline)
                         .font(.caption2.weight(.semibold))
                     Text(item.availabilityText)
                         .font(.caption.weight(.semibold))
@@ -308,7 +312,7 @@ struct RecipeListCard: View {
             }
             .overlay(alignment: .topTrailing) {
                 Button(action: onToggleFavorite) {
-                    Image(systemName: item.recipe.isFavorite ? "heart.fill" : "heart")
+                    CoolinarIconView(icon: item.recipe.isFavorite ? .heartFill : .heart, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.favorite : .primary)
                         .frame(width: 32, height: 32)
@@ -392,7 +396,7 @@ struct RecipeGridCard: View {
                 }
 
                 Button(action: onToggleFavorite) {
-                    Image(systemName: item.recipe.isFavorite ? "heart.fill" : "heart")
+                    CoolinarIconView(icon: item.recipe.isFavorite ? .heartFill : .heart, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(item.recipe.isFavorite ? CoolinarTheme.favorite : .primary)
                         .frame(width: 32, height: 32)
@@ -412,7 +416,7 @@ struct RecipeGridCard: View {
 
                 HStack(spacing: 4) {
                     if let time = item.recipe.prepTimeMinutes {
-                        Label(RecipePrepTimeFormatter.formatted(time), image: CoolinarIcon.clock.rawValue)
+                        CoolinarLabel(RecipePrepTimeFormatter.formatted(time), icon: .clock, size: CoolinarIconSize.inline, spacing: 4)
                             .lineLimit(1)
                     } else {
                         Text(item.recipe.difficulty.localizedTitle)

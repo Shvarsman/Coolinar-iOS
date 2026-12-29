@@ -97,7 +97,7 @@ struct TodayAndMenuView: View {
                 Button {
                     isShowingProfile = true
                 } label: {
-                    CoolinarIconView(icon: .profile, size: 22)
+                    CoolinarIconView(icon: .profile, size: CoolinarIconSize.toolbar)
                 }
                 .accessibilityIdentifier("menu.profileButton")
             }
@@ -115,7 +115,7 @@ struct TodayAndMenuView: View {
                         Text(monthTitle)
                             .font(.headline)
                             .foregroundStyle(.primary)
-                        Image(systemName: viewModel.isMonthExpanded ? "chevron.up" : "chevron.down")
+                        CoolinarIconView(icon: viewModel.isMonthExpanded ? .chevronUp : .chevronDown, size: CoolinarIconSize.micro)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.primary)
                     }
@@ -160,7 +160,7 @@ struct TodayAndMenuView: View {
                         Label("Прошлая неделя", image: CoolinarIcon.back.rawValue)
                     }
                 } label: {
-                    CoolinarIconView(icon: .ellipsis, size: 19)
+                    CoolinarIconView(icon: .ellipsis, size: CoolinarIconSize.toolbar)
                 }
                 .accessibilityIdentifier("menu.moreActionsButton")
             }
@@ -343,7 +343,7 @@ struct TodayAndMenuView: View {
             copyPreviousWeekAction()
         } label: {
             HStack(spacing: 10) {
-                CoolinarIconView(icon: .copy, size: 18)
+                CoolinarIconView(icon: .copy, size: CoolinarIconSize.control)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
 
@@ -353,7 +353,7 @@ struct TodayAndMenuView: View {
 
                 Spacer()
 
-                CoolinarIconView(icon: .chevronRight, size: 13)
+                CoolinarIconView(icon: .chevronRight, size: CoolinarIconSize.micro)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
@@ -489,7 +489,7 @@ struct TodayAndMenuView: View {
                 Button {
                     isShowingCookingSetup = true
                 } label: {
-                    Label("Готовить", image: CoolinarIcon.flame.rawValue)
+                    CoolinarLabel("Готовить", icon: .flame, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(CoolinarTheme.accentForeground)
                         .padding(.horizontal, 14)
@@ -559,7 +559,7 @@ struct TodayAndMenuView: View {
 
                 Spacer()
 
-                Image(systemName: "plus.circle.fill")
+                CoolinarIconView(icon: .plusCircle, size: CoolinarIconSize.toolbar)
                     .font(.body)
                     .foregroundStyle(mealType.accentColor.opacity(0.85))
             }
@@ -588,7 +588,7 @@ struct TodayAndMenuView: View {
                 Button {
                     slotSheetRequest = .add(mealType)
                 } label: {
-                    CoolinarIconView(icon: .plus, size: 18)
+                    CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                         .font(.caption.weight(.bold))
                         .foregroundStyle(mealType.accentColor)
                         .frame(width: 24, height: 24)
@@ -674,7 +674,7 @@ struct TodayAndMenuView: View {
             Menu {
                 slotActionsMenu(for: item)
             } label: {
-                CoolinarIconView(icon: .ellipsis, size: 19)
+                CoolinarIconView(icon: .ellipsis, size: CoolinarIconSize.toolbar)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 26, height: 26)
@@ -695,14 +695,14 @@ struct TodayAndMenuView: View {
             } label: {
                 Label(
                     item.slot.status.isCooked ? "Вернуть в план" : "Отметить съеденным",
-                    systemImage: item.slot.status.isCooked ? "arrow.uturn.backward" : "checkmark.circle"
+                    image: item.slot.status.isCooked ? CoolinarIcon.undo.rawValue : CoolinarIcon.checkmarkCircle.rawValue
                 )
             }
 
             Button {
                 editingProductSlot = item
             } label: {
-                Label("Изменить количество", systemImage: "scalemass")
+                Label("Изменить количество", image: CoolinarIcon.scale.rawValue)
             }
 
             Button {
@@ -722,14 +722,14 @@ struct TodayAndMenuView: View {
             } label: {
                 Label(
                     item.slot.status.isCooked ? "Вернуть в план" : "Отметить приготовленным",
-                    systemImage: item.slot.status.isCooked ? "arrow.uturn.backward" : "checkmark.circle"
+                    image: item.slot.status.isCooked ? CoolinarIcon.undo.rawValue : CoolinarIcon.checkmarkCircle.rawValue
                 )
             }
 
             Button {
                 editingServingsSlot = item
             } label: {
-                Label("Изменить порции", systemImage: "person.2")
+                Label("Изменить порции", image: CoolinarIcon.people.rawValue)
             }
 
             Button {
@@ -758,7 +758,7 @@ struct TodayAndMenuView: View {
     private func compactStatusBadge(_ availability: MealSlotAvailabilityState, isProductSlot: Bool = false) -> some View {
         switch availability {
         case .cooked:
-            CoolinarIconView(icon: .checkmarkCircle, size: 18)
+            CoolinarIconView(icon: .checkmarkCircle, size: CoolinarIconSize.control)
                 .font(.subheadline)
                 .foregroundStyle(CoolinarTheme.positive)
         case .readyToCook:
@@ -1017,11 +1017,15 @@ private struct AddMealSlotSheet: View {
     private var recipeSections: some View {
         if recipes.isEmpty {
             Section {
-                ContentUnavailableView(
-                    "Нет рецептов",
-                    systemImage: "book.closed",
-                    description: Text("Переключитесь на «Продукт» сверху или добавьте рецепты на вкладке «Рецепты».")
-                )
+                ContentUnavailableView {
+                    VStack(spacing: 12) {
+                        CoolinarIconView(icon: .tabRecipes, size: CoolinarIconSize.empty)
+                            .foregroundStyle(.secondary)
+                        Text("Нет рецептов")
+                    }
+                } description: {
+                    Text("Переключитесь на «Продукт» сверху или добавьте рецепты на вкладке «Рецепты».")
+                }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
                 .listRowBackground(Color.clear)
@@ -1030,10 +1034,10 @@ private struct AddMealSlotSheet: View {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        filterChip(title: "Могу сейчас", systemImage: "checkmark.circle", isActive: onlyReadyToCook) {
+                        filterChip(title: "Могу сейчас", icon: .circle, activeIcon: .checkmarkCircle, isActive: onlyReadyToCook) {
                             onlyReadyToCook.toggle()
                         }
-                        filterChip(title: "Избранное", systemImage: "heart", isActive: onlyFavorites) {
+                        filterChip(title: "Избранное", icon: .heart, activeIcon: .heartFill, isActive: onlyFavorites) {
                             onlyFavorites.toggle()
                         }
                     }
@@ -1263,7 +1267,7 @@ private struct AddMealSlotSheet: View {
                         Button {
                             productQuantity = max(step, ((productQuantity - step) * 100).rounded() / 100)
                         } label: {
-                            CoolinarIconView(icon: .minus, size: 18)
+                            CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
                                 .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -1285,7 +1289,7 @@ private struct AddMealSlotSheet: View {
                         Button {
                             productQuantity = ((productQuantity + step) * 100).rounded() / 100
                         } label: {
-                            CoolinarIconView(icon: .plus, size: 18)
+                            CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
                                 .background(CoolinarTheme.accent, in: Circle())
@@ -1383,9 +1387,9 @@ private struct AddMealSlotSheet: View {
         .background(CoolinarTheme.warmBackground)
     }
 
-    private func filterChip(title: String, systemImage: String, isActive: Bool, action: @escaping () -> Void) -> some View {
+    private func filterChip(title: String, icon: CoolinarIcon, activeIcon: CoolinarIcon, isActive: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: isActive ? "\(systemImage).fill" : systemImage)
+            CoolinarLabel(title, icon: isActive ? activeIcon : icon, size: CoolinarIconSize.inline)
                 .font(.subheadline.weight(isActive ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -1489,7 +1493,7 @@ private struct EditProductSlotSheet: View {
                             Button {
                                 quantityValue = max(stepAmount, ((quantityValue - stepAmount) * 100).rounded() / 100)
                             } label: {
-                                CoolinarIconView(icon: .minus, size: 18)
+                                CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                                     .font(.title3.weight(.semibold))
                                     .frame(width: 44, height: 44)
                                     .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -1511,7 +1515,7 @@ private struct EditProductSlotSheet: View {
                             Button {
                                 quantityValue = ((quantityValue + stepAmount) * 100).rounded() / 100
                             } label: {
-                                CoolinarIconView(icon: .plus, size: 18)
+                                CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                                     .font(.title3.weight(.semibold))
                                     .frame(width: 44, height: 44)
                                     .background(CoolinarTheme.accent, in: Circle())
@@ -1616,7 +1620,7 @@ private struct EditSlotServingsSheet: View {
                     Button {
                         servings = max(1, servings - 1)
                     } label: {
-                        CoolinarIconView(icon: .minus, size: 18)
+                        CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                             .font(.title3.weight(.semibold))
                             .frame(width: 44, height: 44)
                             .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -1631,7 +1635,7 @@ private struct EditSlotServingsSheet: View {
                     Button {
                         servings = min(20, servings + 1)
                     } label: {
-                        CoolinarIconView(icon: .plus, size: 18)
+                        CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                             .font(.title3.weight(.semibold))
                             .frame(width: 44, height: 44)
                             .background(CoolinarTheme.accent, in: Circle())

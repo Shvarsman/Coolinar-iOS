@@ -15,11 +15,15 @@ struct ShoppingListView: View {
     var body: some View {
         Group {
             if isCompletelyEmpty {
-                ContentUnavailableView(
-                    "Список покупок пуст",
-                    systemImage: "cart",
-                    description: Text("Когда вы запланируете блюда в меню, недостающие продукты появятся здесь автоматически.")
-                )
+                ContentUnavailableView {
+                    VStack(spacing: 12) {
+                        CoolinarIconView(icon: .tabCart, size: CoolinarIconSize.empty)
+                            .foregroundStyle(.secondary)
+                        Text("Список покупок пуст")
+                    }
+                } description: {
+                    Text("Когда вы запланируете блюда в меню, недостающие продукты появятся здесь автоматически.")
+                }
             } else {
                 List {
                     if !uncheckedCategoryGroups.isEmpty {
@@ -97,9 +101,11 @@ struct ShoppingListView: View {
                                 Button {
                                     Task { await viewModel.commitCheckedPurchases() }
                                 } label: {
-                                    Label(
+                                    CoolinarLabel(
                                         viewModel.hasCheckedCatalogProducts ? "В запасы" : "Убрать",
-                                        systemImage: viewModel.hasCheckedCatalogProducts ? "arrow.right.circle.fill" : "trash"
+                                        icon: viewModel.hasCheckedCatalogProducts ? .arrowRightCircle : .trash,
+                                        size: CoolinarIconSize.inline,
+                                        spacing: 5
                                     )
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(CoolinarTheme.accentForeground)
@@ -149,7 +155,7 @@ struct ShoppingListView: View {
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        CoolinarIconView(icon: .store, size: 18)
+                        CoolinarIconView(icon: .store, size: CoolinarIconSize.control)
                         Text(viewModel.preferredStore?.name ?? "Все магазины")
                             .lineLimit(1)
                     }
@@ -169,7 +175,7 @@ struct ShoppingListView: View {
                             )
                             shareSheetPayload = SharePayloadItem(items: [text])
                         } label: {
-                            Label("Текст (без цен)", systemImage: "text.alignleft")
+                            Label("Текст (без цен)", image: CoolinarIcon.docText.rawValue)
                         }
                         .accessibilityIdentifier("shopping.shareTextNoPricesButton")
 
@@ -181,7 +187,7 @@ struct ShoppingListView: View {
                                 shareSheetPayload = SharePayloadItem(items: [url])
                             }
                         } label: {
-                            Label("PDF с иконками (без цен)", systemImage: "doc.richtext")
+                            Label("PDF с иконками (без цен)", image: CoolinarIcon.docPDF.rawValue)
                         }
                         .accessibilityIdentifier("shopping.sharePDFNoPricesButton")
                     }
@@ -194,7 +200,7 @@ struct ShoppingListView: View {
                             )
                             shareSheetPayload = SharePayloadItem(items: [text])
                         } label: {
-                            Label("Текст (с ценами)", systemImage: "text.alignleft")
+                            Label("Текст (с ценами)", image: CoolinarIcon.docText.rawValue)
                         }
                         .accessibilityIdentifier("shopping.shareTextWithPricesButton")
 
@@ -206,12 +212,12 @@ struct ShoppingListView: View {
                                 shareSheetPayload = SharePayloadItem(items: [url])
                             }
                         } label: {
-                            Label("PDF с иконками (с ценами)", systemImage: "doc.richtext")
+                            Label("PDF с иконками (с ценами)", image: CoolinarIcon.docPDF.rawValue)
                         }
                         .accessibilityIdentifier("shopping.sharePDFWithPricesButton")
                     }
                 } label: {
-                    CoolinarIconView(icon: .share, size: 19)
+                    CoolinarIconView(icon: .share, size: CoolinarIconSize.toolbar)
                 }
                 .disabled(currentShoppingSharePayload.isEmpty)
                 .accessibilityLabel("Поделиться списком")
@@ -222,7 +228,7 @@ struct ShoppingListView: View {
                 Button {
                     isShowingReceiptScanner = true
                 } label: {
-                    CoolinarIconView(icon: .scan, size: 19)
+                    CoolinarIconView(icon: .scan, size: CoolinarIconSize.toolbar)
                         .foregroundStyle(.primary)
                 }
                 .accessibilityLabel("Сканировать чек")
@@ -233,7 +239,7 @@ struct ShoppingListView: View {
                 Button {
                     isShowingAddManual = true
                 } label: {
-                    CoolinarIconView(icon: .plus, size: 18)
+                    CoolinarIconView(icon: .plus, size: CoolinarIconSize.toolbar)
                 }
             }
         }
@@ -374,7 +380,7 @@ struct ShoppingListView: View {
                     activeRequirement = req
                 }
             } label: {
-                Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
+                CoolinarIconView(icon: isChecked ? .checkmarkCircle : .circle, size: CoolinarIconSize.toolbar)
                     .font(.title3)
                     .foregroundStyle(isChecked ? CoolinarTheme.positive : .secondary)
             }
@@ -411,7 +417,7 @@ struct ShoppingListView: View {
                 Button {
                     activeRequirement = req
                 } label: {
-                    CoolinarIconView(icon: .edit, size: 18)
+                    CoolinarIconView(icon: .edit, size: CoolinarIconSize.control)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -431,7 +437,7 @@ struct ShoppingListView: View {
             Button {
                 Task { await viewModel.toggleManualItem(item) }
             } label: {
-                Image(systemName: item.isPurchased ? "checkmark.circle.fill" : "circle")
+                CoolinarIconView(icon: item.isPurchased ? .checkmarkCircle : .circle, size: CoolinarIconSize.toolbar)
                     .font(.title3)
                     .foregroundStyle(item.isPurchased ? CoolinarTheme.positive : .secondary)
             }
@@ -553,7 +559,7 @@ private struct ShoppingProductPickerSheet: View {
                             customName = searchText
                             isCreatingCustomText = true
                         } label: {
-                            CoolinarIconView(icon: .plus, size: 18)
+                            CoolinarIconView(icon: .plus, size: CoolinarIconSize.toolbar)
                         }
                         .accessibilityLabel("Добавить свою позицию текстом")
                     }
@@ -624,7 +630,7 @@ private struct ShoppingProductPickerSheet: View {
                         Button {
                             quantityValue = max(0, quantityValue - stepAmount)
                         } label: {
-                            CoolinarIconView(icon: .minus, size: 18)
+                            CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
                                 .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -646,7 +652,7 @@ private struct ShoppingProductPickerSheet: View {
                         Button {
                             quantityValue += stepAmount
                         } label: {
-                            CoolinarIconView(icon: .plus, size: 18)
+                            CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
                                 .background(CoolinarTheme.accent, in: Circle())

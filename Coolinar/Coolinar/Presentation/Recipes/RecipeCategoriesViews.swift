@@ -95,10 +95,10 @@ struct RecipeFilterSortBar: View {
                 } label: {
                     let isActive = sortOption != .titleAsc
                     HStack(spacing: 4) {
-                        CoolinarIconView(icon: .sort, size: 14)
+                        CoolinarIconView(icon: .sort, size: CoolinarIconSize.inline)
                             .font(.caption.weight(.semibold))
                         Text(sortOption.shortTitle)
-                        CoolinarIconView(icon: .chevronDown, size: 12)
+                        CoolinarIconView(icon: .chevronDown, size: CoolinarIconSize.micro)
                             .font(.caption2.weight(.semibold))
                     }
                     .font(.subheadline.weight(isActive ? .semibold : .regular))
@@ -115,7 +115,7 @@ struct RecipeFilterSortBar: View {
                 Button {
                     onlyReadyToCook.toggle()
                 } label: {
-                    Label("Могу сейчас", systemImage: onlyReadyToCook ? "checkmark.circle.fill" : "circle")
+                    CoolinarLabel("Могу сейчас", icon: onlyReadyToCook ? .checkmarkCircle : .circle, size: CoolinarIconSize.inline)
                         .font(.subheadline.weight(onlyReadyToCook ? .semibold : .regular))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
@@ -132,7 +132,7 @@ struct RecipeFilterSortBar: View {
                     onlyFavorites.toggle()
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: onlyFavorites ? "heart.fill" : "heart")
+                        CoolinarIconView(icon: onlyFavorites ? .heartFill : .heart, size: CoolinarIconSize.inline)
                             .foregroundStyle(onlyFavorites ? CoolinarTheme.favorite : .primary)
                         Text("Избранное")
                     }
@@ -174,7 +174,7 @@ struct RecipeFilterSortBar: View {
                     let isActive = selectedCookingMethod != nil
                     HStack(spacing: 4) {
                         Text(selectedCookingMethod?.localizedTitle ?? "Способ готовки")
-                        CoolinarIconView(icon: .chevronDown, size: 12)
+                        CoolinarIconView(icon: .chevronDown, size: CoolinarIconSize.micro)
                             .font(.caption2.weight(.semibold))
                     }
                     .font(.subheadline.weight(isActive ? .semibold : .regular))
@@ -214,7 +214,7 @@ struct RecipeFilterSortBar: View {
                     let isActive = selectedDifficulty != nil
                     HStack(spacing: 4) {
                         Text(selectedDifficulty?.localizedTitle ?? "Сложность")
-                        CoolinarIconView(icon: .chevronDown, size: 12)
+                        CoolinarIconView(icon: .chevronDown, size: CoolinarIconSize.micro)
                             .font(.caption2.weight(.semibold))
                     }
                     .font(.subheadline.weight(isActive ? .semibold : .regular))
@@ -238,7 +238,7 @@ struct RecipeFilterSortBar: View {
                             selectedDifficulty = nil
                         }
                     } label: {
-                        Label("Сбросить", image: CoolinarIcon.closeCircle.rawValue)
+                        CoolinarLabel("Сбросить", icon: .closeCircle, size: CoolinarIconSize.inline, spacing: 4)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 10)
@@ -349,11 +349,15 @@ struct RecipeCategoryDetailView: View {
                 )
 
                 if displayedItems.isEmpty {
-                    ContentUnavailableView(
-                        emptyTitle,
-                        systemImage: "book.closed",
-                        description: Text("Нажмите «+», чтобы добавить рецепт в категорию «\(category.localizedTitle)».")
-                    )
+                    ContentUnavailableView {
+                        VStack(spacing: 12) {
+                            CoolinarIconView(icon: .tabRecipes, size: CoolinarIconSize.empty)
+                                .foregroundStyle(.secondary)
+                            Text(emptyTitle)
+                        }
+                    } description: {
+                        Text("Нажмите «+», чтобы добавить рецепт в категорию «\(category.localizedTitle)».")
+                    }
                     .padding(.top, 48)
                 } else if layoutMode == .grid {
                     LazyVGrid(
@@ -412,7 +416,7 @@ struct RecipeCategoryDetailView: View {
                         layoutModeRaw = (layoutMode == .list ? RecipesLayoutMode.grid : RecipesLayoutMode.list).rawValue
                     }
                 } label: {
-                    Image(systemName: layoutMode == .list ? "square.grid.2x2" : "list.bullet")
+                    CoolinarIconView(icon: layoutMode == .list ? .grid : .list, size: CoolinarIconSize.toolbar)
                         .foregroundStyle(.primary)
                 }
                 .accessibilityLabel(layoutMode == .list ? "Вид плиткой" : "Вид списком")
@@ -430,10 +434,10 @@ struct RecipeCategoryDetailView: View {
                     Button {
                         isShowingImportTextSheet = true
                     } label: {
-                        Label("Импортировать из текста", systemImage: "doc.on.clipboard")
+                        Label("Импортировать из текста", image: CoolinarIcon.clipboard.rawValue)
                     }
                 } label: {
-                    CoolinarIconView(icon: .plus, size: 18)
+                    CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                         .foregroundStyle(.primary)
                 }
             }
@@ -483,7 +487,7 @@ struct RecipeCategoryDetailView: View {
         } label: {
             Label(
                 recipe.isFavorite ? "Убрать из избранного" : "В избранное",
-                systemImage: recipe.isFavorite ? "heart.slash" : "heart"
+                image: recipe.isFavorite ? CoolinarIcon.heartSlash.rawValue : CoolinarIcon.heart.rawValue
             )
         }
 

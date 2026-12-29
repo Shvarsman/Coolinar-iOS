@@ -105,8 +105,7 @@ struct RecipeDifficultyCard: View {
                                 onSelect(level)
                             }
                         } label: {
-                            Image(systemName: isFilled ? "star.fill" : "star")
-                                .font(.title2)
+                            CoolinarIconView(icon: isFilled ? .starFill : .star, size: CoolinarIconSize.toolbar)
                                 .foregroundStyle(isFilled ? CoolinarTheme.warning : Color.secondary.opacity(0.35))
                                 .scaleEffect(isFilled ? 1.05 : 1.0)
                                 .frame(width: 36, height: 36)
@@ -115,8 +114,7 @@ struct RecipeDifficultyCard: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel(level.localizedTitle)
                     } else {
-                        Image(systemName: isFilled ? "star.fill" : "star")
-                            .font(.title3)
+                        CoolinarIconView(icon: isFilled ? .starFill : .star, size: CoolinarIconSize.control)
                             .foregroundStyle(isFilled ? CoolinarTheme.warning : Color.secondary.opacity(0.35))
                     }
                 }

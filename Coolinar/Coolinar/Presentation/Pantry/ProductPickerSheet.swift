@@ -68,7 +68,7 @@ struct ProductPickerSheet: View {
                             customName = searchText
                             isCreatingCustom = true
                         } label: {
-                            CoolinarIconView(icon: .plus, size: 18)
+                            CoolinarIconView(icon: .plus, size: CoolinarIconSize.toolbar)
                         }
                         .accessibilityLabel("Создать свой продукт")
                     }

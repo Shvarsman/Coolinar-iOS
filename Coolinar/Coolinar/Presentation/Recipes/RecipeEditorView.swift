@@ -297,7 +297,7 @@ struct RecipeEditorView: View {
 
                     HStack(spacing: 8) {
                         PhotosPicker(selection: $coverPickerItem, matching: .images) {
-                            CoolinarIconView(icon: .photo, size: 18)
+                            CoolinarIconView(icon: .photo, size: CoolinarIconSize.control)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 34, height: 34)
@@ -309,7 +309,7 @@ struct RecipeEditorView: View {
                             RecipeImageStorage.deleteImage(at: coverImagePath)
                             self.coverImagePath = nil
                         } label: {
-                            CoolinarIconView(icon: .trash, size: 18)
+                            CoolinarIconView(icon: .trash, size: CoolinarIconSize.control)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 34, height: 34)
@@ -322,7 +322,7 @@ struct RecipeEditorView: View {
             } else {
                 PhotosPicker(selection: $coverPickerItem, matching: .images) {
                     VStack(spacing: 6) {
-                        Image(systemName: "photo.badge.plus")
+                        CoolinarIconView(icon: .photoPlus, size: CoolinarIconSize.control)
                             .font(.title2)
                             .foregroundStyle(.primary)
                         Text("Добавить обложку")
@@ -430,7 +430,7 @@ struct RecipeEditorView: View {
                     Button {
                         baseServings = max(1, baseServings - 1)
                     } label: {
-                        CoolinarIconView(icon: .minus, size: 18)
+                        CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                             .font(.subheadline.weight(.semibold))
                             .frame(width: 32, height: 32)
                             .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -445,7 +445,7 @@ struct RecipeEditorView: View {
                     Button {
                         baseServings = min(20, baseServings + 1)
                     } label: {
-                        CoolinarIconView(icon: .plus, size: 18)
+                        CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                             .font(.subheadline.weight(.semibold))
                             .frame(width: 32, height: 32)
                             .background(CoolinarTheme.accent, in: Circle())
@@ -540,7 +540,7 @@ struct RecipeEditorView: View {
                             Button {
                                 ingredients.removeAll { $0.id == ing.id }
                             } label: {
-                                CoolinarIconView(icon: .closeCircle, size: 16)
+                                CoolinarIconView(icon: .closeCircle, size: CoolinarIconSize.control)
                                     .foregroundStyle(.tertiary)
                             }
                             .buttonStyle(.plain)
@@ -555,7 +555,7 @@ struct RecipeEditorView: View {
             Button {
                 isShowingIngredientPicker = true
             } label: {
-                Label("Добавить ингредиент", systemImage: "plus.circle.fill")
+                CoolinarLabel("Добавить ингредиент", icon: .plusCircle, size: CoolinarIconSize.control)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .padding(.top, 4)
@@ -595,7 +595,7 @@ struct RecipeEditorView: View {
                                 isShowingTimerPicker = true
                             } label: {
                                 HStack(spacing: 10) {
-                                    CoolinarIconView(icon: .timer, size: 16)
+                                    CoolinarIconView(icon: .timer, size: CoolinarIconSize.control)
                                         .foregroundStyle(.primary)
                                     Text("Таймер")
                                         .foregroundStyle(.primary)
@@ -673,7 +673,7 @@ struct RecipeEditorView: View {
                     )
                     newStepText = ""
                 } label: {
-                    Image(systemName: "plus.circle.fill")
+                    CoolinarIconView(icon: .plusCircle, size: CoolinarIconSize.toolbar)
                         .font(.title2)
                         .foregroundStyle(
                             newStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -691,7 +691,7 @@ struct RecipeEditorView: View {
                     editingTimerMinutes = 5
                     isShowingTimerPicker = true
                 } label: {
-                    Label("Таймер", image: CoolinarIcon.timer.rawValue)
+                    CoolinarLabel("Таймер", icon: .timer, size: CoolinarIconSize.inline, spacing: 5)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
                         .frame(maxWidth: .infinity)
@@ -705,7 +705,7 @@ struct RecipeEditorView: View {
                     maxSelectionCount: 5,
                     matching: .images
                 ) {
-                    Label("Фото", systemImage: "photo.badge.plus")
+                    CoolinarLabel("Фото", icon: .photoPlus, size: CoolinarIconSize.inline, spacing: 5)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
                         .frame(maxWidth: .infinity)
@@ -726,7 +726,7 @@ struct RecipeEditorView: View {
                     steps.swapAt(index, index - 1)
                     renumberSteps()
                 } label: {
-                    CoolinarIconView(icon: .chevronUp, size: 12)
+                    CoolinarIconView(icon: .chevronUp, size: CoolinarIconSize.micro)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 24, height: 24)
@@ -738,7 +738,7 @@ struct RecipeEditorView: View {
                     steps.swapAt(index, index + 1)
                     renumberSteps()
                 } label: {
-                    CoolinarIconView(icon: .chevronDown, size: 12)
+                    CoolinarIconView(icon: .chevronDown, size: CoolinarIconSize.micro)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 24, height: 24)
@@ -752,7 +752,7 @@ struct RecipeEditorView: View {
                 steps.removeAll { $0.id == stepID }
                 renumberSteps()
             } label: {
-                CoolinarIconView(icon: .closeCircle, size: 16)
+                CoolinarIconView(icon: .closeCircle, size: CoolinarIconSize.control)
                     .foregroundStyle(.tertiary)
             }
             .buttonStyle(.plain)
@@ -766,7 +766,7 @@ struct RecipeEditorView: View {
                     steps.swapAt(index, index - 1)
                     renumberSteps()
                 } label: {
-                    CoolinarIconView(icon: .chevronUp, size: 12)
+                    CoolinarIconView(icon: .chevronUp, size: CoolinarIconSize.micro)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 28, height: 28)
@@ -779,7 +779,7 @@ struct RecipeEditorView: View {
                     steps.swapAt(index, index + 1)
                     renumberSteps()
                 } label: {
-                    CoolinarIconView(icon: .chevronDown, size: 12)
+                    CoolinarIconView(icon: .chevronDown, size: CoolinarIconSize.micro)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 28, height: 28)
@@ -794,7 +794,7 @@ struct RecipeEditorView: View {
                 steps.removeAll { $0.id == stepID }
                 renumberSteps()
             } label: {
-                CoolinarIconView(icon: .close, size: 16)
+                CoolinarIconView(icon: .close, size: CoolinarIconSize.control)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .frame(width: 28, height: 28)
@@ -1031,7 +1031,7 @@ private struct IngredientPickerSheet: View {
                             Button {
                                 quantityValue = max(0, ((quantityValue - stepAmount) * 100).rounded() / 100)
                             } label: {
-                                CoolinarIconView(icon: .minus, size: 18)
+                                CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                                     .font(.title3.weight(.semibold))
                                     .frame(width: 48, height: 48)
                                     .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -1055,7 +1055,7 @@ private struct IngredientPickerSheet: View {
                             Button {
                                 quantityValue = ((quantityValue + stepAmount) * 100).rounded() / 100
                             } label: {
-                                CoolinarIconView(icon: .plus, size: 18)
+                                CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                                     .font(.title3.weight(.semibold))
                                     .frame(width: 48, height: 48)
                                     .background(CoolinarTheme.accent, in: Circle())

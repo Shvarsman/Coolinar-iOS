@@ -31,7 +31,7 @@ struct KitchenCookingMethodPickerSheet: View {
                             selected = (selected == .noCook) ? nil : .noCook
                         }
                     } label: {
-                        Label("Без готовки", image: CoolinarIcon.leaf.rawValue)
+                        CoolinarLabel("Без готовки", icon: .leaf, size: CoolinarIconSize.control)
                             .font(.subheadline.weight(selected == .noCook ? .semibold : .medium))
                             .padding(.horizontal, 14)
                             .padding(.vertical, 9)
@@ -49,7 +49,7 @@ struct KitchenCookingMethodPickerSheet: View {
 
                     if let selected {
                         HStack(spacing: 6) {
-                            CoolinarIconView(icon: .checkmarkCircle, size: 18)
+                            CoolinarIconView(icon: .checkmarkCircle, size: CoolinarIconSize.control)
                                 .foregroundStyle(CoolinarTheme.positive)
                             Text(selected.localizedTitle)
                                 .font(.subheadline.weight(.semibold))

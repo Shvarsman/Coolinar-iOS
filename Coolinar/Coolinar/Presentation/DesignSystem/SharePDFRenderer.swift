@@ -913,7 +913,7 @@ private struct RecipePDFTimerCard: View {
                 Circle()
                     .stroke(Color(red: 0.078, green: 0.078, blue: 0.078), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
 
-                Image(systemName: "timer")
+                CoolinarIconView(icon: .timer, size: CoolinarIconSize.control)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color(red: 0.078, green: 0.078, blue: 0.078))
             }

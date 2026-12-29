@@ -1,12 +1,28 @@
 import SwiftUI
 import UIKit
 
+/// Единая строгая шкала размеров UI-иконок по всему приложению.
+enum CoolinarIconSize {
+    /// Мелкие шевроны и стрелка сортировки внутри чипов и строк.
+    static let micro: CGFloat = 12
+    /// Иконки внутри `caption`-бейджей, звёзд сложности и фильтрующих чипов.
+    static let inline: CGFloat = 14
+    /// Стандартные кнопки, степперы (`−`/`+`), чекбоксы и инлайн-кнопки действий.
+    static let control: CGFloat = 17
+    /// Все кнопки в топ-барах, тулбарах и плавающих кнопках навигации.
+    static let toolbar: CGFloat = 20
+    /// Аватары профиля.
+    static let avatar: CGFloat = 40
+    /// Крупные иконки пустых состояний (`ContentUnavailableView`).
+    static let empty: CGFloat = 42
+}
+
 /// Единый реестр авторских векторных UI-иконок Coolinar в стиле Split-Flat.
 /// Монохромные иконки используют `template`-рендеринг с реальными прозрачными вырезами
 /// (адаптируются к светлой/тёмной теме, цвету поверхности и Hero-фото).
 /// Четыре иконки `*_active` — цветные `original`-ассеты для активной вкладки док-бара.
 enum CoolinarIcon: String, CaseIterable {
-    // Док-бар (неактивные — монохром template, активные — цветной Split-Flat)
+    // Док-бар (24×24: неактивные — монохром template, активные — цветной Split-Flat)
     case tabHome = "ui_tab_home"
     case tabHomeActive = "ui_tab_home_active"
     case tabPantry = "ui_tab_pantry"
@@ -16,20 +32,23 @@ enum CoolinarIcon: String, CaseIterable {
     case tabRecipes = "ui_tab_recipes"
     case tabRecipesActive = "ui_tab_recipes_active"
 
-    // Навигация и действия (монохром template)
+    // Навигация и действия (18×18 intrinsic, монохром template)
     case back = "ui_back"
     case chevronRight = "ui_chevron_right"
     case chevronDown = "ui_chevron_down"
     case chevronUp = "ui_chevron_up"
     case plus = "ui_plus"
+    case plusCircle = "ui_plus_circle"
     case minus = "ui_minus"
     case trash = "ui_trash"
     case edit = "ui_edit"
     case share = "ui_share"
     case heart = "ui_heart"
     case heartFill = "ui_heart_fill"
+    case heartSlash = "ui_heart_slash"
     case checkmark = "ui_checkmark"
     case checkmarkCircle = "ui_checkmark_circle"
+    case circle = "ui_circle"
     case close = "ui_close"
     case closeCircle = "ui_close_circle"
     case search = "ui_search"
@@ -43,10 +62,37 @@ enum CoolinarIcon: String, CaseIterable {
     case sort = "ui_sort"
     case copy = "ui_copy"
     case warning = "ui_warning"
+    case exclamationCircle = "ui_exclamation_circle"
     case sync = "ui_sync"
     case flame = "ui_flame"
     case leaf = "ui_leaf"
     case photo = "ui_photo"
+    case photoPlus = "ui_photo_plus"
+    case camera = "ui_camera"
+    case grid = "ui_grid"
+    case list = "ui_list"
+    case star = "ui_star"
+    case starFill = "ui_star_fill"
+    case docText = "ui_doc_text"
+    case docPDF = "ui_doc_pdf"
+    case clipboard = "ui_clipboard"
+    case undo = "ui_undo"
+    case arrowRightCircle = "ui_arrow_right_circle"
+    case people = "ui_people"
+    case scale = "ui_scale"
+    case bell = "ui_bell"
+    case play = "ui_play"
+    case pause = "ui_pause"
+    case chart = "ui_chart"
+    case cloud = "ui_cloud"
+    case cloudCheck = "ui_cloud_check"
+    case cloudOff = "ui_cloud_off"
+    case key = "ui_key"
+    case signOut = "ui_sign_out"
+    case sparkles = "ui_sparkles"
+    case question = "ui_question"
+    case link = "ui_link"
+    case sealCheck = "ui_seal_check"
 
     var defaultRenderingMode: Image.TemplateRenderingMode {
         switch self {
@@ -71,7 +117,7 @@ enum CoolinarIcon: String, CaseIterable {
 
 struct CoolinarIconView: View {
     let icon: CoolinarIcon
-    var size: CGFloat = 20
+    var size: CGFloat = CoolinarIconSize.control
     var renderingMode: Image.TemplateRenderingMode? = nil
 
     var body: some View {
@@ -80,6 +126,29 @@ struct CoolinarIconView: View {
             .resizable()
             .scaledToFit()
             .frame(width: size, height: size)
+    }
+}
+
+/// Инлайн-лейбл с жёстко контролируемым размером SVG-иконки (`CoolinarIconSize`),
+/// чтобы кнопки и бейджи не растягивались под intrinsic size картинки.
+struct CoolinarLabel: View {
+    let title: String
+    let icon: CoolinarIcon
+    var size: CGFloat = CoolinarIconSize.control
+    var spacing: CGFloat = 6
+
+    init(_ title: String, icon: CoolinarIcon, size: CGFloat = CoolinarIconSize.control, spacing: CGFloat = 6) {
+        self.title = title
+        self.icon = icon
+        self.size = size
+        self.spacing = spacing
+    }
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            CoolinarIconView(icon: icon, size: size)
+            Text(title)
+        }
     }
 }
 

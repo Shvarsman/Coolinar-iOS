@@ -85,7 +85,7 @@ struct MultiRecipeCookingView: View {
                         ProgressView()
                             .tint(CoolinarTheme.accentForeground)
                     } else {
-                        CoolinarIconView(icon: .checkmarkCircle, size: 18)
+                        CoolinarIconView(icon: .checkmarkCircle, size: CoolinarIconSize.control)
                     }
                     Text(finishButtonTitle)
                         .font(.body.weight(.semibold))
@@ -133,7 +133,7 @@ struct MultiRecipeCookingView: View {
                     } label: {
                         HStack(spacing: 6) {
                             if isDone {
-                                CoolinarIconView(icon: .checkmarkCircle, size: 18)
+                                CoolinarIconView(icon: .checkmarkCircle, size: CoolinarIconSize.control)
                                     .font(.caption)
                             }
                             Text(selection.recipe.title)
@@ -197,9 +197,10 @@ private struct RecipeCookingPane: View {
             }
             Spacer()
             Button(action: onToggleDone) {
-                Label(
+                CoolinarLabel(
                     isDone ? "Готово" : "Отметить",
-                    systemImage: isDone ? "checkmark.circle.fill" : "circle"
+                    icon: isDone ? .checkmarkCircle : .circle,
+                    size: CoolinarIconSize.inline
                 )
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(isDone ? Color.white : .primary)

@@ -125,7 +125,7 @@ struct ReceiptScannerSheet: View {
             ScrollView {
                 VStack(spacing: 16) {
                 VStack(spacing: 10) {
-                    CoolinarIconView(icon: .scan, size: 19)
+                    CoolinarIconView(icon: .scan, size: CoolinarIconSize.toolbar)
                         .font(.system(size: 44))
                         .foregroundStyle(.primary)
 
@@ -143,7 +143,7 @@ struct ReceiptScannerSheet: View {
                     Button {
                         isShowingCamera = true
                     } label: {
-                        Label("Сфотографировать чек", systemImage: "camera.fill")
+                        CoolinarLabel("Сфотографировать чек", icon: .camera, size: CoolinarIconSize.control)
                             .font(.body.weight(.semibold))
                             .foregroundStyle(CoolinarTheme.accentForeground)
                             .frame(maxWidth: .infinity)
@@ -162,7 +162,7 @@ struct ReceiptScannerSheet: View {
                     }
 
                     PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                        Label("Выбрать фото из галереи", systemImage: "photo.on.rectangle")
+                        CoolinarLabel("Выбрать фото из галереи", icon: .photoPlus, size: CoolinarIconSize.control)
                             .font(.body.weight(.medium))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
@@ -253,7 +253,7 @@ struct ReceiptScannerSheet: View {
 
                     if let detectedName = draft?.detectedStoreName {
                         HStack {
-                            Image(systemName: "checkmark.seal.fill")
+                            CoolinarIconView(icon: .sealCheck, size: CoolinarIconSize.toolbar)
                                 .foregroundStyle(CoolinarTheme.positive)
                             Text("Определён по чеку: \(detectedName)")
                                 .font(.caption)
@@ -336,7 +336,7 @@ struct ReceiptScannerSheet: View {
                 Button {
                     item.isIncluded.wrappedValue.toggle()
                 } label: {
-                    Image(systemName: current.isIncluded ? "checkmark.circle.fill" : "circle")
+                    CoolinarIconView(icon: current.isIncluded ? .checkmarkCircle : .circle, size: CoolinarIconSize.toolbar)
                         .font(.title3)
                         .foregroundStyle(current.isIncluded ? CoolinarTheme.positive : .secondary)
                 }
@@ -374,14 +374,14 @@ struct ReceiptScannerSheet: View {
                             .font(.subheadline)
                             .foregroundStyle(.primary)
                     } else {
-                        Image(systemName: "link.badge.plus")
+                        CoolinarIconView(icon: .link, size: CoolinarIconSize.control)
                             .foregroundStyle(CoolinarTheme.warning)
                         Text("Выбрать продукт из каталога")
                             .font(.subheadline)
                             .foregroundStyle(CoolinarTheme.warning)
                     }
                     Spacer()
-                    CoolinarIconView(icon: .chevronRight, size: 13)
+                    CoolinarIconView(icon: .chevronRight, size: CoolinarIconSize.micro)
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
@@ -656,7 +656,7 @@ private struct ReceiptItemMatcherSheet: View {
                                     .foregroundStyle(.primary)
                                 Spacer()
                                 if selectedProduct?.id == product.id {
-                                    CoolinarIconView(icon: .checkmark, size: 15)
+                                    CoolinarIconView(icon: .checkmark, size: CoolinarIconSize.inline)
                                         .foregroundStyle(CoolinarTheme.positive)
                                 }
                             }

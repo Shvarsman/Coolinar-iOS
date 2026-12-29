@@ -171,7 +171,11 @@ struct ProductCatalogListView: View {
             if filteredProducts.isEmpty {
                 Section {
                     ContentUnavailableView {
-                        Label("Ничего не найдено", systemImage: "magnifyingglass")
+                        VStack(spacing: 12) {
+                            CoolinarIconView(icon: .search, size: CoolinarIconSize.empty)
+                                .foregroundStyle(.secondary)
+                            Text("Ничего не найдено")
+                        }
                     } description: {
                         Text("Попробуйте изменить поисковый запрос или сбросить фильтры.")
                     } actions: {
@@ -228,10 +232,10 @@ struct ProductCatalogListView: View {
                 } label: {
                     let isActive = sortOption != .byCategory
                     HStack(spacing: 5) {
-                        CoolinarIconView(icon: .sort, size: 12)
+                        CoolinarIconView(icon: .sort, size: CoolinarIconSize.micro)
                         Text(isActive ? sortOption.title : "Сортировка")
                             .font(.subheadline.weight(isActive ? .semibold : .regular))
-                        CoolinarIconView(icon: .chevronDown, size: 10)
+                        CoolinarIconView(icon: .chevronDown, size: CoolinarIconSize.micro)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -271,7 +275,7 @@ struct ProductCatalogListView: View {
                     HStack(spacing: 5) {
                         Text(selectedCategory?.localizedTitle ?? "Категория")
                             .font(.subheadline.weight(isActive ? .semibold : .regular))
-                        CoolinarIconView(icon: .chevronDown, size: 10)
+                        CoolinarIconView(icon: .chevronDown, size: CoolinarIconSize.micro)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -301,7 +305,7 @@ struct ProductCatalogListView: View {
                         resetFilters()
                     } label: {
                         HStack(spacing: 4) {
-                            CoolinarIconView(icon: .closeCircle, size: 13)
+                            CoolinarIconView(icon: .closeCircle, size: CoolinarIconSize.micro)
                             Text("Сбросить")
                                 .font(.subheadline.weight(.medium))
                         }

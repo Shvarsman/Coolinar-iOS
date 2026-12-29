@@ -75,7 +75,7 @@ struct ProfileSettingsView: View {
                     BudgetAnalyticsView(viewModel: viewModel)
                 } label: {
                     HStack {
-                        Label("Бюджет и статистика", systemImage: "chart.bar.fill")
+                        CoolinarLabel("Бюджет и статистика", icon: .chart, size: CoolinarIconSize.control)
                         Spacer()
                         if let limit = viewModel.budgetSummary.limit {
                             Text("\(Int(viewModel.budgetSummary.actualSpent.rounded())) / \(Int(limit.rounded())) \(viewModel.currencySymbol)")
@@ -211,7 +211,7 @@ struct ProfileSettingsView: View {
                     hasCompletedOnboarding = false
                     dismiss()
                 } label: {
-                    Label("Пройти онбординг заново", systemImage: "sparkles.rectangle.stack")
+                    CoolinarLabel("Пройти онбординг заново", icon: .sparkles, size: CoolinarIconSize.control)
                         .foregroundStyle(.primary)
                 }
             } footer: {
@@ -312,7 +312,7 @@ struct ProfileSettingsView: View {
             switch authManager.state {
             case .offline:
                 HStack(spacing: 12) {
-                    CoolinarIconView(icon: .profile, size: 44)
+                    CoolinarIconView(icon: .profile, size: CoolinarIconSize.avatar)
                         .font(.largeTitle)
                         .foregroundStyle(.primary)
                     VStack(alignment: .leading, spacing: 2) {
@@ -328,13 +328,13 @@ struct ProfileSettingsView: View {
                 Button {
                     showAuthSheet = true
                 } label: {
-                    Label("Войти или создать аккаунт", systemImage: "icloud.and.arrow.up")
+                    CoolinarLabel("Войти или создать аккаунт", icon: .cloud, size: CoolinarIconSize.control)
                         .foregroundStyle(.primary)
                 }
 
             case .authenticated(_, let email, let displayName, _, let householdName, let inviteCode):
                 HStack(spacing: 12) {
-                    CoolinarIconView(icon: .profile, size: 44)
+                    CoolinarIconView(icon: .profile, size: CoolinarIconSize.avatar)
                         .font(.largeTitle)
                         .foregroundStyle(.primary)
                     VStack(alignment: .leading, spacing: 2) {
@@ -375,7 +375,7 @@ struct ProfileSettingsView: View {
                 }
 
                 HStack {
-                    Label("Дом: \(householdName)", systemImage: "house.fill")
+                    CoolinarLabel("Дом: \(householdName)", icon: .tabHome, size: CoolinarIconSize.control)
                     Spacer()
                     Button("Изменить") {
                         householdNameDraft = householdName
@@ -387,7 +387,7 @@ struct ProfileSettingsView: View {
 
                 if let inviteCode, !inviteCode.isEmpty {
                     HStack {
-                        Label("Код семьи: \(inviteCode)", systemImage: "key.fill")
+                        CoolinarLabel("Код семьи: \(inviteCode)", icon: .key, size: CoolinarIconSize.control)
                             .font(.subheadline)
                         Spacer()
                         Button(copiedInviteCode ? "Скопировано" : "Копировать") {
@@ -407,14 +407,14 @@ struct ProfileSettingsView: View {
                     inviteCodeDraft = ""
                     showJoinHouseholdAlert = true
                 } label: {
-                    Label("Присоединиться к дому по коду", systemImage: "person.2.badge.key")
+                    CoolinarLabel("Присоединиться к дому по коду", icon: .key, size: CoolinarIconSize.control)
                         .foregroundStyle(.primary)
                 }
 
                 Button(role: .destructive) {
                     showSignOutConfirm = true
                 } label: {
-                    Label("Выйти из аккаунта", systemImage: "rectangle.portrait.and.arrow.right")
+                    CoolinarLabel("Выйти из аккаунта", icon: .signOut, size: CoolinarIconSize.control)
                 }
             }
 
@@ -508,7 +508,7 @@ struct ProfileSettingsView: View {
                         await notificationManager.scheduleTestNotification()
                     }
                 } label: {
-                    Label("Проверить уведомление (через 5 сек)", systemImage: "bell.badge")
+                    CoolinarLabel("Проверить уведомление (через 5 сек)", icon: .bell, size: CoolinarIconSize.control)
                         .foregroundStyle(.primary)
                 }
                 .accessibilityIdentifier("profile.testNotificationButton")
@@ -536,28 +536,28 @@ struct ProfileSettingsView: View {
         switch dependencies.syncEngine.status {
         case .idle:
             if dependencies.syncEngine.hasPendingChanges {
-                Label("Есть несинхронизированные изменения", systemImage: "icloud.and.arrow.up")
+                CoolinarLabel("Есть несинхронизированные изменения", icon: .cloud, size: CoolinarIconSize.inline)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Label("Ожидает синхронизации", systemImage: "icloud")
+                CoolinarLabel("Ожидает синхронизации", icon: .cloud, size: CoolinarIconSize.inline)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         case .syncing:
-            Label("Синхронизация…", image: CoolinarIcon.sync.rawValue)
+            CoolinarLabel("Синхронизация…", icon: .sync, size: CoolinarIconSize.inline)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .synced(let date):
-            Label("Синхронизировано в \(date.formatted(date: .omitted, time: .shortened))", systemImage: "checkmark.icloud.fill")
+            CoolinarLabel("Синхронизировано в \(date.formatted(date: .omitted, time: .shortened))", icon: .cloudCheck, size: CoolinarIconSize.inline)
                 .font(.caption)
                 .foregroundStyle(CoolinarTheme.positive)
         case .offlinePending:
-            Label("Ожидает сети для синхронизации", systemImage: "icloud.slash")
+            CoolinarLabel("Ожидает сети для синхронизации", icon: .cloudOff, size: CoolinarIconSize.inline)
                 .font(.caption)
                 .foregroundStyle(CoolinarTheme.warning)
         case .failed(let message):
-            Label(message, systemImage: "exclamationmark.icloud")
+            CoolinarLabel(message, icon: .cloudOff, size: CoolinarIconSize.inline)
                 .font(.caption)
                 .foregroundStyle(CoolinarTheme.destructive)
                 .lineLimit(2)
