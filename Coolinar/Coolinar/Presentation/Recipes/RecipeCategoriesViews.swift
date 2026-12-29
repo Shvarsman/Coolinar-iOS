@@ -286,6 +286,7 @@ struct RecipeCategoriesGridView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Категории")
         .navigationBarTitleDisplayMode(.inline)
+        .coolinarBackButton()
         .toolbarVisibility(.hidden, for: .tabBar)
         .navigationDestination(item: $selectedCategory) { category in
             RecipeCategoryDetailView(category: category, viewModel: viewModel)
@@ -407,6 +408,7 @@ struct RecipeCategoryDetailView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle(category.localizedTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .coolinarBackButton()
         .toolbarVisibility(.hidden, for: .tabBar)
         .searchable(text: $searchText, prompt: "Поиск в категории...")
         .toolbar {
@@ -437,7 +439,7 @@ struct RecipeCategoryDetailView: View {
                         Label("Импортировать из текста", image: CoolinarIcon.clipboard.rawValue)
                     }
                 } label: {
-                    CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
+                    CoolinarIconView(icon: .plus, size: CoolinarIconSize.toolbar)
                         .foregroundStyle(.primary)
                 }
             }

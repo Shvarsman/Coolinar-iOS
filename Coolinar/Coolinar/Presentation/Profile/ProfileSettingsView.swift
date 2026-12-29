@@ -226,6 +226,7 @@ struct ProfileSettingsView: View {
         }
         .navigationTitle("Профиль")
         .navigationBarTitleDisplayMode(.inline)
+        .coolinarBackButton()
         .toolbarVisibility(.hidden, for: .tabBar)
         .coolinarKeyboardDismissable()
         .onDisappear {

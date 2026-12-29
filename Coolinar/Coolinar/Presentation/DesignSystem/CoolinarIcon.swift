@@ -4,15 +4,15 @@ import UIKit
 /// Единая строгая шкала размеров UI-иконок по всему приложению.
 enum CoolinarIconSize {
     /// Мелкие шевроны и стрелка сортировки внутри чипов и строк.
-    static let micro: CGFloat = 12
+    static let micro: CGFloat = 11
     /// Иконки внутри `caption`-бейджей, звёзд сложности и фильтрующих чипов.
     static let inline: CGFloat = 14
     /// Стандартные кнопки, степперы (`−`/`+`), чекбоксы и инлайн-кнопки действий.
     static let control: CGFloat = 17
     /// Все кнопки в топ-барах, тулбарах и плавающих кнопках навигации.
-    static let toolbar: CGFloat = 20
+    static let toolbar: CGFloat = 21
     /// Строки меню и настроек в `Form` / `List`.
-    static let listRow: CGFloat = 21
+    static let listRow: CGFloat = 20
     /// Аватары профиля.
     static let avatar: CGFloat = 46
     /// Крупные иконки пустых состояний (`ContentUnavailableView`).
@@ -170,5 +170,89 @@ struct CoolinarLabel: View {
 extension Image {
     init(coolinar icon: CoolinarIcon) {
         self.init(icon.rawValue)
+    }
+}
+
+/// Заменяет системную кнопку «Назад» (которую iOS 26+ Liquid Glass рисует поверх `backIndicatorImage`)
+/// на авторскую Split-Flat иконку `ui_back` с полным сохранением нативного swipe-back.
+private struct CoolinarBackButtonModifier: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    let color: Color
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(true)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        CoolinarIconView(icon: .back, size: CoolinarIconSize.toolbar)
+                            .foregroundStyle(color)
+                    }
+                    .accessibilityLabel("Назад")
+                }
+            }
+            .background(CoolinarSwipeBackEnabler())
+    }
+}
+
+private struct CoolinarSwipeBackEnabler: UIViewControllerRepresentable {
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIViewController(context: Context) -> Controller {
+        let controller = Controller()
+        controller.coordinator = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: Controller, context: Context) {
+        uiViewController.coordinator = context.coordinator
+        uiViewController.enableSwipeBack()
+    }
+
+    final class Controller: UIViewController {
+        weak var coordinator: Coordinator?
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            enableSwipeBack()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            enableSwipeBack()
+        }
+
+        func enableSwipeBack() {
+            guard let nav = navigationController else { return }
+            coordinator?.navigationController = nav
+            nav.interactivePopGestureRecognizer?.isEnabled = true
+            nav.interactivePopGestureRecognizer?.delegate = coordinator
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var navigationController: UINavigationController?
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let nav = navigationController else { return false }
+            return nav.viewControllers.count > 1
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            false
+        }
+    }
+}
+
+extension View {
+    func coolinarBackButton(color: Color = .primary) -> some View {
+        modifier(CoolinarBackButtonModifier(color: color))
     }
 }

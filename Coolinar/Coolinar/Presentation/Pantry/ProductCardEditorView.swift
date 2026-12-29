@@ -849,6 +849,7 @@ struct ProductCardEditorView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .coolinarBackButton()
         .toolbarVisibility(.hidden, for: .tabBar)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {

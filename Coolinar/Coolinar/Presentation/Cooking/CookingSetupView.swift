@@ -60,6 +60,7 @@ struct CookingSetupView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Выбор блюд")
         .navigationBarTitleDisplayMode(.inline)
+        .coolinarBackButton()
         .safeAreaInset(edge: .bottom) {
             if !selectedSelections.isEmpty {
                 Button {

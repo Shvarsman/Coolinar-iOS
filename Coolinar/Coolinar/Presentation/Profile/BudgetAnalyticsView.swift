@@ -20,6 +20,7 @@ struct BudgetAnalyticsView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Бюджет и статистика")
         .navigationBarTitleDisplayMode(.inline)
+        .coolinarBackButton()
         .toolbarVisibility(.hidden, for: .tabBar)
         .task {
             await viewModel.load()
