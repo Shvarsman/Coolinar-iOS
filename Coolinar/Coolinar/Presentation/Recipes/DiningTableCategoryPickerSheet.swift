@@ -521,10 +521,10 @@ private struct DiningTableFlatScene: View {
                 }
                 .padding(.bottom, labelBand)
 
-                // Компактный Г-образный кран, закреплённый прямо НА правой части полки
+                // Г-образный кран (полная высота 68pt, укороченный горизонтальный вылет)
                 ShelfMountedFaucetView(isActive: isSelected)
-                    .frame(height: 60)
-                    .padding(.bottom, labelBand + shelfEdgeHeight + 5)
+                    .frame(height: 68)
+                    .padding(.bottom, labelBand + shelfEdgeHeight + 6)
                     .allowsHitTesting(false)
 
                 // Стакан прямо под носиком крана + подпись под полкой
@@ -1296,8 +1296,8 @@ private struct ShelfMountedFaucetView: View {
 
     var body: some View {
         Canvas { context, size in
-            let baseX = size.width * 0.72
             let spoutX = size.width * 0.5 - 6
+            let baseX = min(size.width - 16, spoutX + 34)
             let baseY = size.height - 2
             let topY: CGFloat = 6
             let radius: CGFloat = 9
