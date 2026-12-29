@@ -2,6 +2,21 @@ import SwiftUI
 import UIKit
 
 enum RecipePrepTimeFormatter {
+    static func formatted(_ minutes: Int?) -> String {
+        guard let minutes, minutes > 0 else {
+            return "—"
+        }
+        if minutes < 60 {
+            return "\(minutes) мин"
+        }
+        let h = minutes / 60
+        let m = minutes % 60
+        if m == 0 {
+            return "\(h) ч"
+        }
+        return "\(h)ч \(m)мин"
+    }
+
     static func displayParts(for minutes: Int?) -> (main: String, unit: String) {
         guard let minutes, minutes > 0 else {
             return ("—", "не указано")
@@ -14,7 +29,7 @@ enum RecipePrepTimeFormatter {
         if m == 0 {
             return ("\(h)", h == 1 ? "час" : (h < 5 ? "часа" : "часов"))
         }
-        return (String(format: "%d:%02d", h, m), "ч : мин")
+        return ("\(h)ч \(m)мин", "")
     }
 }
 

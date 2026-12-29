@@ -90,8 +90,8 @@ struct NutritionSummaryCard: View {
     }
 
     private var standardHeader: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title.uppercased())
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.primary)
@@ -119,7 +119,7 @@ struct NutritionSummaryCard: View {
     }
 
     private func limitHeader(limit: Double) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title.uppercased())
                     .font(.caption.weight(.semibold))

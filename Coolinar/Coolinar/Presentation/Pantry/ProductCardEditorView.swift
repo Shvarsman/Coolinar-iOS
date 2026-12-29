@@ -622,6 +622,7 @@ struct ProductCardEditorView: View {
                 onContentHeightChange?(newHeight)
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .onChange(of: focusedField) { _, newField in
             guard let newField else { return }
             Task {
@@ -636,31 +637,48 @@ struct ProductCardEditorView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 Divider()
-                Button {
-                    let pricePerStandard = Double(standardUnitPriceText.replacingOccurrences(of: ",", with: "."))
-                    let pricePerBase: Double? = pricePerStandard.map { val in
-                        product.baseUnit == .piece ? val : val / 1000.0
+                HStack(spacing: 10) {
+                    Button {
+                        let pricePerStandard = Double(standardUnitPriceText.replacingOccurrences(of: ",", with: "."))
+                        let pricePerBase: Double? = pricePerStandard.map { val in
+                            product.baseUnit == .piece ? val : val / 1000.0
+                        }
+                        Task {
+                            await onSave(
+                                selectedVariantID,
+                                quantityValue,
+                                selectedUnit,
+                                pricePerBase,
+                                selectedPriceStoreID,
+                                hasExpiration ? expirationDate : nil
+                            )
+                        }
+                    } label: {
+                        Text(primaryButtonTitle)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(CoolinarTheme.accentForeground)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(CoolinarTheme.accent, in: Capsule())
                     }
-                    Task {
-                        await onSave(
-                            selectedVariantID,
-                            quantityValue,
-                            selectedUnit,
-                            pricePerBase,
-                            selectedPriceStoreID,
-                            hasExpiration ? expirationDate : nil
-                        )
-                    }
-                } label: {
-                    Text(primaryButtonTitle)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
-                        .frame(maxWidth: .infinity)
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("productCard.saveButton")
+
+                    if focusedField != nil {
+                        Button("Готово") {
+                            focusedField = nil
+                            CoolinarKeyboard.dismiss()
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 14)
                         .padding(.vertical, 14)
-                        .background(CoolinarTheme.accent, in: Capsule())
+                        .background(CoolinarTheme.neutralSoft, in: Capsule())
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .accessibilityIdentifier("productCard.keyboardDoneButton")
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("productCard.saveButton")
+                .animation(.snappy(duration: 0.2), value: focusedField != nil)
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
                 .padding(.bottom, 10)

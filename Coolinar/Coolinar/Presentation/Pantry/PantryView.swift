@@ -157,6 +157,7 @@ struct PantryView: View {
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
                     }
+                    .listSectionMargins(.horizontal, 0)
                 }
 
                 if viewModel.groupedFridgeProducts.isEmpty {
@@ -291,7 +292,7 @@ struct PantryView: View {
                     }
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 16)
             .padding(.vertical, 4)
         }
     }
@@ -463,7 +464,7 @@ private struct ProductDetailSheet: View {
             .id(item.id)
             .animation(nil, value: item.id)
             .navigationBarTitleDisplayMode(.inline)
-            .coolinarKeyboardDismissable()
+            .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") { dismiss() }

@@ -777,12 +777,15 @@ private struct RecipePDFBentoGrid: View {
                         Text(timeParts.main)
                             .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
                             .foregroundStyle(recipe.prepTimeMinutes == nil ? .secondary : .primary)
-                        if recipe.prepTimeMinutes != nil {
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                        if recipe.prepTimeMinutes != nil && !timeParts.unit.isEmpty {
                             Text(timeParts.unit)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    .lineLimit(1)
                 }
 
                 RecipeBentoTile(title: "Порции", subtitle: "Количество порций") {
@@ -810,17 +813,7 @@ private struct RecipePDFIngredientsCard: View {
                 .font(.headline)
                 .foregroundStyle(.primary)
 
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                if index == 0 || rows[index - 1].category != row.category {
-                    if index > 0 {
-                        Divider()
-                            .padding(.vertical, 2)
-                    }
-                    Text(row.category.localizedTitle)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-
+            ForEach(rows) { row in
                 HStack(spacing: 12) {
                     ProductIconView(iconName: row.iconName, category: row.category, size: 30)
 

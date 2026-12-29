@@ -86,7 +86,7 @@ struct ProductPickerSheet: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .coolinarKeyboardDismissable()
+            .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(selectedProduct != nil || isCreatingCustom ? "Назад" : "Закрыть") {
@@ -141,6 +141,7 @@ struct ProductPickerSheet: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
+            .listSectionMargins(.horizontal, 0)
 
             Section {
                 ForEach(filteredProducts) { product in
@@ -287,6 +288,7 @@ struct ProductPickerSheet: View {
                 .tint(CoolinarTheme.accent)
             }
         }
+        .coolinarKeyboardDismissable()
     }
 
     private func customMacroRow(title: String, placeholder: String, text: Binding<String>, field: CustomField, labelColor: Color = .primary) -> some View {

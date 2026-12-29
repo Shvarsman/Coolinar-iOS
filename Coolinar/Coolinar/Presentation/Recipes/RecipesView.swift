@@ -362,7 +362,7 @@ struct RecipeListCard: View {
 
     private var metaSummary: String {
         if let time = item.recipe.prepTimeMinutes {
-            return "\(item.recipe.category.localizedTitle) • \(time) мин"
+            return "\(item.recipe.category.localizedTitle) • \(RecipePrepTimeFormatter.formatted(time))"
         }
         return "\(item.recipe.category.localizedTitle) • \(item.recipe.difficulty.localizedTitle)"
     }
@@ -410,7 +410,7 @@ struct RecipeGridCard: View {
 
                 HStack(spacing: 4) {
                     if let time = item.recipe.prepTimeMinutes {
-                        Label("\(time) мин", systemImage: "clock")
+                        Label(RecipePrepTimeFormatter.formatted(time), systemImage: "clock")
                             .lineLimit(1)
                     } else {
                         Text(item.recipe.difficulty.localizedTitle)

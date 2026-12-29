@@ -402,12 +402,15 @@ struct RecipeEditorView: View {
                         Text(timeParts.main)
                             .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
                             .foregroundStyle(prepTimeMinutes == nil ? .secondary : .primary)
-                        if prepTimeMinutes != nil {
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                        if prepTimeMinutes != nil && !timeParts.unit.isEmpty {
                             Text(timeParts.unit)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    .lineLimit(1)
                 }
             }
             .buttonStyle(.plain)
@@ -446,7 +449,7 @@ struct RecipeEditorView: View {
 
     private var ingredientsCard: some View {
         let visibleIngredients = ingredients.filter { productsByID[$0.productID] != nil }
-        let groups = Recipe.groupIngredientsByCategory(visibleIngredients, productsByID: productsByID)
+        let sortedIngredients = Recipe.sortedIngredientsByCategory(visibleIngredients, productsByID: productsByID)
         let previewRecipe = Recipe(
             householdID: householdID,
             title: title,
@@ -480,68 +483,60 @@ struct RecipeEditorView: View {
                 )
             }
 
-            if groups.isEmpty {
+            if sortedIngredients.isEmpty {
                 Text("Добавьте продукты, которые нужны для рецепта")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(Array(groups.enumerated()), id: \.element.id) { groupIndex, group in
-                    Text(group.category.localizedTitle)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.top, groupIndex > 0 ? 4 : 0)
-
-                    ForEach(Array(group.ingredients.enumerated()), id: \.element.id) { itemIndex, ing in
-                        if let product = productsByID[ing.productID] {
-                            let variant = ing.variantID.flatMap { variantsByID[$0] }
-                            HStack(spacing: 10) {
-                                Button {
-                                    editingIngredient = ing
-                                } label: {
-                                    HStack(spacing: 10) {
-                                        ProductIconView(iconName: product.iconName, category: product.category, size: 30)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(variant.map { "\(product.name) · \($0.name)" } ?? product.name)
-                                                .font(.body)
-                                                .foregroundStyle(.primary)
-                                                .multilineTextAlignment(.leading)
-                                            if ing.isOptional {
-                                                Text("Опционально")
-                                                    .font(.caption)
-                                                    .foregroundStyle(.secondary)
-                                            }
+                ForEach(Array(sortedIngredients.enumerated()), id: \.element.id) { itemIndex, ing in
+                    if let product = productsByID[ing.productID] {
+                        let variant = ing.variantID.flatMap { variantsByID[$0] }
+                        HStack(spacing: 10) {
+                            Button {
+                                editingIngredient = ing
+                            } label: {
+                                HStack(spacing: 10) {
+                                    ProductIconView(iconName: product.iconName, category: product.category, size: 30)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(variant.map { "\(product.name) · \($0.name)" } ?? product.name)
+                                            .font(.body)
+                                            .foregroundStyle(.primary)
+                                            .multilineTextAlignment(.leading)
+                                        if ing.isOptional {
+                                            Text("Опционально")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
                                         }
-                                        Spacer(minLength: 8)
-                                        Text(
-                                            UnitConverter.formatIngredientQuantity(
-                                                quantity: ing.quantity,
-                                                unit: ing.unit,
-                                                baseUnit: product.baseUnit,
-                                                gramsPerPiece: product.gramsPerPiece,
-                                                gramsPerPackage: product.gramsPerPackage
-                                            )
-                                        )
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                            .multilineTextAlignment(.trailing)
                                     }
-                                    .contentShape(Rectangle())
+                                    Spacer(minLength: 8)
+                                    Text(
+                                        UnitConverter.formatIngredientQuantity(
+                                            quantity: ing.quantity,
+                                            unit: ing.unit,
+                                            baseUnit: product.baseUnit,
+                                            gramsPerPiece: product.gramsPerPiece,
+                                            gramsPerPackage: product.gramsPerPackage
+                                        )
+                                    )
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.trailing)
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("recipeEditor.ingredientRow.\(product.name)")
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("recipeEditor.ingredientRow.\(product.name)")
 
-                                Button {
-                                    ingredients.removeAll { $0.id == ing.id }
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .buttonStyle(.plain)
+                            Button {
+                                ingredients.removeAll { $0.id == ing.id }
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.tertiary)
                             }
-                            let isLastOverall = groupIndex == groups.count - 1 && itemIndex == group.ingredients.count - 1
-                            if !isLastOverall {
-                                Divider()
-                            }
+                            .buttonStyle(.plain)
+                        }
+                        if itemIndex < sortedIngredients.count - 1 {
+                            Divider()
                         }
                     }
                 }
