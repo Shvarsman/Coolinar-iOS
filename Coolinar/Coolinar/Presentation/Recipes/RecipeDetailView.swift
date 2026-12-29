@@ -208,13 +208,6 @@ struct RecipeDetailView: View {
                         .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.favorite : toolbarIconColor)
                 }
             }
-
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Изменить") {
-                    isShowingEditor = true
-                }
-                .foregroundStyle(toolbarIconColor)
-            }
         }
         .sheet(isPresented: $isShowingAddToMenuSheet) {
             AddRecipeToMenuSheet(
@@ -481,18 +474,33 @@ struct RecipeDetailView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button {
-                isShowingAddToMenuSheet = true
-            } label: {
-                Label("Добавить в меню", systemImage: "calendar.badge.plus")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(CoolinarTheme.accentForeground)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(CoolinarTheme.accent, in: Capsule())
+            HStack(spacing: 10) {
+                Button {
+                    isShowingAddToMenuSheet = true
+                } label: {
+                    Label("Добавить в меню", systemImage: "calendar.badge.plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(CoolinarTheme.accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("recipeDetail.addToMenuButton")
+
+                Button {
+                    isShowingEditor = true
+                } label: {
+                    Label("Изменить", systemImage: "pencil")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(CoolinarTheme.neutralSoft, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("recipeDetail.editButton")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("recipeDetail.addToMenuButton")
         }
         .padding(.horizontal, 16)
         .padding(.top, cornerRadius > 0 ? 18 : 10)
