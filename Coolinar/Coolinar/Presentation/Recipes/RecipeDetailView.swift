@@ -25,11 +25,13 @@ struct RecipeDetailView: View {
 
     private let heroBelowBarHeight: CGFloat = 190
     private let heroSheetOverlap: CGFloat = 24
-    private var maxHeroCollapse: CGFloat { heroBelowBarHeight - heroSheetOverlap }
+    private var heroClearDistance: CGFloat { hasCoverImage ? (heroBelowBarHeight - heroSheetOverlap) : 0 }
+    private var maxCollapseDistance: CGFloat { heroClearDistance + titleBlockHeight }
 
     @State private var selectedServings: Int
     @State private var selectedTab: RecipeDetailTab = .overview
-    @State private var stickyHeaderHeight: CGFloat = 148
+    @State private var titleBlockHeight: CGFloat = 104
+    @State private var tabBarHeight: CGFloat = 42
     @State private var heroCollapseOffset: CGFloat = 0
     @State private var heroPullDown: CGFloat = 0
     @State private var tabScrollOffsets: [RecipeDetailTab: CGFloat] = [
@@ -93,7 +95,7 @@ struct RecipeDetailView: View {
 
     private var heroCollapseProgress: CGFloat {
         guard hasCoverImage else { return 1 }
-        return min(1, max(0, heroCollapseOffset / max(1, maxHeroCollapse)))
+        return min(1, max(0, heroCollapseOffset / max(1, heroClearDistance)))
     }
 
     private var isNavBarOpaque: Bool {
@@ -105,18 +107,16 @@ struct RecipeDetailView: View {
         return Double(min(1, max(0, (heroCollapseProgress - 0.55) / 0.45)))
     }
 
+    private var isTitleInNavBar: Bool {
+        heroCollapseOffset >= heroClearDistance + 24
+    }
+
     private var toolbarIconColor: Color {
         isNavBarOpaque ? .primary : .white
     }
 
     var body: some View {
-        Group {
-            if hasCoverImage, let coverPath = currentRecipe.imagePath {
-                heroLayout(coverPath: coverPath)
-            } else {
-                compactLayout
-            }
-        }
+        unifiedLayout(coverPath: hasCoverImage ? currentRecipe.imagePath : nil)
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
@@ -140,8 +140,8 @@ struct RecipeDetailView: View {
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .opacity(hasCoverImage && isNavBarOpaque ? 1 : 0)
-                    .animation(.easeInOut(duration: 0.18), value: isNavBarOpaque)
+                    .opacity(isTitleInNavBar ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.18), value: isTitleInNavBar)
             }
 
             ToolbarItem(placement: .topBarTrailing) {
@@ -313,122 +313,104 @@ struct RecipeDetailView: View {
         .background(CoolinarTheme.warmBackground)
     }
 
-    private var compactLayout: some View {
-        VStack(spacing: 0) {
-            headerBlock(cornerRadius: 0)
-            tabBar
-
-            TabView(selection: $selectedTab) {
-                ScrollView {
-                    overviewTabContent
-                        .padding()
-                }
-                .tag(RecipeDetailTab.overview)
-
-                ScrollView {
-                    ingredientsTabContent
-                        .padding()
-                }
-                .tag(RecipeDetailTab.ingredients)
-
-                ScrollView {
-                    stepsTabContent
-                        .padding()
-                }
-                .tag(RecipeDetailTab.steps)
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .animation(.snappy(duration: 0.25), value: selectedTab)
-        }
-    }
-
-    private func heroLayout(coverPath: String) -> some View {
+    private func unifiedLayout(coverPath: String?) -> some View {
         GeometryReader { rootGeo in
             let topBarHeight = max(0, rootGeo.frame(in: .global).minY)
-            let headerCornerRadius = heroSheetOverlap * (1 - heroCollapseProgress)
-            let headerOffsetY = maxHeroCollapse - heroCollapseOffset + heroPullDown
+            let headerCornerRadius = coverPath != nil ? heroSheetOverlap * (1 - heroCollapseProgress) : 0
+            let headerOffsetY = heroClearDistance - heroCollapseOffset + heroPullDown
 
             ZStack(alignment: .top) {
-                // Слой 0: Hero-фото под статусбар с верхним градиентом и мягким исчезновением
-                ZStack(alignment: .top) {
-                    RecipeImageView(path: coverPath, contentMode: .fill)
-                        .id("\(coverPath)-\(dependencies.syncEngine.remoteRevision)")
-                        .frame(
-                            width: rootGeo.size.width,
-                            height: topBarHeight + heroBelowBarHeight + heroPullDown
+                // Слой 0: Hero-фото под статусбар (только если есть обложка)
+                if let coverPath {
+                    ZStack(alignment: .top) {
+                        RecipeImageView(path: coverPath, contentMode: .fill)
+                            .id("\(coverPath)-\(dependencies.syncEngine.remoteRevision)")
+                            .frame(
+                                width: rootGeo.size.width,
+                                height: topBarHeight + heroBelowBarHeight + heroPullDown
+                            )
+                            .clipped()
+
+                        LinearGradient(
+                            colors: [
+                                Color.black.opacity(0.48),
+                                Color.black.opacity(0.18),
+                                Color.clear
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
-                        .clipped()
-
-                    LinearGradient(
-                        colors: [
-                            Color.black.opacity(0.48),
-                            Color.black.opacity(0.18),
-                            Color.clear
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(width: rootGeo.size.width, height: topBarHeight + 56)
+                        .frame(width: rootGeo.size.width, height: topBarHeight + 56)
+                    }
+                    .offset(y: -topBarHeight - min(heroCollapseOffset, heroClearDistance) * 0.35)
+                    .opacity(Double(1 - heroCollapseProgress))
+                    .allowsHitTesting(false)
+                    .zIndex(0)
                 }
-                .offset(y: -topBarHeight - heroCollapseOffset * 0.35)
-                .opacity(Double(1 - heroCollapseProgress))
-                .allowsHitTesting(false)
-                .zIndex(0)
 
-                // Слой 1: Пейджер 3 вкладок с общим сворачиваемым спейсером
-                TabView(selection: $selectedTab) {
-                    heroScrollTab(
-                        tab: .overview,
-                        scrollPosition: $overviewScrollPosition,
-                        viewportHeight: rootGeo.size.height
-                    ) {
-                        overviewTabContent
-                    }
-                    .tag(RecipeDetailTab.overview)
+                // Слой 1: Контейнер с обрезкой ровно по нижней границе топбара
+                ZStack(alignment: .top) {
+                    TabView(selection: $selectedTab) {
+                        heroScrollTab(
+                            tab: .overview,
+                            scrollPosition: $overviewScrollPosition,
+                            viewportHeight: rootGeo.size.height
+                        ) {
+                            overviewTabContent
+                        }
+                        .tag(RecipeDetailTab.overview)
 
-                    heroScrollTab(
-                        tab: .ingredients,
-                        scrollPosition: $ingredientsScrollPosition,
-                        viewportHeight: rootGeo.size.height
-                    ) {
-                        ingredientsTabContent
-                    }
-                    .tag(RecipeDetailTab.ingredients)
+                        heroScrollTab(
+                            tab: .ingredients,
+                            scrollPosition: $ingredientsScrollPosition,
+                            viewportHeight: rootGeo.size.height
+                        ) {
+                            ingredientsTabContent
+                        }
+                        .tag(RecipeDetailTab.ingredients)
 
-                    heroScrollTab(
-                        tab: .steps,
-                        scrollPosition: $stepsScrollPosition,
-                        viewportHeight: rootGeo.size.height
-                    ) {
-                        stepsTabContent
+                        heroScrollTab(
+                            tab: .steps,
+                            scrollPosition: $stepsScrollPosition,
+                            viewportHeight: rootGeo.size.height
+                        ) {
+                            stepsTabContent
+                        }
+                        .tag(RecipeDetailTab.steps)
                     }
-                    .tag(RecipeDetailTab.steps)
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .frame(width: rootGeo.size.width, height: rootGeo.size.height)
+
+                    // Название и кнопка «Добавить в меню» прокручиваются вверх под топбар; закрепляется только tabBar
+                    VStack(spacing: 0) {
+                        headerBlock(cornerRadius: headerCornerRadius)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
+                                if newHeight > 0 { titleBlockHeight = newHeight }
+                            }
+
+                        tabBar
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
+                                if newHeight > 0 { tabBarHeight = newHeight }
+                            }
+                    }
+                    .offset(y: headerOffsetY)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .frame(width: rootGeo.size.width, height: rootGeo.size.height)
+                .frame(width: rootGeo.size.width, height: rootGeo.size.height, alignment: .top)
+                .clipped()
                 .zIndex(1)
 
-                // Слой 2: Скруглённая шапка + панель вкладок, синхронно поднимающаяся со скроллом
-                VStack(spacing: 0) {
-                    headerBlock(cornerRadius: headerCornerRadius)
-                    tabBar
+                // Слой 2: Непрозрачная подложка топбара, проявляющаяся при сворачивании шапки
+                if coverPath != nil {
+                    VStack(spacing: 0) {
+                        CoolinarTheme.warmBackground
+                        Divider()
+                    }
+                    .frame(width: rootGeo.size.width, height: topBarHeight)
+                    .offset(y: -topBarHeight)
+                    .opacity(navBarBackdropOpacity)
+                    .allowsHitTesting(false)
+                    .zIndex(2)
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
-                    if newHeight > 0 { stickyHeaderHeight = newHeight }
-                }
-                .offset(y: headerOffsetY)
-                .zIndex(2)
-
-                // Слой 3: Непрозрачная подложка топбара, проявляющаяся при сворачивании шапки
-                VStack(spacing: 0) {
-                    CoolinarTheme.warmBackground
-                    Divider()
-                }
-                .frame(width: rootGeo.size.width, height: topBarHeight)
-                .offset(y: -topBarHeight)
-                .opacity(navBarBackdropOpacity)
-                .allowsHitTesting(false)
-                .zIndex(3)
             }
         }
     }
@@ -439,16 +421,16 @@ struct RecipeDetailView: View {
         viewportHeight: CGFloat,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        ScrollView {
+        ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
                 Color.clear
-                    .frame(height: maxHeroCollapse + stickyHeaderHeight)
+                    .frame(height: maxCollapseDistance + tabBarHeight)
 
                 content()
                     .padding()
                     .frame(
                         maxWidth: .infinity,
-                        minHeight: max(0, viewportHeight - stickyHeaderHeight + 24),
+                        minHeight: max(0, viewportHeight - tabBarHeight + 24),
                         alignment: .top
                     )
                     .background(CoolinarTheme.warmBackground)
@@ -465,21 +447,20 @@ struct RecipeDetailView: View {
     private func handleTabScroll(tab: RecipeDetailTab, offsetY: CGFloat) {
         tabScrollOffsets[tab] = offsetY
         guard tab == selectedTab else { return }
-        heroCollapseOffset = min(maxHeroCollapse, max(0, offsetY))
-        heroPullDown = max(0, -offsetY)
+        heroCollapseOffset = min(maxCollapseDistance, max(0, offsetY))
+        heroPullDown = hasCoverImage ? max(0, -offsetY) : 0
     }
 
     private func syncScrollForTab(_ newTab: RecipeDetailTab) {
-        guard hasCoverImage else { return }
         let currentOffset = tabScrollOffsets[newTab] ?? 0
-        if heroCollapseOffset < maxHeroCollapse {
+        if heroCollapseOffset < maxCollapseDistance {
             if abs(currentOffset - heroCollapseOffset) > 1 {
                 scrollPositionBinding(for: newTab).wrappedValue.scrollTo(y: heroCollapseOffset)
                 tabScrollOffsets[newTab] = heroCollapseOffset
             }
-        } else if currentOffset < maxHeroCollapse {
-            scrollPositionBinding(for: newTab).wrappedValue.scrollTo(y: maxHeroCollapse)
-            tabScrollOffsets[newTab] = maxHeroCollapse
+        } else if currentOffset < maxCollapseDistance {
+            scrollPositionBinding(for: newTab).wrappedValue.scrollTo(y: maxCollapseDistance)
+            tabScrollOffsets[newTab] = maxCollapseDistance
         }
     }
 
