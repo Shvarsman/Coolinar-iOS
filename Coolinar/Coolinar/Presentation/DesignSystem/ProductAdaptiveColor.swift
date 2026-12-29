@@ -55,6 +55,24 @@ enum ProductAdaptiveColor {
         return palette
     }
 
+    static func palette(assetName: String) -> ProductAdaptivePalette {
+        let key = "asset:\(assetName)"
+        if let cached = cache[key] {
+            return cached
+        }
+
+        guard let image = UIImage(named: assetName),
+              let dominant = extractDominantHue(from: image),
+              dominant.saturation >= 0.14 else {
+            cache[key] = .fallback
+            return .fallback
+        }
+
+        let palette = makePalette(hue: dominant.hue, saturation: dominant.saturation)
+        cache[key] = palette
+        return palette
+    }
+
     private static func makePalette(hue: CGFloat, saturation: CGFloat) -> ProductAdaptivePalette {
         let clampedSat = min(max(saturation, 0.18), 0.95)
         let lightTopSat = min(0.28, max(0.12, clampedSat * 0.34))

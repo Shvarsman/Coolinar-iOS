@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "illus_cat_breakfast.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

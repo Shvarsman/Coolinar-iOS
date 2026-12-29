@@ -376,8 +376,12 @@ struct RecipeEditorView: View {
             Button {
                 isShowingCategoryPicker = true
             } label: {
-                RecipeBentoTile(title: "Категория", subtitle: category.localizedTitle) {
-                    DishCategoryIllustration(category: category, isAccent: true)
+                RecipeBentoTile(
+                    title: "Категория",
+                    subtitle: category.localizedTitle,
+                    adaptivePalette: category.adaptivePalette
+                ) {
+                    DishCategoryIllustration(category: category, isAccent: true, size: 64)
                 }
             }
             .buttonStyle(.plain)
@@ -388,10 +392,11 @@ struct RecipeEditorView: View {
                 RecipeBentoTile(
                     title: "Способ готовки",
                     subtitle: cookingMethod?.localizedTitle ?? "Выбрать на кухне",
-                    subtitleColor: cookingMethod == nil ? .secondary : .primary
+                    subtitleColor: cookingMethod == nil ? .secondary : .primary,
+                    adaptivePalette: cookingMethod?.adaptivePalette
                 ) {
                     if let method = cookingMethod {
-                        KitchenApplianceIllustration(method: method, isAccent: true)
+                        KitchenApplianceIllustration(method: method, isAccent: true, size: 64)
                     } else {
                         Text("Не выбран")
                             .font(.subheadline.weight(.medium))

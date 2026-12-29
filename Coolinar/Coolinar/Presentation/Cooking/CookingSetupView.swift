@@ -133,13 +133,9 @@ struct CookingSetupView: View {
                     .frame(width: 50, height: 50)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             } else {
-                ZStack {
-                    CoolinarTheme.neutralSoft
-                    DishCategoryIllustration(category: item.recipe.category, isAccent: true)
-                        .scaleEffect(0.68)
-                }
-                .frame(width: 50, height: 50)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                RecipeCategoryThumbnailPlaceholder(category: item.recipe.category, iconSize: 38)
+                    .frame(width: 50, height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
             VStack(alignment: .leading, spacing: 3) {

@@ -748,17 +748,22 @@ private struct RecipePDFBentoGrid: View {
 
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                RecipeBentoTile(title: "Категория", subtitle: recipe.category.localizedTitle) {
-                    DishCategoryIllustration(category: recipe.category, isAccent: true)
+                RecipeBentoTile(
+                    title: "Категория",
+                    subtitle: recipe.category.localizedTitle,
+                    adaptivePalette: recipe.category.adaptivePalette
+                ) {
+                    DishCategoryIllustration(category: recipe.category, isAccent: true, size: 64)
                 }
 
                 RecipeBentoTile(
                     title: "Способ готовки",
                     subtitle: recipe.cookingMethod?.localizedTitle ?? "Не указан",
-                    subtitleColor: recipe.cookingMethod == nil ? .secondary : .primary
+                    subtitleColor: recipe.cookingMethod == nil ? .secondary : .primary,
+                    adaptivePalette: recipe.cookingMethod?.adaptivePalette
                 ) {
                     if let method = recipe.cookingMethod {
-                        KitchenApplianceIllustration(method: method, isAccent: true)
+                        KitchenApplianceIllustration(method: method, isAccent: true, size: 64)
                     } else {
                         Text("—")
                             .font(.system(size: 30, weight: .bold, design: .rounded))

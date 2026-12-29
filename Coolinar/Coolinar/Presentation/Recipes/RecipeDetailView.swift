@@ -539,17 +539,22 @@ struct RecipeDetailView: View {
             metricsBar
 
             HStack(spacing: 12) {
-                RecipeBentoTile(title: "Категория", subtitle: currentRecipe.category.localizedTitle) {
-                    DishCategoryIllustration(category: currentRecipe.category, isAccent: true)
+                RecipeBentoTile(
+                    title: "Категория",
+                    subtitle: currentRecipe.category.localizedTitle,
+                    adaptivePalette: currentRecipe.category.adaptivePalette
+                ) {
+                    DishCategoryIllustration(category: currentRecipe.category, isAccent: true, size: 64)
                 }
 
                 RecipeBentoTile(
                     title: "Способ готовки",
                     subtitle: currentRecipe.cookingMethod?.localizedTitle ?? "Не указан",
-                    subtitleColor: currentRecipe.cookingMethod == nil ? .secondary : .primary
+                    subtitleColor: currentRecipe.cookingMethod == nil ? .secondary : .primary,
+                    adaptivePalette: currentRecipe.cookingMethod?.adaptivePalette
                 ) {
                     if let method = currentRecipe.cookingMethod {
-                        KitchenApplianceIllustration(method: method, isAccent: true)
+                        KitchenApplianceIllustration(method: method, isAccent: true, size: 64)
                     } else {
                         Text("—")
                             .font(.system(size: 30, weight: .bold, design: .rounded))

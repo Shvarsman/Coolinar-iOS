@@ -621,13 +621,9 @@ struct TodayAndMenuView: View {
                                 .frame(width: 42, height: 42)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         } else {
-                            ZStack {
-                                recipe.category.accentColor.opacity(0.12)
-                                DishCategoryIllustration(category: recipe.category, isAccent: true)
-                                    .scaleEffect(0.55)
-                            }
-                            .frame(width: 42, height: 42)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            RecipeCategoryThumbnailPlaceholder(category: recipe.category, iconSize: 32)
+                                .frame(width: 42, height: 42)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                     } else if let product = item.product {
                         ZStack {
@@ -1062,13 +1058,9 @@ private struct AddMealSlotSheet: View {
                                         .frame(width: 36, height: 36)
                                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 } else {
-                                    ZStack {
-                                        CoolinarTheme.neutralSoft.opacity(0.6)
-                                        DishCategoryIllustration(category: item.recipe.category, isAccent: true)
-                                            .scaleEffect(0.48)
-                                    }
-                                    .frame(width: 36, height: 36)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    RecipeCategoryThumbnailPlaceholder(category: item.recipe.category, iconSize: 26)
+                                        .frame(width: 36, height: 36)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 }
 
                                 VStack(alignment: .leading, spacing: 2) {

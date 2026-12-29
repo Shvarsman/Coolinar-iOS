@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Интерактивный выбор категории блюда на минималистичном flat-столе и верхней полке:
-/// печь (выпечка) + верхняя полка (завтраки, десерты, напитки) и обеденный стол с блюдами.
+/// Интерактивный выбор категории блюда на скандинавском столе и верхней полке
+/// с 3D editorial-миниатюрами.
 struct DiningTableCategoryPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Binding var selected: RecipeCategory
 
     var body: some View {
@@ -26,7 +27,7 @@ struct DiningTableCategoryPickerSheet: View {
 
                 HStack(spacing: 8) {
                     CoolinarIconView(icon: .checkmarkCircle, size: CoolinarIconSize.control)
-                        .foregroundStyle(selected.accentColor)
+                        .foregroundStyle(sectionAccent.accent)
                     Text(selected.localizedTitle)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
@@ -39,10 +40,10 @@ struct DiningTableCategoryPickerSheet: View {
                 } label: {
                     Text("Готово")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(CoolinarTheme.accent, in: Capsule())
+                        .background(sectionAccent.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal)
@@ -62,387 +63,248 @@ struct DiningTableCategoryPickerSheet: View {
     }
 }
 
-// MARK: - Flat Dining Scene
+// MARK: - Scandinavian Dining Scene
 
 private struct DiningTableFlatScene: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
+    @Environment(\.colorScheme) private var colorScheme
     @Binding var selected: RecipeCategory
 
-    private let wallColor = Color(
-        light: Color(red: 0.945, green: 0.953, blue: 0.941),
-        dark: Color(red: 0.118, green: 0.125, blue: 0.118)
+    private let wallTop = Color(
+        light: Color(red: 0.962, green: 0.955, blue: 0.940),
+        dark: Color(red: 0.125, green: 0.122, blue: 0.118)
     )
-    private let shelfColor = Color(
-        light: Color(red: 0.855, green: 0.867, blue: 0.847),
-        dark: Color(red: 0.220, green: 0.231, blue: 0.216)
+    private let wallBottom = Color(
+        light: Color(red: 0.918, green: 0.908, blue: 0.888),
+        dark: Color(red: 0.095, green: 0.093, blue: 0.090)
     )
-    private let tableColor = Color(
-        light: Color(red: 0.906, green: 0.914, blue: 0.898),
-        dark: Color(red: 0.165, green: 0.173, blue: 0.161)
+    private let oakTop = Color(
+        light: Color(red: 0.825, green: 0.720, blue: 0.590),
+        dark: Color(red: 0.365, green: 0.300, blue: 0.235)
+    )
+    private let oakEdge = Color(
+        light: Color(red: 0.690, green: 0.575, blue: 0.440),
+        dark: Color(red: 0.265, green: 0.215, blue: 0.165)
+    )
+    private let tableSurfaceTop = Color(
+        light: Color(red: 0.910, green: 0.855, blue: 0.780),
+        dark: Color(red: 0.235, green: 0.205, blue: 0.175)
+    )
+    private let tableSurfaceBottom = Color(
+        light: Color(red: 0.855, green: 0.785, blue: 0.695),
+        dark: Color(red: 0.175, green: 0.152, blue: 0.130)
     )
     private let borderColor = Color(
-        light: Color(red: 0.808, green: 0.820, blue: 0.796),
-        dark: Color(red: 0.255, green: 0.267, blue: 0.247)
+        light: Color(red: 0.835, green: 0.812, blue: 0.775),
+        dark: Color(red: 0.245, green: 0.235, blue: 0.220)
     )
 
     var body: some View {
         VStack(spacing: 0) {
-            // 1. Верхняя зона: Печь (Выпечка) + Верхняя полка (Завтраки, Десерты, Напитки)
-            HStack(alignment: .bottom, spacing: 12) {
+            // 1. Верхняя зона: Печная полка (Выпечка) + Верхняя полка (Завтраки, Десерты, Напитки)
+            HStack(alignment: .bottom, spacing: 14) {
                 VStack(spacing: 0) {
                     dishButton(.breadBaking, label: "Выпечка")
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(shelfColor)
-                        .frame(height: 8)
+                    woodShelf(width: nil)
                 }
-                .frame(width: 96)
+                .frame(width: 90)
 
                 VStack(spacing: 0) {
-                    HStack(alignment: .bottom, spacing: 8) {
+                    HStack(alignment: .bottom, spacing: 6) {
                         dishButton(.breakfast, label: "Завтраки")
                         dishButton(.desserts, label: "Десерты")
                         dishButton(.drinks, label: "Напитки")
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, 6)
 
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(shelfColor)
-                        .frame(height: 8)
+                    woodShelf(width: nil)
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.top, 28)
+            .padding(.top, 26)
 
-            Spacer(minLength: 20)
+            Spacer(minLength: 18)
 
-            // 2. Обеденный стол
+            // 2. Скандинавский обеденный стол
             VStack(spacing: 0) {
-                VStack(spacing: 22) {
-                    HStack(alignment: .bottom, spacing: 10) {
+                VStack(spacing: 20) {
+                    HStack(alignment: .bottom, spacing: 6) {
                         dishButton(.soups, label: "Супы")
                         dishButton(.mainMeat, label: "Мясо")
                         dishButton(.mainPoultry, label: "Птица")
                         dishButton(.mainFishSeafood, label: "Рыба")
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 10)
 
-                    HStack(alignment: .bottom, spacing: 10) {
+                    HStack(alignment: .bottom, spacing: 6) {
                         dishButton(.saladsAndAppetizers, label: "Салаты")
                         dishButton(.mainVegetarian, label: "Веган")
                         dishButton(.sidesSauces, label: "Гарниры")
                         dishButton(.other, label: "Другое")
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 10)
                 }
-                .padding(.vertical, 20)
+                .padding(.top, 20)
+                .padding(.bottom, 16)
                 .frame(maxWidth: .infinity)
                 .background(
-                    tableColor,
-                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    LinearGradient(
+                        colors: [tableSurfaceTop, tableSurfaceBottom],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .clipShape(
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 24,
+                        bottomLeadingRadius: 4,
+                        bottomTrailingRadius: 4,
+                        topTrailingRadius: 24,
+                        style: .continuous
+                    )
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(borderColor, lineWidth: 1.5)
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 24,
+                        bottomLeadingRadius: 4,
+                        bottomTrailingRadius: 4,
+                        topTrailingRadius: 24,
+                        style: .continuous
+                    )
+                    .stroke(Color.white.opacity(colorScheme == .dark ? 0.08 : 0.45), lineWidth: 1)
                 )
-                .padding(.horizontal, 10)
 
-                // Полноценная столешница и ножки стола с перекладиной
-                ZStack(alignment: .top) {
-                    HStack(spacing: 0) {
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(shelfColor)
-                            .frame(width: 12, height: 76)
-                        Spacer()
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(shelfColor)
-                            .frame(width: 12, height: 76)
-                    }
-                    .padding(.horizontal, 36)
-
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(shelfColor.opacity(0.85))
-                        .frame(height: 6)
-                        .padding(.horizontal, 46)
-                        .padding(.top, 46)
-                }
-
-                // Линия пола
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(borderColor.opacity(0.7))
-                    .frame(height: 3)
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 16)
+                // Передняя дубовая кромка стола
+                LinearGradient(
+                    colors: [oakTop, oakEdge],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 12)
+                .clipShape(
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 2,
+                        bottomLeadingRadius: 10,
+                        bottomTrailingRadius: 10,
+                        topTrailingRadius: 2,
+                        style: .continuous
+                    )
+                )
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.42 : 0.14), radius: 10, y: 6)
             }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 16)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            wallColor,
-            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
-        )
+        .background {
+            ZStack {
+                LinearGradient(
+                    colors: [wallTop, wallBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                RadialGradient(
+                    colors: [Color.white.opacity(colorScheme == .dark ? 0.06 : 0.42), .clear],
+                    center: .top,
+                    startRadius: 10,
+                    endRadius: 320
+                )
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        }
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(borderColor.opacity(0.6), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .stroke(borderColor.opacity(0.65), lineWidth: 1)
         )
+    }
+
+    private func woodShelf(width: CGFloat?) -> some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Color.white.opacity(colorScheme == .dark ? 0.12 : 0.45))
+                .frame(height: 1)
+            LinearGradient(
+                colors: [oakTop, oakEdge],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 9)
+        }
+        .frame(width: width)
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.45 : 0.16), radius: 6, y: 4)
     }
 
     private func dishButton(_ category: RecipeCategory, label: String) -> some View {
         let isSelected = selected == category
+        let glow = category.adaptivePalette.glowColor
 
         return Button {
             withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
                 selected = category
             }
         } label: {
-            VStack(spacing: 6) {
-                DishCategoryIllustration(category: category, isAccent: isSelected)
-                    .frame(height: 54, alignment: .bottom)
+            VStack(spacing: 5) {
+                ZStack {
+                    if isSelected {
+                        Circle()
+                            .fill(glow)
+                            .frame(width: 56, height: 56)
+                            .blur(radius: 12)
+                            .opacity(colorScheme == .dark ? 0.55 : 0.48)
+                    }
+                    DishCategoryIllustration(
+                        category: category,
+                        isAccent: isSelected,
+                        size: 56
+                    )
+                    .scaleEffect(isSelected ? 1.12 : 1.0)
+                    .offset(y: isSelected ? -4 : 0)
+                }
+                .frame(height: 60)
 
                 Text(label)
-                    .font(.system(size: 11, weight: isSelected ? .bold : .medium))
-                    .foregroundStyle(isSelected ? category.accentColor : .secondary)
+                    .font(.system(size: 10, weight: isSelected ? .bold : .medium))
                     .lineLimit(1)
-                    .padding(.horizontal, 6)
+                    .minimumScaleFactor(0.75)
+                    .padding(.horizontal, isSelected ? 7 : 2)
                     .padding(.vertical, 2)
                     .background(
-                        isSelected ? category.accentColor.opacity(0.14) : Color.clear,
+                        isSelected ? sectionAccent.accent : Color.clear,
                         in: Capsule()
                     )
+                    .foregroundStyle(isSelected ? sectionAccent.foreground : .secondary)
             }
             .frame(maxWidth: .infinity)
-            .scaleEffect(isSelected ? 1.09 : 1.0, anchor: .bottom)
-            .opacity(isSelected ? 1.0 : 0.62)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(category.localizedTitle)
     }
 }
 
-/// Переиспользуемая flat-иллюстрация категории блюда для Bento-плиток и карточек рецептов.
+// MARK: - 3D Editorial Dish Miniatures
+
 struct DishCategoryIllustration: View {
     let category: RecipeCategory
-    var isAccent: Bool = true
+    let isAccent: Bool
+    var size: CGFloat = 68
 
-    private let darkBody = Color(
-        light: Color(red: 0.180, green: 0.192, blue: 0.180),
-        dark: Color(red: 0.282, green: 0.294, blue: 0.278)
-    )
-    private let midBody = Color(
-        light: Color(red: 0.322, green: 0.337, blue: 0.318),
-        dark: Color(red: 0.412, green: 0.427, blue: 0.404)
-    )
+    init(category: RecipeCategory, isAccent: Bool = true, size: CGFloat = 68) {
+        self.category = category
+        self.isAccent = isAccent
+        self.size = size
+    }
 
     var body: some View {
-        switch category {
-        case .breakfast:
-            VStack(spacing: 2) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(isAccent ? CoolinarTheme.warning.opacity(0.9) : midBody)
-                        .frame(width: 24, height: 18)
-                        .offset(x: 11, y: -5)
-                        .rotationEffect(.degrees(10))
-
-                    Circle()
-                        .fill(Color.white.opacity(0.94))
-                        .overlay(
-                            Circle()
-                                .stroke(darkBody.opacity(0.2), lineWidth: 1)
-                        )
-                        .frame(width: 24, height: 22)
-                        .offset(x: -7, y: 0)
-
-                    Circle()
-                        .fill(CoolinarTheme.warning)
-                        .frame(width: 10, height: 10)
-                        .offset(x: -6, y: 0)
-                }
-                Capsule().fill(darkBody).frame(width: 50, height: 5)
-            }
-
-        case .breadBaking:
-            ZStack {
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 18,
-                    bottomLeadingRadius: 6,
-                    bottomTrailingRadius: 6,
-                    topTrailingRadius: 18
-                )
-                .fill(isAccent ? CoolinarTheme.favorite : darkBody)
-                .frame(width: 70, height: 50)
-
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 12,
-                    bottomLeadingRadius: 4,
-                    bottomTrailingRadius: 4,
-                    topTrailingRadius: 12
-                )
-                .fill(isAccent ? Color.black.opacity(0.52) : Color.black.opacity(0.35))
-                .frame(width: 48, height: 30)
-                .overlay(alignment: .bottom) {
-                    ZStack {
-                        Capsule()
-                            .fill(CoolinarTheme.warning)
-                            .frame(width: 32, height: 14)
-                        HStack(spacing: 4) {
-                            Capsule().fill(Color.white.opacity(0.55)).frame(width: 2.5, height: 7).rotationEffect(.degrees(20))
-                            Capsule().fill(Color.white.opacity(0.55)).frame(width: 2.5, height: 7).rotationEffect(.degrees(20))
-                        }
-                    }
-                    .padding(.bottom, 4)
-                }
-                .padding(.top, 6)
-            }
-
-        case .desserts:
-            VStack(spacing: 0) {
-                Circle().fill(CoolinarTheme.favorite).frame(width: 7, height: 7)
-                UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 8)
-                    .fill(isAccent ? category.accentColor : midBody)
-                    .frame(width: 36, height: 20)
-                    .overlay(Rectangle().fill(Color.white.opacity(0.3)).frame(height: 3))
-                RoundedRectangle(cornerRadius: 2).fill(darkBody).frame(width: 44, height: 4)
-                Rectangle().fill(darkBody).frame(width: 6, height: 8)
-                Capsule().fill(darkBody).frame(width: 24, height: 4)
-            }
-
-        case .drinks:
-            ZStack(alignment: .topTrailing) {
-                Rectangle()
-                    .fill(CoolinarTheme.warning)
-                    .frame(width: 3, height: 16)
-                    .rotationEffect(.degrees(18))
-                    .offset(x: -4, y: -6)
-
-                UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 8, bottomTrailingRadius: 8, topTrailingRadius: 3)
-                    .fill(isAccent ? category.accentColor : midBody)
-                    .frame(width: 26, height: 34)
-                    .overlay(alignment: .top) {
-                        Circle().fill(Color.white.opacity(0.3)).frame(width: 7, height: 7).padding(.top, 5)
-                    }
-            }
-
-        case .soups:
-            VStack(spacing: 2) {
-                HStack(spacing: 5) {
-                    Capsule().fill(midBody.opacity(0.5)).frame(width: 3, height: 8)
-                    Capsule().fill(midBody.opacity(0.5)).frame(width: 3, height: 10)
-                    Capsule().fill(midBody.opacity(0.5)).frame(width: 3, height: 7)
-                }
-                UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 18, bottomTrailingRadius: 18, topTrailingRadius: 3)
-                    .fill(isAccent ? category.accentColor : darkBody)
-                    .frame(width: 48, height: 22)
-                    .overlay(alignment: .top) {
-                        ZStack {
-                            Capsule()
-                                .fill(Color(
-                                    light: Color(red: 1.0, green: 0.95, blue: 0.84),
-                                    dark: Color(red: 0.98, green: 0.89, blue: 0.70)
-                                ))
-                                .frame(width: 36, height: 4)
-                            Circle()
-                                .fill(CoolinarTheme.positive)
-                                .frame(width: 4, height: 4)
-                        }
-                        .padding(.top, 2)
-                    }
-                Capsule().fill(midBody).frame(width: 34, height: 3)
-            }
-
-        case .mainMeat:
-            VStack(spacing: 2) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isAccent ? category.accentColor : midBody)
-                        .frame(width: 42, height: 22)
-                    HStack(spacing: 6) {
-                        Capsule().fill(darkBody.opacity(0.5)).frame(width: 3, height: 12).rotationEffect(.degrees(25))
-                        Capsule().fill(darkBody.opacity(0.5)).frame(width: 3, height: 12).rotationEffect(.degrees(25))
-                        Capsule().fill(darkBody.opacity(0.5)).frame(width: 3, height: 12).rotationEffect(.degrees(25))
-                    }
-                }
-                Capsule().fill(darkBody).frame(width: 52, height: 5)
-            }
-
-        case .mainPoultry:
-            VStack(spacing: 2) {
-                HStack(spacing: -4) {
-                    Circle()
-                        .fill(isAccent ? CoolinarTheme.warning : midBody)
-                        .frame(width: 24, height: 22)
-                    Capsule()
-                        .fill(Color.white.opacity(0.85))
-                        .frame(width: 16, height: 6)
-                }
-                Capsule().fill(darkBody).frame(width: 50, height: 5)
-            }
-
-        case .mainFishSeafood:
-            VStack(spacing: 2) {
-                HStack(spacing: -2) {
-                    Capsule()
-                        .fill(isAccent ? category.accentColor : midBody)
-                        .frame(width: 36, height: 18)
-                        .overlay(alignment: .leading) {
-                            Circle().fill(Color.white).frame(width: 4, height: 4).padding(.leading, 6)
-                        }
-                    TriangleTail()
-                        .fill(isAccent ? category.accentColor : midBody)
-                        .frame(width: 12, height: 14)
-                }
-                Capsule().fill(darkBody).frame(width: 52, height: 5)
-            }
-
-        case .saladsAndAppetizers:
-            VStack(spacing: -4) {
-                HStack(spacing: 3) {
-                    Circle().fill(CoolinarTheme.positive).frame(width: 13, height: 13)
-                    Circle().fill(CoolinarTheme.favorite).frame(width: 11, height: 11)
-                    Circle().fill(CoolinarTheme.warning).frame(width: 12, height: 12)
-                }
-                UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 16, bottomTrailingRadius: 16, topTrailingRadius: 3)
-                    .fill(isAccent ? category.accentColor : darkBody)
-                    .frame(width: 46, height: 20)
-            }
-
-        case .mainVegetarian:
-            VStack(spacing: -3) {
-                HStack(spacing: 4) {
-                    Capsule().fill(CoolinarTheme.macroCarbs).frame(width: 14, height: 10)
-                    Circle().fill(CoolinarTheme.warning).frame(width: 10, height: 10)
-                }
-                UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 16, bottomTrailingRadius: 16, topTrailingRadius: 3)
-                    .fill(isAccent ? category.accentColor : midBody)
-                    .frame(width: 46, height: 20)
-            }
-
-        case .sidesSauces:
-            HStack(alignment: .bottom, spacing: 4) {
-                UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 2)
-                    .fill(isAccent ? category.accentColor : midBody)
-                    .frame(width: 28, height: 16)
-                UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 8, bottomTrailingRadius: 8, topTrailingRadius: 2)
-                    .fill(CoolinarTheme.favorite)
-                    .frame(width: 16, height: 12)
-            }
-
-        case .other:
-            VStack(spacing: 1) {
-                Circle().fill(darkBody).frame(width: 7, height: 7)
-                UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 22)
-                    .fill(isAccent ? category.accentColor : midBody)
-                    .frame(width: 44, height: 22)
-                Capsule().fill(darkBody).frame(width: 52, height: 5)
-            }
-        }
-    }
-}
-
-private struct TriangleTail: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: 0, y: rect.midY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: 0))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.closeSubpath()
-        return path
+        Image(category.illustrationAssetName)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .opacity(isAccent ? 1.0 : 0.90)
+            .shadow(
+                color: .black.opacity(isAccent ? 0.20 : 0.12),
+                radius: max(2, size * 0.08),
+                y: max(1, size * 0.04)
+            )
     }
 }

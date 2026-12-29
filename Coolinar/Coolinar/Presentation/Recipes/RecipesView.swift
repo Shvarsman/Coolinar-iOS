@@ -284,13 +284,10 @@ struct RecipeListCard: View {
                         .frame(height: 140)
                         .clipped()
                 } else {
-                    ZStack {
-                        item.recipe.category.accentColor.opacity(0.11)
-                        DishCategoryIllustration(category: item.recipe.category, isAccent: true)
-                            .scaleEffect(1.25)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 140)
+                    RecipeCategoryThumbnailPlaceholder(category: item.recipe.category, iconSize: 108)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 140)
+                        .clipped()
                 }
             }
             .frame(maxWidth: .infinity)
@@ -387,12 +384,10 @@ struct RecipeGridCard: View {
                         .frame(height: 118)
                         .clipped()
                 } else {
-                    ZStack {
-                        item.recipe.category.accentColor.opacity(0.11)
-                        DishCategoryIllustration(category: item.recipe.category, isAccent: true)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 118)
+                    RecipeCategoryThumbnailPlaceholder(category: item.recipe.category, iconSize: 88)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 118)
+                        .clipped()
                 }
 
                 Button(action: onToggleFavorite) {
