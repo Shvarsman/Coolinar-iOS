@@ -406,6 +406,7 @@ struct RecipeDetailView: View {
                 }
             }
         }
+        .ignoresSafeArea(edges: .bottom)
     }
 
     private func heroScrollTab<Content: View>(
@@ -420,7 +421,9 @@ struct RecipeDetailView: View {
                     .frame(height: maxCollapseDistance + tabBarHeight)
 
                 content()
-                    .padding()
+                    .padding(.horizontal)
+                    .padding(.top, 16)
+                    .padding(.bottom, 40)
                     .frame(
                         maxWidth: .infinity,
                         minHeight: max(0, viewportHeight - tabBarHeight + 24),
