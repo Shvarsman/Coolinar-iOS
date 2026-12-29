@@ -33,17 +33,32 @@ enum RecipePrepTimeFormatter {
     }
 }
 
+enum RecipeBentoTileStyle {
+    case standard
+    case popOutIcon
+}
+
 /// Единая Bento-плитка для параметров рецепта (2×2 сетка).
 struct RecipeBentoTile<Content: View>: View {
     let title: String
     let subtitle: String
     var subtitleColor: Color = .primary
     var adaptivePalette: ProductAdaptivePalette? = nil
+    var style: RecipeBentoTileStyle = .standard
     @ViewBuilder let content: () -> Content
 
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        switch style {
+        case .standard:
+            standardLayout
+        case .popOutIcon:
+            popOutIconLayout
+        }
+    }
+
+    private var standardLayout: some View {
         VStack(spacing: 6) {
             Text(title.uppercased())
                 .font(.caption2.weight(.semibold))
@@ -67,29 +82,71 @@ struct RecipeBentoTile<Content: View>: View {
         .padding(14)
         .frame(maxWidth: .infinity)
         .frame(height: 136)
-        .background {
-            if let palette = adaptivePalette {
-                ZStack {
-                    LinearGradient(
-                        colors: [palette.topBackground, palette.bottomBackground],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    Circle()
-                        .fill(palette.glowColor)
-                        .frame(width: 110, height: 110)
-                        .blur(radius: 28)
-                        .opacity(colorScheme == .dark ? 0.28 : 0.34)
+        .background { cardBackground }
+    }
+
+    private var popOutIconLayout: some View {
+        ZStack(alignment: .bottom) {
+            // Нижняя карточка (3D-иконка выступает на 50% за её верхний край)
+            VStack(spacing: 0) {
+                Spacer(minLength: 40)
+
+                VStack(spacing: 2) {
+                    Text(title.uppercased())
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .tracking(0.5)
+                        .lineLimit(1)
+
+                    Text(subtitle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(subtitleColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.80)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(palette.glowColor.opacity(colorScheme == .dark ? 0.22 : 0.18), lineWidth: 1)
-                )
-            } else {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(CoolinarTheme.cardSurface)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: 90)
+            .background { cardBackground }
+
+            // Выступающая 3D-миниатюра: 42pt сверху над карточкой, 42pt внутри
+            VStack(spacing: 0) {
+                content()
+                    .frame(width: 84, height: 84, alignment: .center)
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 132)
+    }
+
+    @ViewBuilder
+    private var cardBackground: some View {
+        if let palette = adaptivePalette {
+            ZStack {
+                LinearGradient(
+                    colors: [palette.topBackground, palette.bottomBackground],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                Circle()
+                    .fill(palette.glowColor)
+                    .frame(width: 110, height: 110)
+                    .blur(radius: 28)
+                    .opacity(colorScheme == .dark ? 0.28 : 0.34)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(palette.glowColor.opacity(colorScheme == .dark ? 0.22 : 0.18), lineWidth: 1)
+            )
+        } else {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(CoolinarTheme.cardSurface)
         }
     }
 }

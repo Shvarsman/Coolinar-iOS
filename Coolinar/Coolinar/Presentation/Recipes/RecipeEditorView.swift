@@ -379,9 +379,10 @@ struct RecipeEditorView: View {
                 RecipeBentoTile(
                     title: "Категория",
                     subtitle: category.localizedTitle,
-                    adaptivePalette: category.adaptivePalette
+                    adaptivePalette: category.adaptivePalette,
+                    style: .popOutIcon
                 ) {
-                    DishCategoryIllustration(category: category, isAccent: true, size: 64)
+                    DishCategoryIllustration(category: category, isAccent: true, size: 84)
                 }
             }
             .buttonStyle(.plain)
@@ -393,14 +394,19 @@ struct RecipeEditorView: View {
                     title: "Способ готовки",
                     subtitle: cookingMethod?.localizedTitle ?? "Выбрать на кухне",
                     subtitleColor: cookingMethod == nil ? .secondary : .primary,
-                    adaptivePalette: cookingMethod?.adaptivePalette
+                    adaptivePalette: cookingMethod?.adaptivePalette,
+                    style: .popOutIcon
                 ) {
                     if let method = cookingMethod {
-                        KitchenApplianceIllustration(method: method, isAccent: true, size: 64)
+                        KitchenApplianceIllustration(method: method, isAccent: true, size: 84)
                     } else {
-                        Text("Не выбран")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
+                        Circle()
+                            .fill(CoolinarTheme.neutralSoft)
+                            .frame(width: 56, height: 56)
+                            .overlay(
+                                CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
+                                    .foregroundStyle(.secondary)
+                            )
                     }
                 }
             }

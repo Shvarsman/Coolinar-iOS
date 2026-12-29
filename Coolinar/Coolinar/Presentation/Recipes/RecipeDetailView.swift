@@ -542,23 +542,30 @@ struct RecipeDetailView: View {
                 RecipeBentoTile(
                     title: "Категория",
                     subtitle: currentRecipe.category.localizedTitle,
-                    adaptivePalette: currentRecipe.category.adaptivePalette
+                    adaptivePalette: currentRecipe.category.adaptivePalette,
+                    style: .popOutIcon
                 ) {
-                    DishCategoryIllustration(category: currentRecipe.category, isAccent: true, size: 64)
+                    DishCategoryIllustration(category: currentRecipe.category, isAccent: true, size: 84)
                 }
 
                 RecipeBentoTile(
                     title: "Способ готовки",
                     subtitle: currentRecipe.cookingMethod?.localizedTitle ?? "Не указан",
                     subtitleColor: currentRecipe.cookingMethod == nil ? .secondary : .primary,
-                    adaptivePalette: currentRecipe.cookingMethod?.adaptivePalette
+                    adaptivePalette: currentRecipe.cookingMethod?.adaptivePalette,
+                    style: .popOutIcon
                 ) {
                     if let method = currentRecipe.cookingMethod {
-                        KitchenApplianceIllustration(method: method, isAccent: true, size: 64)
+                        KitchenApplianceIllustration(method: method, isAccent: true, size: 84)
                     } else {
-                        Text("—")
-                            .font(.system(size: 30, weight: .bold, design: .rounded))
-                            .foregroundStyle(.secondary)
+                        Circle()
+                            .fill(CoolinarTheme.neutralSoft)
+                            .frame(width: 56, height: 56)
+                            .overlay(
+                                Text("—")
+                                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.secondary)
+                            )
                     }
                 }
             }
