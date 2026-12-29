@@ -87,9 +87,9 @@ struct RecipeBentoTile<Content: View>: View {
 
     private var popOutIconLayout: some View {
         ZStack(alignment: .bottom) {
-            // Нижняя карточка (3D-иконка выступает на 50% за её верхний край)
+            // Нижняя карточка (3D-иконка выступает примерно наполовину за её верхний край)
             VStack(spacing: 0) {
-                Spacer(minLength: 40)
+                Spacer(minLength: 36)
 
                 VStack(spacing: 2) {
                     Text(title.uppercased())
@@ -110,29 +110,30 @@ struct RecipeBentoTile<Content: View>: View {
                 .padding(.bottom, 10)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 90)
+            .frame(height: 82)
             .background { cardBackground }
 
-            // Выступающая 3D-миниатюра: 42pt сверху над карточкой, 42pt внутри
+            // Выступающая 3D-миниатюра с компенсацией прозрачного поля сверху у PNG
             VStack(spacing: 0) {
                 content()
-                    .frame(width: 84, height: 84, alignment: .center)
+                    .frame(width: 82, height: 82, alignment: .center)
+                    .offset(y: -4)
                 Spacer(minLength: 0)
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 132)
+        .frame(height: 116)
     }
 
     @ViewBuilder
     private var cardBackground: some View {
         if let palette = adaptivePalette {
-            ZStack {
-                LinearGradient(
-                    colors: [palette.topBackground, palette.bottomBackground],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+            LinearGradient(
+                colors: [palette.topBackground, palette.bottomBackground],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .overlay {
                 Circle()
                     .fill(palette.glowColor)
                     .frame(width: 110, height: 110)
