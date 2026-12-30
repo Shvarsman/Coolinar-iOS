@@ -39,8 +39,7 @@ struct ProductCardEditorView: View {
     @State private var isShowingCreateVariantSheet = false
     @State private var isStorePricesExpanded = false
     @State private var variantPendingDelete: ProductVariant?
-    @State private var scrollOffset: CGFloat = 0
-    @State private var lastExpandDistance: CGFloat = 236
+    @State private var isSaveButtonScrolledAway = false
     @FocusState private var focusedField: FocusField?
 
     init(
@@ -247,10 +246,6 @@ struct ProductCardEditorView: View {
         ProductAdaptiveColor.palette(iconName: product.iconName, category: product.category)
     }
 
-    private var isSaveButtonScrolledAway: Bool {
-        scrollOffset >= lastExpandDistance + 170
-    }
-
     private func triggerSave() {
         let pricePerStandard = Double(standardUnitPriceText.replacingOccurrences(of: ",", with: "."))
         let pricePerBase: Double? = pricePerStandard.map { val in
@@ -275,10 +270,12 @@ struct ProductCardEditorView: View {
             scrollToTarget: focusedField.map { AnyHashable($0) },
             onContentHeightChange: onContentHeightChange,
             onScrollMetricsChange: { offset, dist in
-                scrollOffset = offset
-                lastExpandDistance = dist
+                let scrolledAway = offset >= dist + 170
+                if scrolledAway != isSaveButtonScrolledAway {
+                    isSaveButtonScrolledAway = scrolledAway
+                }
             }
-        ) { palette, progress, scrollProxy in
+        ) { palette, isHintVisible, scrollProxy in
 
                                 if showDeleteButton,
                                    let onMarkSpoiled,
@@ -387,23 +384,11 @@ struct ProductCardEditorView: View {
                                 .accessibilityIdentifier("productCard.saveButton")
 
                                 // Подсказка раскрытия в свёрнутом состоянии
-                                if progress < 0.35 {
-                                    Button {
-                                        withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
-                                            scrollProxy.scrollTo("productHero.cardTop", anchor: .top)
-                                        }
-                                    } label: {
-                                        HStack(spacing: 5) {
-                                            CoolinarIconView(icon: .chevronUp, size: CoolinarIconSize.micro)
-                                            Text("Разновидность, срок, цены и КБЖУ")
-                                                .font(.caption.weight(.medium))
-                                        }
-                                        .foregroundStyle(.secondary)
-                                        .padding(.vertical, 2)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .opacity(Double(max(0, 1 - progress * 3.2)))
-                                }
+                                ProductHeroExpandHintButton(
+                                    title: "Разновидность, срок, цены и КБЖУ",
+                                    isVisible: isHintVisible,
+                                    scrollProxy: scrollProxy
+                                )
 
                                 // Блок разновидности продукта (жирность, безлактозное, марка)
                                 if !variants.isEmpty || onCreateVariant != nil {

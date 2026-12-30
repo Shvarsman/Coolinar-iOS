@@ -588,7 +588,7 @@ private struct ShoppingProductPickerSheet: View {
             }
         }()
 
-        return ProductHeroShellView(product: product, showBackButton: true) { palette, progress, scrollProxy in
+        return ProductHeroShellView(product: product, showBackButton: true) { palette, isHintVisible, scrollProxy in
             VStack(spacing: 16) {
                 Text("Нужно купить")
                     .font(.subheadline.weight(.medium))
@@ -674,23 +674,11 @@ private struct ShoppingProductPickerSheet: View {
             .buttonStyle(.plain)
 
             if product.hasNutrition {
-                if progress < 0.35 {
-                    Button {
-                        withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
-                            scrollProxy.scrollTo("productHero.cardTop", anchor: .top)
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            CoolinarIconView(icon: .chevronUp, size: CoolinarIconSize.micro)
-                            Text("КБЖУ продукта")
-                                .font(.caption.weight(.medium))
-                        }
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 2)
-                    }
-                    .buttonStyle(.plain)
-                    .opacity(Double(max(0, 1 - progress * 3.2)))
-                }
+                ProductHeroExpandHintButton(
+                    title: "КБЖУ продукта",
+                    isVisible: isHintVisible,
+                    scrollProxy: scrollProxy
+                )
 
                 NutritionSummaryCard(
                     title: product.baseUnit == .milliliter ? "КБЖУ на 100 мл" : "КБЖУ на 100 г",

@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 
 struct ProductCategorySubtitleBadge: View {
@@ -14,9 +15,66 @@ struct ProductCategorySubtitleBadge: View {
     }
 }
 
+/// Подсказка раскрытия карточки, остаётся в дереве лейаута (без скачка contentSize)
+/// и плавно исчезает при прокрутке.
+struct ProductHeroExpandHintButton: View {
+    let title: String
+    let isVisible: Bool
+    let scrollProxy: ScrollViewProxy
+
+    var body: some View {
+        Button {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
+                scrollProxy.scrollTo("productHero.cardTop", anchor: .top)
+            }
+        } label: {
+            HStack(spacing: 5) {
+                CoolinarIconView(icon: .chevronUp, size: CoolinarIconSize.micro)
+                Text(title)
+                    .font(.caption.weight(.medium))
+            }
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
+        .opacity(isVisible ? 1 : 0)
+        .allowsHitTesting(isVisible)
+        .animation(.easeOut(duration: 0.18), value: isVisible)
+    }
+}
+
+// MARK: - Isolated 120Hz Scroll Model
+
+@Observable
+private final class ProductHeroScrollModel {
+    var scrollOffset: CGFloat = 0
+    var expandDistance: CGFloat = 236
+
+    var progress: CGFloat {
+        min(max(scrollOffset / max(1, expandDistance), 0), 1)
+    }
+
+    var isIconDocked: Bool {
+        progress >= 0.99
+    }
+
+    var isTitleInNavBar: Bool {
+        scrollOffset >= expandDistance + 36
+    }
+}
+
+private func heroLerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat {
+    a + (b - a) * t
+}
+
+// MARK: - Product Hero Shell View
+
 /// Единая Hero-оболочка экрана продукта с адаптивным фоном под цвет иконки,
-/// плавающей карточкой, морфингом иконки в правый слот шапки и непрозрачной
+/// плавающей карточкой, GPU-морфингом иконки в правый слот шапки и непрозрачной
 /// подложкой навбара при раскрытии.
+///
+/// Состояние прокрутки изолировано в `ProductHeroScrollModel`, чтобы сам `content`
+/// (поля ввода, пикеры, карточки КБЖУ) не перерисовывался на 120 Гц.
 struct ProductHeroShellView<Subtitle: View, Content: View>: View {
     let product: Product
     var showBackButton: Bool = true
@@ -24,23 +82,19 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
     var onContentHeightChange: ((CGFloat) -> Void)? = nil
     var onScrollMetricsChange: ((CGFloat, CGFloat) -> Void)? = nil
     @ViewBuilder let subtitle: (ProductAdaptivePalette) -> Subtitle
-    @ViewBuilder let content: (ProductAdaptivePalette, CGFloat, ScrollViewProxy) -> Content
+    @ViewBuilder let content: (ProductAdaptivePalette, Bool, ScrollViewProxy) -> Content
 
     @Environment(\.colorScheme) private var colorScheme
-    @State private var scrollOffset: CGFloat = 0
-    @State private var inlineIconFrame: CGRect = .zero
-    @State private var lastExpandDistance: CGFloat = 236
+    @State private var scrollModel = ProductHeroScrollModel()
+    @State private var isHintVisible = true
+
+    private let horizontalContentPadding: CGFloat = 20
+    private let grabberAreaHeight: CGFloat = 18
+    private let dockedIconSize: CGFloat = 52
+    private let heroIconSize: CGFloat = 144
 
     private var adaptivePalette: ProductAdaptivePalette {
         ProductAdaptiveColor.palette(iconName: product.iconName, category: product.category)
-    }
-
-    private var isTitleInNavBar: Bool {
-        scrollOffset >= lastExpandDistance + 36
-    }
-
-    private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat {
-        a + (b - a) * t
     }
 
     var body: some View {
@@ -52,24 +106,6 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
             let heroBelowBarHeight = max(236, geo.size.height * 0.32)
             let topVisualLead = min(48, topBarHeight * 0.44)
             let expandDistance = max(140, heroBelowBarHeight)
-            let pullDown = max(0, -scrollOffset)
-            let progress = min(max(scrollOffset / expandDistance, 0), 1)
-            let isIconDocked = progress >= 0.99
-            let cardMargin = lerp(14, 0, progress)
-            let cardCorner = lerp(30, 0, progress)
-            let iconStartSize: CGFloat = 144
-            let iconEndSize: CGFloat = 52
-            let currentIconSize = lerp(iconStartSize, iconEndSize, progress)
-            let heroCenterX = geo.size.width / 2
-            let heroCenterY = (heroBelowBarHeight - topVisualLead + pullDown) / 2
-            let targetCenterX = geo.size.width - 16 - iconEndSize / 2
-            let targetCenterY: CGFloat = inlineIconFrame.midY > 0
-                ? inlineIconFrame.midY
-                : (10 + iconEndSize / 2)
-            let currentIconX = lerp(heroCenterX, targetCenterX, progress)
-            let currentIconY = lerp(heroCenterY, targetCenterY, progress)
-            let backdropOpacity = Double(max(0, 1 - progress * 1.15))
-            let navBarBackdropOpacity = Double(min(max((progress - 0.55) / 0.45, 0), 1))
 
             ZStack(alignment: .top) {
                 CoolinarTheme.warmBackground
@@ -78,22 +114,15 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
                     .allowsHitTesting(false)
                     .zIndex(0)
 
-                ZStack {
-                    LinearGradient(
-                        colors: [palette.topBackground, palette.bottomBackground],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    Circle()
-                        .fill(palette.glowColor)
-                        .frame(width: 260, height: 260)
-                        .blur(radius: 56)
-                        .opacity(colorScheme == .dark ? 0.28 : 0.42)
-                        .offset(y: -(fullHeight * 0.24))
-                }
-                .frame(width: geo.size.width, height: fullHeight)
+                // GPU-кешированный адаптивный фон (меняется только opacity)
+                HeroBackdropLayer(
+                    model: scrollModel,
+                    palette: palette,
+                    width: geo.size.width,
+                    height: fullHeight,
+                    isDark: colorScheme == .dark
+                )
                 .offset(y: -topBarHeight)
-                .opacity(backdropOpacity)
                 .allowsHitTesting(false)
                 .zIndex(0)
 
@@ -104,14 +133,12 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
                                 .frame(height: heroBelowBarHeight)
 
                             VStack(spacing: 14) {
-                                Capsule()
-                                    .fill(Color.primary.opacity(0.18))
-                                    .frame(width: 38, height: 4.5)
-                                    .padding(.top, 8)
-                                    .padding(.bottom, 2)
-                                    .opacity(Double(max(0, 1 - progress * 1.4)))
-                                    .frame(height: progress > 0.9 ? 0 : nil)
-                                    .clipped()
+                                // Фиксированная высота зоны ручки (18pt) — 0 скачков лейаута при прокрутке
+                                Color.clear
+                                    .frame(height: grabberAreaHeight)
+                                    .overlay {
+                                        HeroGrabberHandle(model: scrollModel)
+                                    }
                                     .contentShape(Rectangle())
                                     .onTapGesture {
                                         withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
@@ -119,7 +146,7 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
                                         }
                                     }
 
-                                HStack(alignment: .center, spacing: 12) {
+                                HStack(alignment: .top, spacing: 12) {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(product.name)
                                             .font(.title3.weight(.bold))
@@ -129,47 +156,31 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
 
                                         subtitle(palette)
                                     }
+                                    .padding(.top, 2)
 
                                     Spacer(minLength: 8)
 
-                                    ProductIconView(
-                                        iconName: product.iconName,
-                                        category: product.category,
-                                        size: iconEndSize
+                                    HeroDockedIconSlot(
+                                        model: scrollModel,
+                                        product: product,
+                                        size: dockedIconSize
                                     )
-                                    .opacity(isIconDocked ? 1 : 0)
-                                    .frame(width: iconEndSize, height: iconEndSize)
-                                    .onGeometryChange(for: CGRect.self) { proxy in
-                                        proxy.frame(in: .named("productHeroSpace"))
-                                    } action: { newFrame in
-                                        inlineIconFrame = newFrame
-                                    }
                                 }
-                                .padding(.top, lerp(0, 8, progress))
-                                .id("productHero.cardTop")
 
-                                content(palette, progress, scrollProxy)
+                                content(palette, isHintVisible, scrollProxy)
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, horizontalContentPadding)
                             .padding(.bottom, 40)
-                            .background(
-                                CoolinarTheme.warmBackground,
-                                in: UnevenRoundedRectangle(
-                                    topLeadingRadius: cardCorner,
-                                    bottomLeadingRadius: cardCorner,
-                                    bottomTrailingRadius: cardCorner,
-                                    topTrailingRadius: cardCorner,
-                                    style: .continuous
+                            // Гарантирует достаточный запас прокрутки >= expandDistance даже при малом контенте,
+                            // чтобы иконка всегда полностью долетала до своего места.
+                            .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+                            .background {
+                                HeroCardChromeLayer(
+                                    model: scrollModel,
+                                    isDark: colorScheme == .dark
                                 )
-                            )
-                            .shadow(
-                                color: .black.opacity(Double((1 - progress) * (colorScheme == .dark ? 0.35 : 0.10))),
-                                radius: lerp(22, 0, progress),
-                                x: 0,
-                                y: lerp(8, 0, progress)
-                            )
-                            .padding(.horizontal, cardMargin)
-                            .padding(.bottom, lerp(24, 0, progress))
+                            }
+                            .id("productHero.cardTop")
                             .onGeometryChange(for: CGFloat.self) { proxy in
                                 proxy.size.height
                             } action: { newHeight in
@@ -183,12 +194,18 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
                     .onScrollGeometryChange(for: CGFloat.self) { geometry in
                         geometry.contentOffset.y + geometry.contentInsets.top
                     } action: { _, newOffset in
-                        scrollOffset = newOffset
-                        onScrollMetricsChange?(newOffset, lastExpandDistance)
+                        guard abs(newOffset - scrollModel.scrollOffset) > 0.25 else { return }
+                        scrollModel.scrollOffset = newOffset
+
+                        let hintVisible = newOffset < scrollModel.expandDistance * 0.35
+                        if hintVisible != isHintVisible {
+                            isHintVisible = hintVisible
+                        }
+                        onScrollMetricsChange?(newOffset, scrollModel.expandDistance)
                     }
                     .onChange(of: expandDistance, initial: true) { _, newDist in
-                        lastExpandDistance = newDist
-                        onScrollMetricsChange?(scrollOffset, newDist)
+                        scrollModel.expandDistance = newDist
+                        onScrollMetricsChange?(scrollModel.scrollOffset, newDist)
                     }
                     .onChange(of: scrollToTarget) { _, target in
                         guard let target else { return }
@@ -204,31 +221,28 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
                 .clipped()
                 .zIndex(1)
 
-                if !isIconDocked {
-                    ProductIconView(
-                        iconName: product.iconName,
-                        category: product.category,
-                        size: currentIconSize
-                    )
-                    .shadow(
-                        color: .black.opacity(Double(lerp(colorScheme == .dark ? 0.40 : 0.16, 0.04, progress))),
-                        radius: lerp(20, 4, progress),
-                        x: 0,
-                        y: lerp(10, 2, progress)
-                    )
-                    .position(x: currentIconX, y: currentIconY)
-                    .allowsHitTesting(false)
-                    .zIndex(2)
-                }
+                // Летающая иконка постоянного размера 144pt — масштабируется только через GPU scaleEffect
+                HeroFloatingIconLayer(
+                    model: scrollModel,
+                    product: product,
+                    heroSize: heroIconSize,
+                    dockedSize: dockedIconSize,
+                    viewWidth: geo.size.width,
+                    heroBelowBarHeight: heroBelowBarHeight,
+                    topVisualLead: topVisualLead,
+                    targetCenterX: geo.size.width - horizontalContentPadding - dockedIconSize / 2,
+                    targetCenterY: grabberAreaHeight + dockedIconSize / 2,
+                    isDark: colorScheme == .dark
+                )
+                .allowsHitTesting(false)
+                .zIndex(2)
 
-                CoolinarTheme.warmBackground
+                HeroNavBarBackdropLayer(model: scrollModel)
                     .frame(width: geo.size.width, height: topBarHeight)
                     .offset(y: -topBarHeight)
-                    .opacity(navBarBackdropOpacity)
                     .allowsHitTesting(false)
                     .zIndex(3)
             }
-            .coordinateSpace(name: "productHeroSpace")
         }
         .ignoresSafeArea(edges: .bottom)
         .background(CoolinarTheme.warmBackground)
@@ -238,14 +252,159 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
         .modifier(OptionalCoolinarBackButton(isEnabled: showBackButton))
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Text(product.name)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .opacity(isTitleInNavBar ? 1 : 0)
-                    .animation(.easeInOut(duration: 0.18), value: isTitleInNavBar)
+                HeroNavBarTitleView(model: scrollModel, title: product.name)
             }
         }
+    }
+}
+
+// MARK: - Lightweight GPU Chrome Subviews (only these observe scrollOffset)
+
+private struct HeroBackdropLayer: View {
+    let model: ProductHeroScrollModel
+    let palette: ProductAdaptivePalette
+    let width: CGFloat
+    let height: CGFloat
+    let isDark: Bool
+
+    var body: some View {
+        let opacity = Double(max(0, 1 - model.progress * 1.15))
+
+        ZStack {
+            LinearGradient(
+                colors: [palette.topBackground, palette.bottomBackground],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            Circle()
+                .fill(palette.glowColor)
+                .frame(width: 260, height: 260)
+                .blur(radius: 56)
+                .opacity(isDark ? 0.28 : 0.42)
+                .offset(y: -(height * 0.24))
+        }
+        .frame(width: width, height: height)
+        .drawingGroup()
+        .opacity(opacity)
+    }
+}
+
+private struct HeroGrabberHandle: View {
+    let model: ProductHeroScrollModel
+
+    var body: some View {
+        Capsule()
+            .fill(Color.primary.opacity(0.18))
+            .frame(width: 38, height: 4.5)
+            .opacity(Double(max(0, 1 - model.progress * 1.4)))
+    }
+}
+
+private struct HeroDockedIconSlot: View {
+    let model: ProductHeroScrollModel
+    let product: Product
+    let size: CGFloat
+
+    var body: some View {
+        ProductIconView(
+            iconName: product.iconName,
+            category: product.category,
+            size: size
+        )
+        .frame(width: size, height: size)
+        .opacity(model.isIconDocked ? 1 : 0)
+    }
+}
+
+private struct HeroCardChromeLayer: View {
+    let model: ProductHeroScrollModel
+    let isDark: Bool
+
+    var body: some View {
+        let progress = model.progress
+        let cardMargin = heroLerp(10, 0, progress)
+        let cardCorner = heroLerp(30, 0, progress)
+        let shadowAlpha = Double((1 - progress) * (isDark ? 0.35 : 0.11))
+
+        UnevenRoundedRectangle(
+            topLeadingRadius: cardCorner,
+            bottomLeadingRadius: 0,
+            bottomTrailingRadius: 0,
+            topTrailingRadius: cardCorner,
+            style: .continuous
+        )
+        .fill(CoolinarTheme.warmBackground)
+        .shadow(
+            color: .black.opacity(shadowAlpha),
+            radius: 18,
+            x: 0,
+            y: 6
+        )
+        .padding(.horizontal, cardMargin)
+    }
+}
+
+private struct HeroFloatingIconLayer: View {
+    let model: ProductHeroScrollModel
+    let product: Product
+    let heroSize: CGFloat
+    let dockedSize: CGFloat
+    let viewWidth: CGFloat
+    let heroBelowBarHeight: CGFloat
+    let topVisualLead: CGFloat
+    let targetCenterX: CGFloat
+    let targetCenterY: CGFloat
+    let isDark: Bool
+
+    var body: some View {
+        let progress = model.progress
+        let pullDown = max(0, -model.scrollOffset)
+        let scale = heroLerp(1.0, dockedSize / heroSize, progress)
+        let heroCenterX = viewWidth / 2
+        let heroCenterY = (heroBelowBarHeight - topVisualLead + pullDown) / 2
+        let currentX = heroLerp(heroCenterX, targetCenterX, progress)
+        let currentY = heroLerp(heroCenterY, targetCenterY, progress)
+        let shadowAlpha = Double(heroLerp(isDark ? 0.40 : 0.16, 0.04, progress))
+
+        ProductIconView(
+            iconName: product.iconName,
+            category: product.category,
+            size: heroSize
+        )
+        .shadow(
+            color: .black.opacity(shadowAlpha),
+            radius: 16,
+            x: 0,
+            y: 8
+        )
+        .scaleEffect(scale)
+        .position(x: currentX, y: currentY)
+        .opacity(model.isIconDocked ? 0 : 1)
+    }
+}
+
+private struct HeroNavBarBackdropLayer: View {
+    let model: ProductHeroScrollModel
+
+    var body: some View {
+        CoolinarTheme.warmBackground
+            .opacity(Double(min(max((model.progress - 0.55) / 0.45, 0), 1)))
+    }
+}
+
+private struct HeroNavBarTitleView: View {
+    let model: ProductHeroScrollModel
+    let title: String
+
+    var body: some View {
+        let isVisible = model.isTitleInNavBar
+
+        Text(title)
+            .font(.headline)
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .opacity(isVisible ? 1 : 0)
+            .animation(.easeInOut(duration: 0.18), value: isVisible)
     }
 }
 
@@ -268,7 +427,7 @@ extension ProductHeroShellView where Subtitle == ProductCategorySubtitleBadge {
         scrollToTarget: AnyHashable? = nil,
         onContentHeightChange: ((CGFloat) -> Void)? = nil,
         onScrollMetricsChange: ((CGFloat, CGFloat) -> Void)? = nil,
-        @ViewBuilder content: @escaping (ProductAdaptivePalette, CGFloat, ScrollViewProxy) -> Content
+        @ViewBuilder content: @escaping (ProductAdaptivePalette, Bool, ScrollViewProxy) -> Content
     ) {
         self.init(
             product: product,

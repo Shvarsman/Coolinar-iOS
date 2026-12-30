@@ -1234,7 +1234,7 @@ private struct AddMealSlotSheet: View {
                     .padding(.vertical, 3)
                     .background(CoolinarTheme.warning.opacity(0.14), in: Capsule())
             }
-        } content: { palette, progress, scrollProxy in
+        } content: { palette, isHintVisible, scrollProxy in
             VStack(spacing: 14) {
                 Text("Количество")
                     .font(.subheadline.weight(.medium))
@@ -1347,22 +1347,12 @@ private struct AddMealSlotSheet: View {
                 }
             }
 
-            if (previewMacros != nil || fridgeItem != nil) && progress < 0.35 {
-                Button {
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
-                        scrollProxy.scrollTo("productHero.cardTop", anchor: .top)
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        CoolinarIconView(icon: .chevronUp, size: CoolinarIconSize.micro)
-                        Text(fridgeItem != nil ? "Списание и КБЖУ порции" : "КБЖУ порции")
-                            .font(.caption.weight(.medium))
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 2)
-                }
-                .buttonStyle(.plain)
-                .opacity(Double(max(0, 1 - progress * 3.2)))
+            if previewMacros != nil || fridgeItem != nil {
+                ProductHeroExpandHintButton(
+                    title: fridgeItem != nil ? "Списание и КБЖУ порции" : "КБЖУ порции",
+                    isVisible: isHintVisible,
+                    scrollProxy: scrollProxy
+                )
             }
 
             if fridgeItem != nil {

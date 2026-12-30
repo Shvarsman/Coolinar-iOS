@@ -1016,7 +1016,7 @@ private struct IngredientPickerSheet: View {
     private func ingredientDetailEditor(for product: Product, showBackButton: Bool) -> some View {
         let productVariants = variantsByProductID[product.id] ?? []
 
-        return ProductHeroShellView(product: product, showBackButton: showBackButton) { palette, progress, scrollProxy in
+        return ProductHeroShellView(product: product, showBackButton: showBackButton) { palette, isHintVisible, scrollProxy in
             VStack(spacing: 16) {
                 Text("Количество в рецепте")
                     .font(.subheadline.weight(.medium))
@@ -1126,23 +1126,11 @@ private struct IngredientPickerSheet: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier(isEditingExisting ? "ingredientPicker.saveButton" : "ingredientPicker.addButton")
 
-            if progress < 0.35 {
-                Button {
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
-                        scrollProxy.scrollTo("productHero.cardTop", anchor: .top)
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        CoolinarIconView(icon: .chevronUp, size: CoolinarIconSize.micro)
-                        Text("Разновидность и доп. параметры")
-                            .font(.caption.weight(.medium))
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 2)
-                }
-                .buttonStyle(.plain)
-                .opacity(Double(max(0, 1 - progress * 3.2)))
-            }
+            ProductHeroExpandHintButton(
+                title: "Разновидность и доп. параметры",
+                isVisible: isHintVisible,
+                scrollProxy: scrollProxy
+            )
 
             if !productVariants.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
