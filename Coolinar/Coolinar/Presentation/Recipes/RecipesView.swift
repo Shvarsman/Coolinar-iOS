@@ -15,6 +15,7 @@ struct RecipesView: View {
     @State private var selectedRecipe: Recipe?
     @State private var selectedCategoryDestination: RecipeCategory?
     @State private var isShowingAllCategories = false
+    @State private var recipePendingDelete: Recipe?
     @AppStorage("recipesLayoutMode") private var layoutModeRaw: String = RecipesLayoutMode.list.rawValue
 
     init(dependencies: AppDependencies) {
@@ -191,6 +192,24 @@ struct RecipesView: View {
         .navigationDestination(item: $selectedCategoryDestination) { category in
             RecipeCategoryDetailView(category: category, viewModel: viewModel)
         }
+        .alert(
+            "Удалить рецепт «\(recipePendingDelete?.title ?? "")»?",
+            isPresented: Binding(
+                get: { recipePendingDelete != nil },
+                set: { if !$0 { recipePendingDelete = nil } }
+            )
+        ) {
+            Button("Удалить", role: .destructive) {
+                guard let target = recipePendingDelete else { return }
+                recipePendingDelete = nil
+                Task { await viewModel.deleteRecipe(id: target.id) }
+            }
+            Button("Отмена", role: .cancel) {
+                recipePendingDelete = nil
+            }
+        } message: {
+            Text("Рецепт будет удалён из вашей коллекции. Это действие нельзя отменить.")
+        }
     }
 
     @ViewBuilder
@@ -205,7 +224,7 @@ struct RecipesView: View {
         }
 
         Button(role: .destructive) {
-            Task { await viewModel.deleteRecipe(id: recipe.id) }
+            recipePendingDelete = recipe
         } label: {
             Label("Удалить", image: CoolinarIcon.trash.rawValue)
         }

@@ -20,6 +20,7 @@ struct ProductCardEditorView: View {
     let onCreateVariant: ((String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?)?
     let onToggleDefaultVariant: ((ProductVariant) async -> Void)?
     let onDeleteVariant: ((ProductVariant) async -> Void)?
+    let onSavePriceOnly: ((UUID?, Double, UUID?) async -> Bool)?
     let onContentHeightChange: ((CGFloat) -> Void)?
 
     private enum FocusField: Hashable {
@@ -40,6 +41,8 @@ struct ProductCardEditorView: View {
     @State private var isStorePricesExpanded = false
     @State private var variantPendingDelete: ProductVariant?
     @State private var isSaveButtonScrolledAway = false
+    @State private var didSavePriceOnly = false
+    @State private var isSavingPriceOnly = false
     @FocusState private var focusedField: FocusField?
 
     init(
@@ -60,6 +63,7 @@ struct ProductCardEditorView: View {
         onCreateVariant: ((String, String?, Double?, Double?, Double?, Double?) async -> ProductVariant?)? = nil,
         onToggleDefaultVariant: ((ProductVariant) async -> Void)? = nil,
         onDeleteVariant: ((ProductVariant) async -> Void)? = nil,
+        onSavePriceOnly: ((UUID?, Double, UUID?) async -> Bool)? = nil,
         onContentHeightChange: ((CGFloat) -> Void)? = nil
     ) {
         self.product = product
@@ -79,6 +83,7 @@ struct ProductCardEditorView: View {
         self.onCreateVariant = onCreateVariant
         self.onToggleDefaultVariant = onToggleDefaultVariant
         self.onDeleteVariant = onDeleteVariant
+        self.onSavePriceOnly = onSavePriceOnly
         self.onContentHeightChange = onContentHeightChange
 
         let displayUnit = Self.resolvedDisplayUnit(for: product)
@@ -185,6 +190,29 @@ struct ProductCardEditorView: View {
         return String(format: "%.2f", rounded)
     }
 
+    private static func parsePricePerStandard(_ raw: String) -> Double? {
+        let cleaned = raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "\u{00A0}", with: "")
+            .replacingOccurrences(of: ",", with: ".")
+        guard !cleaned.isEmpty, let value = Double(cleaned), value > 0 else { return nil }
+        return value
+    }
+
+    private var parsedPricePerBase: Double? {
+        Self.parsePricePerStandard(standardUnitPriceText).map { val in
+            product.baseUnit == .piece ? val : val / 1000.0
+        }
+    }
+
+    private var effectivePrimaryButtonTitle: String {
+        if !showDeleteButton && quantityValue <= 0 && parsedPricePerBase != nil {
+            return "Сохранить цену"
+        }
+        return primaryButtonTitle
+    }
+
     private func refreshPriceFieldForSelectedStore(storeID: UUID?, variantID: UUID?, fallbackPrice: Double? = nil) {
         if let storeID,
            let storeUnitPrice = StorePriceEngine.resolveExactStoreUnitPrice(
@@ -247,10 +275,9 @@ struct ProductCardEditorView: View {
     }
 
     private func triggerSave() {
-        let pricePerStandard = Double(standardUnitPriceText.replacingOccurrences(of: ",", with: "."))
-        let pricePerBase: Double? = pricePerStandard.map { val in
-            product.baseUnit == .piece ? val : val / 1000.0
-        }
+        focusedField = nil
+        CoolinarKeyboard.dismiss()
+        let pricePerBase = parsedPricePerBase
         Task {
             await onSave(
                 selectedVariantID,
@@ -260,6 +287,20 @@ struct ProductCardEditorView: View {
                 selectedPriceStoreID,
                 hasExpiration ? expirationDate : nil
             )
+        }
+    }
+
+    private func triggerSavePriceOnly() {
+        guard let onSavePriceOnly, let pricePerBase = parsedPricePerBase, !isSavingPriceOnly else { return }
+        focusedField = nil
+        CoolinarKeyboard.dismiss()
+        isSavingPriceOnly = true
+        Task {
+            let success = await onSavePriceOnly(selectedVariantID, pricePerBase, selectedPriceStoreID)
+            isSavingPriceOnly = false
+            if success {
+                didSavePriceOnly = true
+            }
         }
     }
 
@@ -373,7 +414,7 @@ struct ProductCardEditorView: View {
                                 Button {
                                     triggerSave()
                                 } label: {
-                                    Text(primaryButtonTitle)
+                                    Text(effectivePrimaryButtonTitle)
                                         .font(.body.weight(.semibold))
                                         .foregroundStyle(palette.accentForeground)
                                         .frame(maxWidth: .infinity)
@@ -508,10 +549,10 @@ struct ProductCardEditorView: View {
                                             }
                                         }
 
-                                        if !stores.isEmpty {
+                                        let activeStores = stores.filter(\.isActive)
+                                        if !activeStores.isEmpty {
                                             Picker("Магазин", selection: $selectedPriceStoreID) {
-                                                Text("Не указывать").tag(UUID?.none)
-                                                ForEach(stores.filter(\.isActive)) { store in
+                                                ForEach(activeStores) { store in
                                                     Text(store.name).tag(UUID?.some(store.id))
                                                 }
                                             }
@@ -519,7 +560,12 @@ struct ProductCardEditorView: View {
                                             .tint(.primary)
                                             .accessibilityIdentifier("productCard.priceStorePicker")
                                             .onChange(of: selectedPriceStoreID) { _, newStoreID in
-                                                refreshPriceFieldForSelectedStore(storeID: newStoreID, variantID: selectedVariantID)
+                                                didSavePriceOnly = false
+                                                refreshPriceFieldForSelectedStore(
+                                                    storeID: newStoreID,
+                                                    variantID: selectedVariantID,
+                                                    fallbackPrice: newStoreID == nil ? initialPricePerBaseUnit : nil
+                                                )
                                             }
                                         }
 
@@ -534,6 +580,9 @@ struct ProductCardEditorView: View {
                                             .font(.title3.weight(.medium).monospacedDigit())
                                             .focused($focusedField, equals: .price)
                                             .accessibilityIdentifier("productCard.priceField")
+                                            .onChange(of: standardUnitPriceText) { _, _ in
+                                                didSavePriceOnly = false
+                                            }
                                             Text(CoolinarCurrency.currentSymbol)
                                                 .font(.subheadline.weight(.semibold))
                                                 .foregroundStyle(.secondary)
@@ -541,6 +590,37 @@ struct ProductCardEditorView: View {
                                         .contentShape(Rectangle())
                                         .onTapGesture {
                                             focusedField = .price
+                                        }
+                                        .id(FocusField.price)
+
+                                        if onSavePriceOnly != nil {
+                                            HStack {
+                                                Spacer()
+                                                if didSavePriceOnly {
+                                                    CoolinarLabel("Цена сохранена", icon: .checkmarkCircle, size: CoolinarIconSize.inline, spacing: 5)
+                                                        .font(.caption.weight(.semibold))
+                                                        .foregroundStyle(CoolinarTheme.positive)
+                                                        .padding(.horizontal, 12)
+                                                        .padding(.vertical, 7)
+                                                        .background(CoolinarTheme.positive.opacity(0.12), in: Capsule())
+                                                        .accessibilityIdentifier("productCard.priceSavedBadge")
+                                                } else {
+                                                    Button {
+                                                        triggerSavePriceOnly()
+                                                    } label: {
+                                                        Text("Сохранить только цену")
+                                                            .font(.caption.weight(.semibold))
+                                                            .foregroundStyle(palette.accent)
+                                                            .padding(.horizontal, 12)
+                                                            .padding(.vertical, 7)
+                                                            .background(palette.softTint, in: Capsule())
+                                                    }
+                                                    .buttonStyle(.plain)
+                                                    .disabled(parsedPricePerBase == nil || isSavingPriceOnly)
+                                                    .opacity(parsedPricePerBase == nil ? 0.45 : 1)
+                                                    .accessibilityIdentifier("productCard.savePriceOnlyButton")
+                                                }
+                                            }
                                         }
 
                                         if !priceSummary.isEmpty {
@@ -578,7 +658,7 @@ struct ProductCardEditorView: View {
                                                                         }
                                                                     }
                                                                     if entry.isHouseholdPrice {
-                                                                        Text("Из ваших чеков")
+                                                                        Text(entry.source == .receipt ? "Из ваших чеков" : "Указано вручную")
                                                                             .font(.caption2)
                                                                             .foregroundStyle(.secondary)
                                                                     }
@@ -624,7 +704,6 @@ struct ProductCardEditorView: View {
                                             .accessibilityIdentifier("productCard.storePricesDisclosure")
                                         }
                                     }
-                                    .id(FocusField.price)
                                 }
                                 .coolinarCardStyle()
 
@@ -697,6 +776,7 @@ struct ProductCardEditorView: View {
             syncStateFromInputs()
         }
         .onChange(of: selectedVariantID) { _, newVariantID in
+            didSavePriceOnly = false
             refreshPriceFieldForSelectedStore(storeID: selectedPriceStoreID, variantID: newVariantID)
         }
         .alert(

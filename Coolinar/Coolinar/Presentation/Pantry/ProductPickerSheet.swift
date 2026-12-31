@@ -20,6 +20,7 @@ struct ProductPickerSheet: View {
     let onToggleDefaultVariant: (ProductVariant) async -> Void
     let onDeleteVariant: (ProductVariant) async -> Void
     let onSelect: (Product, UUID?, Double, MeasurementUnit, Double?, UUID?, Date?) async -> Void
+    var onSavePriceOnly: ((Product, UUID?, Double, UUID?) async -> Bool)? = nil
 
     @State private var searchText = ""
     @State private var selectedProduct: Product?
@@ -102,7 +103,12 @@ struct ProductPickerSheet: View {
                         await onCreateVariant(product, name, brand, kcal, p, f, c)
                     },
                     onToggleDefaultVariant: onToggleDefaultVariant,
-                    onDeleteVariant: onDeleteVariant
+                    onDeleteVariant: onDeleteVariant,
+                    onSavePriceOnly: onSavePriceOnly.map { callback in
+                        { variantID, pricePerBase, priceStoreID in
+                            await callback(product, variantID, pricePerBase, priceStoreID)
+                        }
+                    }
                 )
                 .id(product.id)
             }

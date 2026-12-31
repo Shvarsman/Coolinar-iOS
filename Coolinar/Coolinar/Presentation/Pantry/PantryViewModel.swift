@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 struct FridgeProductDisplayItem: Identifiable, Hashable {
     let fridgeItem: FridgeItem
@@ -211,6 +212,69 @@ final class PantryViewModel {
         }
     }
 
+    private func applyOptimisticRemoval(itemID: UUID, productID: UUID) {
+        fridgeProducts.removeAll { $0.id == itemID }
+        let remainingForProduct = fridgeProducts.filter { $0.product.id == productID }
+        if remainingForProduct.isEmpty {
+            fridgeQuantityByProductID.removeValue(forKey: productID)
+        } else {
+            let total = remainingForProduct.reduce(0.0) { $0 + $1.fridgeItem.quantityInBaseUnit }
+            if let baseUnit = remainingForProduct.first?.product.baseUnit {
+                fridgeQuantityByProductID[productID] = UnitConverter.formatBaseQuantity(total, baseUnit: baseUnit)
+            }
+        }
+        if let selectedCategory, !availableCategories.contains(selectedCategory) {
+            self.selectedCategory = nil
+        }
+        if onlyExpiringSoon && expiringCount == 0 {
+            self.onlyExpiringSoon = false
+        }
+    }
+
+    private func resolveEffectivePriceStoreID(_ requestedStoreID: UUID?) -> UUID? {
+        requestedStoreID ?? preferredStoreID ?? stores.first(where: \.isActive)?.id ?? stores.first?.id
+    }
+
+    func saveManualPrice(
+        product: Product,
+        variantID: UUID? = nil,
+        pricePerBaseUnit: Double,
+        priceStoreID: UUID? = nil
+    ) async -> Bool {
+        guard pricePerBaseUnit > 0 else { return false }
+        let now = Date()
+        let effectiveStoreID = resolveEffectivePriceStoreID(priceStoreID)
+        do {
+            if let storeID = effectiveStoreID,
+               let updatedStorePrice = StorePriceEngine.updatedStorePriceIfChanged(
+                   householdID: householdID,
+                   storeID: storeID,
+                   productID: product.id,
+                   variantID: variantID,
+                   purchasedUnitPrice: pricePerBaseUnit,
+                   existingStorePrices: storePrices,
+                   source: .manual,
+                   now: now
+               ) {
+                try await storePriceRepository.upsert(updatedStorePrice)
+            }
+
+            if var existing = fridgeProducts.first(where: {
+                $0.product.id == product.id && $0.fridgeItem.variantID == variantID
+            })?.fridgeItem {
+                existing.lastPricePerBaseUnit = pricePerBaseUnit
+                existing.updatedAt = now
+                try await fridgeRepository.upsert(existing)
+            }
+
+            await load()
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     func upsertFridgeItem(
         product: Product,
         variantID: UUID? = nil,
@@ -220,13 +284,23 @@ final class PantryViewModel {
         priceStoreID: UUID? = nil,
         expiresAt: Date? = nil
     ) async {
-        guard let qtyInBase = UnitConverter.toBaseUnit(
+        let qtyInBase = UnitConverter.toBaseUnit(
             quantity: quantity,
             from: unit,
             expectedBaseUnit: product.baseUnit,
             gramsPerPiece: product.gramsPerPiece,
             gramsPerPackage: product.gramsPerPackage
-        ), qtyInBase > 0 else {
+        ) ?? 0
+
+        guard qtyInBase > 0 else {
+            if let pricePerBaseUnit, pricePerBaseUnit > 0 {
+                _ = await saveManualPrice(
+                    product: product,
+                    variantID: variantID,
+                    pricePerBaseUnit: pricePerBaseUnit,
+                    priceStoreID: priceStoreID
+                )
+            }
             return
         }
 
@@ -258,7 +332,8 @@ final class PantryViewModel {
 
         do {
             try await fridgeRepository.upsert(updated)
-            if let pricePerBaseUnit, pricePerBaseUnit > 0, let storeID = priceStoreID,
+            if let pricePerBaseUnit, pricePerBaseUnit > 0,
+               let storeID = resolveEffectivePriceStoreID(priceStoreID),
                let updatedStorePrice = StorePriceEngine.updatedStorePriceIfChanged(
                    householdID: householdID,
                    storeID: storeID,
@@ -307,7 +382,8 @@ final class PantryViewModel {
 
         do {
             try await fridgeRepository.upsert(updated)
-            if let pricePerBaseUnit, pricePerBaseUnit > 0, let storeID = priceStoreID,
+            if let pricePerBaseUnit, pricePerBaseUnit > 0,
+               let storeID = resolveEffectivePriceStoreID(priceStoreID),
                let updatedStorePrice = StorePriceEngine.updatedStorePriceIfChanged(
                    householdID: householdID,
                    storeID: storeID,
@@ -407,25 +483,24 @@ final class PantryViewModel {
     }
 
     func markItemFinished(_ item: FridgeProductDisplayItem, allowUndo: Bool = true) async {
+        let banner = allowUndo
+            ? PantryRemovalBanner(item: item.fridgeItem, product: item.product, kind: .finished)
+            : nil
+        withAnimation(.snappy(duration: 0.28)) {
+            lastRemovedBanner = banner
+            applyOptimisticRemoval(itemID: item.id, productID: item.product.id)
+        }
+
         var updated = item.fridgeItem
         updated.quantityInBaseUnit = 0
         updated.updatedAt = Date()
 
         do {
             try await fridgeRepository.upsert(updated)
-            if allowUndo {
-                lastRemovedBanner = PantryRemovalBanner(
-                    item: item.fridgeItem,
-                    product: item.product,
-                    kind: .finished
-                )
-            } else {
-                lastRemovedBanner = nil
-            }
-            await load()
             await onFridgeChanged()
         } catch {
             errorMessage = error.localizedDescription
+            await load()
         }
     }
 
@@ -510,14 +585,12 @@ final class PantryViewModel {
     }
 
     func removeFromFridge(_ item: FridgeProductDisplayItem, allowUndo: Bool = true) async {
-        if allowUndo {
-            lastRemovedBanner = PantryRemovalBanner(
-                item: item.fridgeItem,
-                product: item.product,
-                kind: .removed
-            )
-        } else {
-            lastRemovedBanner = nil
+        let banner = allowUndo
+            ? PantryRemovalBanner(item: item.fridgeItem, product: item.product, kind: .removed)
+            : nil
+        withAnimation(.snappy(duration: 0.28)) {
+            lastRemovedBanner = banner
+            applyOptimisticRemoval(itemID: item.id, productID: item.product.id)
         }
 
         var updated = item.fridgeItem
@@ -525,10 +598,10 @@ final class PantryViewModel {
         updated.updatedAt = Date()
         do {
             try await fridgeRepository.upsert(updated)
-            await load()
             await onFridgeChanged()
         } catch {
             errorMessage = error.localizedDescription
+            await load()
         }
     }
 
@@ -541,6 +614,13 @@ final class PantryViewModel {
             reason: reason,
             wastedAt: now
         )
+        let banner = allowUndo
+            ? PantryRemovalBanner(item: item.fridgeItem, product: item.product, kind: .spoiled(wasteRecordID: wasteRecord.id))
+            : nil
+        withAnimation(.snappy(duration: 0.28)) {
+            lastRemovedBanner = banner
+            applyOptimisticRemoval(itemID: item.id, productID: item.product.id)
+        }
 
         var updated = item.fridgeItem
         updated.quantityInBaseUnit = 0
@@ -549,19 +629,10 @@ final class PantryViewModel {
         do {
             try await wasteRepository.recordWaste(wasteRecord)
             try await fridgeRepository.upsert(updated)
-            if allowUndo {
-                lastRemovedBanner = PantryRemovalBanner(
-                    item: item.fridgeItem,
-                    product: item.product,
-                    kind: .spoiled(wasteRecordID: wasteRecord.id)
-                )
-            } else {
-                lastRemovedBanner = nil
-            }
-            await load()
             await onFridgeChanged()
         } catch {
             errorMessage = error.localizedDescription
+            await load()
         }
     }
 

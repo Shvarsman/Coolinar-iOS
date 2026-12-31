@@ -90,6 +90,14 @@ struct PantryView: View {
                         priceStoreID: priceStoreID,
                         expiresAt: expiresAt
                     )
+                },
+                onSavePriceOnly: { product, variantID, pricePerBaseUnit, priceStoreID in
+                    await viewModel.saveManualPrice(
+                        product: product,
+                        variantID: variantID,
+                        pricePerBaseUnit: pricePerBaseUnit,
+                        priceStoreID: priceStoreID
+                    )
                 }
             )
         }
@@ -239,7 +247,7 @@ struct PantryView: View {
                                     .tint(CoolinarTheme.positive)
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                    Button(role: .destructive) {
+                                    Button {
                                         Task { await viewModel.removeFromFridge(item, allowUndo: true) }
                                     } label: {
                                         Label("Удалить", image: CoolinarIcon.trash.rawValue)
@@ -276,6 +284,7 @@ struct PantryView: View {
                                 }
                             }
                         }
+                        .id(group.category)
                     }
                 }
             }

@@ -2173,4 +2173,89 @@ struct CoolinarDomainTests {
         let parsed = RecipeTextParser.parse(text, products: products)
         #expect(parsed.ingredients.count == 5)
     }
+
+    @Test("Manual store price overrides seed price without purchase and reuses household record ID")
+    func manualStorePriceOverrideWithoutPurchase() {
+        let storeID = UUID()
+        let productID = UUID()
+        let t0 = Date(timeIntervalSince1970: 1_000)
+        let t1 = Date(timeIntervalSince1970: 2_000)
+        let t2 = Date(timeIntervalSince1970: 3_000)
+
+        let seedPrice = StoreProductPrice(
+            householdID: nil,
+            storeID: storeID,
+            productID: productID,
+            variantID: nil,
+            pricePerBaseUnit: 0.0040, // 4.00 BYN/kg
+            source: .seed,
+            fetchedAt: t0,
+            updatedAt: t0
+        )
+
+        // First manual price (without purchase) creates a household row overriding seed
+        let manual1 = StorePriceEngine.updatedStorePriceIfChanged(
+            householdID: householdID,
+            storeID: storeID,
+            productID: productID,
+            variantID: nil,
+            purchasedUnitPrice: 0.0055, // 5.50 BYN/kg
+            existingStorePrices: [seedPrice],
+            source: .manual,
+            now: t1
+        )
+        #expect(manual1 != nil)
+        #expect(manual1?.householdID == householdID)
+        #expect(manual1?.source == .manual)
+        #expect(manual1?.id != seedPrice.id)
+
+        guard let m1 = manual1 else { return }
+        let poolAfterFirst = [seedPrice, m1]
+
+        let exactAfterFirst = StorePriceEngine.resolveExactStoreUnitPrice(
+            productID: productID,
+            variantID: nil,
+            storeID: storeID,
+            storePrices: poolAfterFirst
+        )
+        #expect(exactAfterFirst == 0.0055)
+
+        let resolvedAfterFirst = StorePriceEngine.resolveUnitPrice(
+            productID: productID,
+            variantID: nil,
+            fridgeItems: [],
+            storePrices: poolAfterFirst,
+            preferredStoreID: storeID
+        )
+        #expect(resolvedAfterFirst == 0.0055)
+
+        // Same price returns nil (no duplicate write)
+        let noop = StorePriceEngine.updatedStorePriceIfChanged(
+            householdID: householdID,
+            storeID: storeID,
+            productID: productID,
+            variantID: nil,
+            purchasedUnitPrice: 0.0055,
+            existingStorePrices: poolAfterFirst,
+            source: .manual,
+            now: t2
+        )
+        #expect(noop == nil)
+
+        // Subsequent manual price update reuses existing household record ID
+        let manual2 = StorePriceEngine.updatedStorePriceIfChanged(
+            householdID: householdID,
+            storeID: storeID,
+            productID: productID,
+            variantID: nil,
+            purchasedUnitPrice: 0.0062, // 6.20 BYN/kg
+            existingStorePrices: poolAfterFirst,
+            source: .manual,
+            now: t2
+        )
+        #expect(manual2 != nil)
+        #expect(manual2?.id == m1.id)
+        #expect(manual2?.pricePerBaseUnit == 0.0062)
+        #expect(manual2?.source == .manual)
+    }
 }

@@ -87,6 +87,7 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var scrollModel = ProductHeroScrollModel()
     @State private var isHintVisible = true
+    @State private var stableViewportHeight: CGFloat = 0
 
     private let horizontalContentPadding: CGFloat = 20
     private let grabberAreaHeight: CGFloat = 18
@@ -102,8 +103,9 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
 
         GeometryReader { geo in
             let topBarHeight = max(0, geo.frame(in: .global).minY)
-            let fullHeight = topBarHeight + geo.size.height
-            let heroBelowBarHeight = max(236, geo.size.height * 0.32)
+            let effectiveHeight = max(geo.size.height, stableViewportHeight)
+            let fullHeight = topBarHeight + effectiveHeight
+            let heroBelowBarHeight = max(236, effectiveHeight * 0.32)
             let topVisualLead = min(48, topBarHeight * 0.44)
             let expandDistance = max(140, heroBelowBarHeight)
 
@@ -170,10 +172,10 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
                                 content(palette, isHintVisible, scrollProxy)
                             }
                             .padding(.horizontal, horizontalContentPadding)
-                            .padding(.bottom, 40)
+                            .padding(.bottom, 56)
                             // Гарантирует достаточный запас прокрутки >= expandDistance даже при малом контенте,
                             // чтобы иконка всегда полностью долетала до своего места.
-                            .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+                            .frame(maxWidth: .infinity, minHeight: effectiveHeight, alignment: .top)
                             .background {
                                 HeroCardChromeLayer(
                                     model: scrollModel,
@@ -210,7 +212,7 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
                     .onChange(of: scrollToTarget) { _, target in
                         guard let target else { return }
                         Task {
-                            try? await Task.sleep(for: .milliseconds(180))
+                            try? await Task.sleep(for: .milliseconds(220))
                             withAnimation(.easeOut(duration: 0.25)) {
                                 scrollProxy.scrollTo(target, anchor: .center)
                             }
@@ -243,8 +245,13 @@ struct ProductHeroShellView<Subtitle: View, Content: View>: View {
                     .allowsHitTesting(false)
                     .zIndex(3)
             }
+            .onChange(of: geo.size.height, initial: true) { _, newHeight in
+                if newHeight > stableViewportHeight {
+                    stableViewportHeight = newHeight
+                }
+            }
         }
-        .ignoresSafeArea(edges: .bottom)
+        .ignoresSafeArea(.container, edges: .bottom)
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
