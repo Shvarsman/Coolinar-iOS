@@ -100,6 +100,7 @@ final class PantryViewModel {
     var onlyExpiringSoon: Bool = false
 
     private(set) var fridgeProducts: [FridgeProductDisplayItem] = []
+    private var allFridgeItems: [FridgeItem] = []
     private(set) var allProducts: [Product] = []
     private(set) var fridgeQuantityByProductID: [UUID: String] = [:]
     private(set) var frequentScoreByProductID: [UUID: Int] = [:]
@@ -185,6 +186,7 @@ final class PantryViewModel {
             self.storePrices = loadedPrices
             self.preferredStoreID = settings.preferredStoreID
 
+            self.allFridgeItems = fridge
             let productsByID = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0) })
             self.fridgeQuantityByProductID = ProductCatalogContextBuilder.fridgeQuantities(
                 fridgeItems: fridge,
@@ -212,8 +214,18 @@ final class PantryViewModel {
         }
     }
 
+    private func activeFridgeItem(productID: UUID, variantID: UUID?) -> FridgeItem? {
+        allFridgeItems
+            .filter { $0.deletedAt == nil && $0.productID == productID && $0.variantID == variantID }
+            .max(by: { $0.updatedAt < $1.updatedAt })
+    }
+
     private func applyOptimisticRemoval(itemID: UUID, productID: UUID) {
         fridgeProducts.removeAll { $0.id == itemID }
+        if let idx = allFridgeItems.firstIndex(where: { $0.id == itemID }) {
+            allFridgeItems[idx].quantityInBaseUnit = 0
+            allFridgeItems[idx].updatedAt = Date()
+        }
         let remainingForProduct = fridgeProducts.filter { $0.product.id == productID }
         if remainingForProduct.isEmpty {
             fridgeQuantityByProductID.removeValue(forKey: productID)
@@ -259,9 +271,7 @@ final class PantryViewModel {
                 try await storePriceRepository.upsert(updatedStorePrice)
             }
 
-            if var existing = fridgeProducts.first(where: {
-                $0.product.id == product.id && $0.fridgeItem.variantID == variantID
-            })?.fridgeItem {
+            if var existing = activeFridgeItem(productID: product.id, variantID: variantID) {
                 existing.lastPricePerBaseUnit = pricePerBaseUnit
                 existing.updatedAt = now
                 try await fridgeRepository.upsert(existing)
@@ -304,9 +314,7 @@ final class PantryViewModel {
             return
         }
 
-        let existing = fridgeProducts.first(where: {
-            $0.product.id == product.id && $0.fridgeItem.variantID == variantID
-        })?.fridgeItem
+        let existing = activeFridgeItem(productID: product.id, variantID: variantID)
 
         var updated = existing ?? FridgeItem(
             householdID: householdID,

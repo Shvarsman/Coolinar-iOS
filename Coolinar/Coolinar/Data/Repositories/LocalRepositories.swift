@@ -138,8 +138,34 @@ final class LocalFridgeRepository: FridgeRepository {
     private func upsertWithoutSaving(_ item: FridgeItem) throws {
         let targetID = item.id
         let descriptor = FetchDescriptor<FridgeItemEntity>(predicate: #Predicate { $0.id == targetID })
-        if let existing = try context.fetch(descriptor).first {
-            existing.apply(from: item)
+        let existingByID = try context.fetch(descriptor).first
+
+        var matchingByKey: [FridgeItemEntity] = []
+        if item.deletedAt == nil {
+            let targetHousehold = item.householdID
+            let targetProduct = item.productID
+            let byKey = FetchDescriptor<FridgeItemEntity>(
+                predicate: #Predicate {
+                    $0.householdID == targetHousehold &&
+                    $0.productID == targetProduct &&
+                    $0.deletedAt == nil
+                }
+            )
+            matchingByKey = try context.fetch(byKey).filter { $0.variantID == item.variantID }
+        }
+
+        if let existingByID {
+            existingByID.apply(from: item)
+            for other in matchingByKey where other.id != existingByID.id {
+                other.deletedAt = item.updatedAt
+                other.updatedAt = item.updatedAt
+            }
+        } else if let existingByKey = matchingByKey.sorted(by: { $0.updatedAt > $1.updatedAt }).first {
+            existingByKey.apply(from: item)
+            for other in matchingByKey where other.id != existingByKey.id {
+                other.deletedAt = item.updatedAt
+                other.updatedAt = item.updatedAt
+            }
         } else {
             context.insert(FridgeItemEntity(from: item))
         }

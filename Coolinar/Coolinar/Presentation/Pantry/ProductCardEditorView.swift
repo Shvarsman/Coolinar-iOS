@@ -608,7 +608,7 @@ struct ProductCardEditorView: View {
                                                     Button {
                                                         triggerSavePriceOnly()
                                                     } label: {
-                                                        Text("Сохранить только цену")
+                                                        Text("Сохранить цену")
                                                             .font(.caption.weight(.semibold))
                                                             .foregroundStyle(palette.accent)
                                                             .padding(.horizontal, 12)

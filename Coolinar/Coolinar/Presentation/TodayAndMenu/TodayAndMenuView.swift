@@ -168,6 +168,16 @@ struct TodayAndMenuView: View {
         }
         .task {
             await viewModel.load()
+            let userID: UUID?
+            if case .authenticated(let id, _, _, _, _, _) = dependencies.authManager.state {
+                userID = id
+            } else {
+                userID = nil
+            }
+            dependencies.personalNutritionStore.load(
+                for: userID,
+                legacyCalorieLimit: viewModel.settings.dailyCalorieLimit
+            )
         }
         .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
             Task {
@@ -195,12 +205,8 @@ struct TodayAndMenuView: View {
                 await viewModel.load()
             }
         }
-        .sheet(isPresented: $isShowingCalorieLimitEditor) {
-            DailyCalorieLimitEditorSheet(currentLimit: viewModel.settings.dailyCalorieLimit) { newLimit in
-                Task {
-                    await viewModel.setDailyCalorieLimit(newLimit)
-                }
-            }
+        .navigationDestination(isPresented: $isShowingCalorieLimitEditor) {
+            NutritionGoalSettingsView(store: dependencies.personalNutritionStore)
         }
         .sheet(item: $slotSheetRequest) { request in
             Group {
@@ -794,7 +800,7 @@ struct TodayAndMenuView: View {
             subtitle: subtitle,
             macros: summary.perServingSum,
             compact: true,
-            dailyCalorieLimit: viewModel.settings.dailyCalorieLimit
+            targets: dependencies.personalNutritionStore.effectiveTargets
         )
         .contentShape(RoundedRectangle(cornerRadius: CoolinarTheme.cornerMedium, style: .continuous))
         .onTapGesture {

@@ -1955,6 +1955,91 @@ struct CoolinarDomainTests {
         #expect(validSettings.dailyCalorieLimit == 2100)
     }
 
+    @Test("Calculates BMR, TDEE, weight goals, macro presets, safe floors, and progress statuses")
+    func personalNutritionGoalEngineCalculations() {
+        let maleBody = BodyMetrics(sex: .male, age: 30, heightCm: 180, weightKg: 80, activity: .moderate)
+        let bmr = NutritionGoalEngine.calculateBMR(body: maleBody)
+        // 10*80 + 6.25*180 - 5*30 + 5 = 800 + 1125 - 150 + 5 = 1780
+        #expect(abs(bmr - 1780) < 0.01)
+        let tdee = NutritionGoalEngine.calculateTDEE(body: maleBody)
+        #expect(abs(tdee - 1780 * 1.55) < 0.01)
+
+        // Balanced maintain
+        let maintain = NutritionGoalEngine.calculate(body: maleBody, weightGoal: .maintain, macroPreset: .balanced)
+        #expect(maintain.calories == 2760)
+        #expect(maintain.protein == 120)
+        #expect(maintain.fat == 72)
+        #expect(maintain.carbs == 408)
+        #expect(maintain.calorieMode == .goal)
+
+        // Recomp high protein (balanced preset automatically raises protein to 1.8 g/kg)
+        let recomp = NutritionGoalEngine.calculate(body: maleBody, weightGoal: .recomp, macroPreset: .balanced)
+        #expect(recomp.protein == 144)
+        #expect(recomp.calorieMode == .limit)
+
+        // High protein & low carb presets
+        let highProtein = NutritionGoalEngine.calculate(body: maleBody, weightGoal: .loseMild, macroPreset: .highProtein)
+        #expect(highProtein.protein == 160)
+        #expect(highProtein.calorieMode == .limit)
+
+        let lowCarb = NutritionGoalEngine.calculate(body: maleBody, weightGoal: .loseActive, macroPreset: .lowCarb)
+        #expect(lowCarb.protein == 144)
+        #expect((lowCarb.fat ?? 0) >= 56) // >= 0.7 g/kg floor
+        #expect(lowCarb.carbs != nil)
+
+        // Protein only & calories only
+        let proteinOnly = NutritionGoalEngine.calculate(body: maleBody, weightGoal: .gainMild, macroPreset: .proteinOnly)
+        #expect(proteinOnly.calories == nil)
+        #expect(proteinOnly.protein == 144)
+        #expect(proteinOnly.fat == nil)
+        #expect(proteinOnly.carbs == nil)
+
+        let caloriesOnly = NutritionGoalEngine.calculate(body: maleBody, weightGoal: .gainActive, macroPreset: .caloriesOnly)
+        #expect(caloriesOnly.calories == 3170)
+        #expect(caloriesOnly.protein == nil)
+        #expect(caloriesOnly.fat == nil)
+        #expect(caloriesOnly.carbs == nil)
+        #expect(caloriesOnly.calorieMode == .goal)
+
+        // Safe minimum calorie floors
+        let lightFemale = BodyMetrics(sex: .female, age: 40, heightCm: 150, weightKg: 42, activity: .sedentary)
+        let femaleLose = NutritionGoalEngine.calculate(body: lightFemale, weightGoal: .loseActive, macroPreset: .caloriesOnly)
+        #expect(femaleLose.calories == 1200)
+
+        let lightMale = BodyMetrics(sex: .male, age: 50, heightCm: 160, weightKg: 48, activity: .sedentary)
+        let maleLose = NutritionGoalEngine.calculate(body: lightMale, weightGoal: .loseActive, macroPreset: .caloriesOnly)
+        #expect(maleLose.calories == 1500)
+
+        // Calorie progress statuses: limit vs goal
+        #expect(NutritionGoalEngine.calorieStatus(actual: 1600, target: 2000, mode: .limit) == .inProgress)
+        #expect(NutritionGoalEngine.calorieStatus(actual: 1700, target: 2000, mode: .limit) == .approaching)
+        #expect(NutritionGoalEngine.calorieStatus(actual: 2000, target: 2000, mode: .limit) == .exceeded)
+
+        #expect(NutritionGoalEngine.calorieStatus(actual: 1600, target: 2000, mode: .goal) == .inProgress)
+        #expect(NutritionGoalEngine.calorieStatus(actual: 1850, target: 2000, mode: .goal) == .onTrack)
+        #expect(NutritionGoalEngine.calorieStatus(actual: 2350, target: 2000, mode: .goal) == .approaching)
+
+        // Macro progress statuses
+        #expect(NutritionGoalEngine.macroStatus(actual: 100, target: 120, isMinimumGoal: true) == .inProgress)
+        #expect(NutritionGoalEngine.macroStatus(actual: 120, target: 120, isMinimumGoal: true) == .onTrack)
+        #expect(NutritionGoalEngine.macroStatus(actual: 160, target: 120, isMinimumGoal: true) == .onTrack)
+
+        #expect(NutritionGoalEngine.macroStatus(actual: 60, target: 80, isMinimumGoal: false) == .inProgress)
+        #expect(NutritionGoalEngine.macroStatus(actual: 75, target: 80, isMinimumGoal: false) == .onTrack)
+        #expect(NutritionGoalEngine.macroStatus(actual: 100, target: 80, isMinimumGoal: false) == .approaching)
+
+        // PersonalNutritionProfile modes & migration
+        var profile = PersonalNutritionProfile.migratedFromLegacyCalorieLimit(1900)
+        #expect(profile.mode == .manual)
+        #expect(profile.effectiveTargets.calories == 1900)
+        #expect(profile.effectiveTargets.calorieMode == .limit)
+        #expect(profile.effectiveTargets.protein == nil)
+
+        profile.isEnabled = false
+        #expect(profile.effectiveTargets == .empty)
+        #expect(profile.effectiveTargets.hasAnyTarget == false)
+    }
+
     @Test("Auto-updates store price strictly for the selected store without affecting other stores")
     func storePriceAutoUpdateIsolatesSelectedStore() {
         let korona = Store(id: UUID(), slug: "korona", name: "Корона", chain: "Корона")

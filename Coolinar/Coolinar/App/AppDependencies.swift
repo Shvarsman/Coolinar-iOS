@@ -15,6 +15,7 @@ final class AppDependencies {
     let authManager: AuthManager
     let syncEngine: SyncEngine
     let notificationManager: ExpirationNotificationManager
+    let personalNutritionStore: PersonalNutritionStore
 
     let productRepository: ProductRepository
     let productVariantRepository: ProductVariantRepository
@@ -64,17 +65,35 @@ final class AppDependencies {
         let context = modelContainer.mainContext
         CatalogSeeder.seedIfNeeded(context: context)
 
+        final class WeakSyncEngineBox {
+            weak var engine: SyncEngine?
+        }
+        let engineBox = WeakSyncEngineBox()
+        let mutationHook: (() -> Void)? = isUITestMode ? nil : {
+            engineBox.engine?.scheduleDebouncedSync()
+        }
+
+        let nutritionStore = PersonalNutritionStore(onLocalMutation: mutationHook)
+        self.personalNutritionStore = nutritionStore
+
         let engine = SyncEngine(
             modelContainer: modelContainer,
             authManager: auth,
+            personalNutritionStore: nutritionStore,
             config: nil,
             disabled: isUITestMode
         )
+        engineBox.engine = engine
         self.syncEngine = engine
         self.notificationManager = ExpirationNotificationManager(disabled: isUITestMode)
-        let mutationHook: (() -> Void)? = isUITestMode ? nil : { [weak engine] in
-            engine?.scheduleDebouncedSync()
+
+        let initialUserID: UUID?
+        if case .authenticated(let userID, _, _, _, _, _) = auth.state {
+            initialUserID = userID
+        } else {
+            initialUserID = nil
         }
+        nutritionStore.load(for: initialUserID)
 
         self.productRepository = LocalProductRepository(context: context, onLocalMutation: mutationHook)
         self.productVariantRepository = LocalProductVariantRepository(context: context, onLocalMutation: mutationHook)
@@ -106,6 +125,10 @@ final class AppDependencies {
         currentHouseholdID = newHouseholdID
         UserDefaults.standard.set(newHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
 
+        if case .authenticated(let userID, _, _, _, _, _) = authManager.state {
+            personalNutritionStore.load(for: userID)
+        }
+
         Task {
             await syncEngine.syncNow(force: true)
             await rescheduleExpirationNotifications()
@@ -116,6 +139,7 @@ final class AppDependencies {
         syncEngine.resetForOffline()
         currentHouseholdID = localOfflineHouseholdID
         UserDefaults.standard.set(localOfflineHouseholdID.uuidString, forKey: Self.activeHouseholdKey)
+        personalNutritionStore.load(for: nil)
         Task {
             await rescheduleExpirationNotifications()
         }

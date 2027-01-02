@@ -94,6 +94,11 @@ struct RecipeDetailView: View {
         currentRecipe.imagePath.flatMap { RecipeImageStorage.loadImage(at: $0) } != nil
     }
 
+    private var effectiveAccent: CoolinarSectionAccent {
+        _ = dependencies.syncEngine.remoteRevision
+        return ProductAdaptiveColor.recipeCoverAccent(path: currentRecipe.imagePath) ?? sectionAccent
+    }
+
     private var heroCollapseProgress: CGFloat {
         guard hasCoverImage else { return 1 }
         return min(1, max(0, heroCollapseOffset / max(1, heroClearDistance)))
@@ -118,6 +123,7 @@ struct RecipeDetailView: View {
 
     var body: some View {
         unifiedLayout(coverPath: hasCoverImage ? currentRecipe.imagePath : nil)
+        .coolinarSectionAccent(effectiveAccent)
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
@@ -231,6 +237,7 @@ struct RecipeDetailView: View {
                     viewModel.errorMessage = error.localizedDescription
                 }
             }
+            .coolinarSectionAccent(effectiveAccent)
         }
         .sheet(item: $shareSheetPayload) { payload in
             ActivityShareSheet(items: payload.items)
@@ -290,7 +297,7 @@ struct RecipeDetailView: View {
                                 Color.clear.frame(height: 2.5)
                                 if isSelected {
                                     Capsule()
-                                        .fill(sectionAccent.accent)
+                                        .fill(effectiveAccent.accent)
                                         .frame(height: 2.5)
                                         .padding(.horizontal, 20)
                                         .matchedGeometryEffect(id: "recipeDetailTabIndicator", in: tabIndicatorNS)
@@ -497,10 +504,10 @@ struct RecipeDetailView: View {
                 } label: {
                     CoolinarLabel("Добавить в меню", icon: .calendarAdd, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(sectionAccent.foreground)
+                        .foregroundStyle(effectiveAccent.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
-                        .background(sectionAccent.accent, in: Capsule())
+                        .background(effectiveAccent.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recipeDetail.addToMenuButton")
@@ -536,8 +543,6 @@ struct RecipeDetailView: View {
 
     private var overviewTabContent: some View {
         VStack(alignment: .leading, spacing: 14) {
-            metricsBar
-
             HStack(spacing: 12) {
                 RecipeBentoTile(
                     title: "Категория",
@@ -569,6 +574,8 @@ struct RecipeDetailView: View {
                     }
                 }
             }
+
+            metricsBar
 
             if nutrition.hasData {
                 NutritionSummaryCard(
@@ -720,8 +727,8 @@ struct RecipeDetailView: View {
                     CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .frame(width: 34, height: 34)
-                        .background(sectionAccent.accent, in: Circle())
-                        .foregroundStyle(sectionAccent.foreground)
+                        .background(effectiveAccent.accent, in: Circle())
+                        .foregroundStyle(effectiveAccent.foreground)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recipeDetail.servingsPlusButton")

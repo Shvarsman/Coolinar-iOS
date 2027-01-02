@@ -15,7 +15,6 @@ struct ProfileSettingsView: View {
     @State private var inviteCodeDraft = ""
     @State private var showSignOutConfirm = false
     @State private var copiedInviteCode = false
-    @State private var isShowingCalorieLimitEditor = false
     let onDidUpdateSettings: (() async -> Void)?
 
     private let weekdays: [(id: Int, short: String)] = [
@@ -170,21 +169,16 @@ struct ProfileSettingsView: View {
                 }
                 .accessibilityIdentifier("profile.preferredStorePicker")
 
-                Button {
-                    isShowingCalorieLimitEditor = true
+                NavigationLink {
+                    NutritionGoalSettingsView(store: dependencies.personalNutritionStore)
                 } label: {
                     HStack {
-                        Text("Лимит калорий на день")
+                        Text("Цели КБЖУ")
                             .foregroundStyle(.primary)
                         Spacer()
-                        if let limit = viewModel.settings.dailyCalorieLimit {
-                            Text("\(NutritionFormatter.kcal(limit)) ккал")
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        } else {
-                            Text("Не задан")
-                                .foregroundStyle(.secondary)
-                        }
+                        Text(dependencies.personalNutritionStore.summaryText)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
                 }
                 .accessibilityIdentifier("profile.calorieLimitButton")
@@ -235,14 +229,6 @@ struct ProfileSettingsView: View {
         .sheet(isPresented: $showAuthSheet) {
             AuthView(authManager: authManager)
         }
-        .sheet(isPresented: $isShowingCalorieLimitEditor) {
-            DailyCalorieLimitEditorSheet(currentLimit: viewModel.settings.dailyCalorieLimit) { newLimit in
-                Task {
-                    await viewModel.setDailyCalorieLimit(newLimit)
-                    await onDidUpdateSettings?()
-                }
-            }
-        }
         .alert("Название дома", isPresented: $showRenameHouseholdAlert) {
             TextField("Например, Дом на Немиге", text: $householdNameDraft)
             Button("Сохранить") {
@@ -290,6 +276,16 @@ struct ProfileSettingsView: View {
         }
         .task {
             await viewModel.load()
+            let userID: UUID?
+            if case .authenticated(let id, _, _, _, _, _) = authManager.state {
+                userID = id
+            } else {
+                userID = nil
+            }
+            dependencies.personalNutritionStore.load(
+                for: userID,
+                legacyCalorieLimit: viewModel.settings.dailyCalorieLimit
+            )
             await notificationManager.refreshAuthorizationStatus()
             await dependencies.rescheduleExpirationNotifications()
         }

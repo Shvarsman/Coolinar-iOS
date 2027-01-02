@@ -32,6 +32,7 @@ struct ProductAdaptivePalette: Equatable {
 @MainActor
 enum ProductAdaptiveColor {
     private static var cache: [String: ProductAdaptivePalette] = [:]
+    private static var coverAccentCache: [String: CoolinarSectionAccent?] = [:]
 
     static func palette(iconName: String?, category: ProductCategory) -> ProductAdaptivePalette {
         let key: String
@@ -73,6 +74,64 @@ enum ProductAdaptiveColor {
         return palette
     }
 
+    static func recipeCoverAccent(path: String?) -> CoolinarSectionAccent? {
+        guard let path, !path.isEmpty else { return nil }
+        let key = RecipeImageStorage.fileName(for: path)
+        guard !key.isEmpty else { return nil }
+
+        if let cached = coverAccentCache[key] {
+            return cached
+        }
+
+        // Do not cache nil while image is missing locally (e.g. not yet downloaded from Supabase Storage).
+        guard let image = RecipeImageStorage.loadImage(at: path) else {
+            return nil
+        }
+
+        guard let dominant = extractDominantHue(from: image), dominant.saturation >= 0.16 else {
+            coverAccentCache.updateValue(nil, forKey: key)
+            return nil
+        }
+
+        let hsb = accentHSB(hue: dominant.hue, saturation: dominant.saturation)
+        let accent = CoolinarSectionAccent(
+            accent: Color(
+                light: Color(UIColor(hue: dominant.hue, saturation: hsb.lightSat, brightness: hsb.lightBrightness, alpha: 1.0)),
+                dark: Color(UIColor(hue: dominant.hue, saturation: hsb.darkSat, brightness: hsb.darkBrightness, alpha: 1.0))
+            ),
+            foreground: Color(
+                light: .white,
+                dark: Color(red: 0.08, green: 0.08, blue: 0.09)
+            ),
+            soft: Color(
+                light: Color(UIColor(hue: dominant.hue, saturation: hsb.lightSat, brightness: hsb.lightBrightness, alpha: 0.14)),
+                dark: Color(UIColor(hue: dominant.hue, saturation: hsb.darkSat, brightness: hsb.darkBrightness, alpha: 0.18))
+            )
+        )
+        coverAccentCache.updateValue(accent, forKey: key)
+        return accent
+    }
+
+    private static func accentHSB(hue: CGFloat, saturation: CGFloat) -> (lightSat: CGFloat, lightBrightness: CGFloat, darkSat: CGFloat, darkBrightness: CGFloat) {
+        let clampedSat = min(max(saturation, 0.18), 0.95)
+        let lightSat: CGFloat
+        let lightBrightness: CGFloat
+        if hue >= 0.10 && hue <= 0.22 {
+            lightSat = min(0.86, max(0.65, clampedSat))
+            lightBrightness = 0.48
+        } else if hue > 0.22 && hue <= 0.48 {
+            lightSat = min(0.78, max(0.55, clampedSat))
+            lightBrightness = 0.46
+        } else {
+            lightSat = min(0.82, max(0.58, clampedSat))
+            lightBrightness = 0.60
+        }
+
+        let darkSat = min(0.72, max(0.48, clampedSat * 0.82))
+        let darkBrightness: CGFloat = 0.88
+        return (lightSat, lightBrightness, darkSat, darkBrightness)
+    }
+
     private static func makePalette(hue: CGFloat, saturation: CGFloat) -> ProductAdaptivePalette {
         let clampedSat = min(max(saturation, 0.18), 0.95)
         let lightTopSat = min(0.28, max(0.12, clampedSat * 0.34))
@@ -102,25 +161,11 @@ enum ProductAdaptiveColor {
             accentForeground = CoolinarTheme.accentForeground
             softTint = CoolinarTheme.neutralSoft
         } else {
-            let lightSat: CGFloat
-            let lightBrightness: CGFloat
-            if hue >= 0.10 && hue <= 0.22 {
-                lightSat = min(0.86, max(0.65, clampedSat))
-                lightBrightness = 0.48
-            } else if hue > 0.22 && hue <= 0.48 {
-                lightSat = min(0.78, max(0.55, clampedSat))
-                lightBrightness = 0.46
-            } else {
-                lightSat = min(0.82, max(0.58, clampedSat))
-                lightBrightness = 0.60
-            }
-
-            let darkSat = min(0.72, max(0.48, clampedSat * 0.82))
-            let darkBrightness: CGFloat = 0.88
+            let hsb = accentHSB(hue: hue, saturation: saturation)
 
             accent = Color(
-                light: Color(UIColor(hue: hue, saturation: lightSat, brightness: lightBrightness, alpha: 1.0)),
-                dark: Color(UIColor(hue: hue, saturation: darkSat, brightness: darkBrightness, alpha: 1.0))
+                light: Color(UIColor(hue: hue, saturation: hsb.lightSat, brightness: hsb.lightBrightness, alpha: 1.0)),
+                dark: Color(UIColor(hue: hue, saturation: hsb.darkSat, brightness: hsb.darkBrightness, alpha: 1.0))
             )
             accentForeground = Color(
                 light: .white,

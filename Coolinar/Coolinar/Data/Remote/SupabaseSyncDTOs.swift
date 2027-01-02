@@ -929,3 +929,30 @@ struct RemoteStoreProductPriceDTO: Codable, Sendable {
         )
     }
 }
+
+struct RemoteProfileNutritionRow: Decodable, Sendable {
+    let id: UUID
+    let nutritionGoal: PersonalNutritionProfile?
+    let nutritionGoalUpdatedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case nutritionGoal = "nutrition_goal"
+        case nutritionGoalUpdatedAt = "nutrition_goal_updated_at"
+    }
+}
+
+struct RemoteProfileNutritionPatchDTO: Encodable, Sendable {
+    let nutritionGoal: PersonalNutritionProfile
+    let nutritionGoalUpdatedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case nutritionGoal = "nutrition_goal"
+        case nutritionGoalUpdatedAt = "nutrition_goal_updated_at"
+    }
+
+    init(profile: PersonalNutritionProfile) {
+        self.nutritionGoal = profile
+        self.nutritionGoalUpdatedAt = PostgresDateCodec.formatTimestamp(profile.updatedAt)
+    }
+}
