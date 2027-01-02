@@ -18,6 +18,7 @@ private enum RecipeDetailTab: String, CaseIterable, Identifiable {
 }
 
 struct RecipeDetailView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(AppDependencies.self) private var dependencies
     let recipe: Recipe
     @Bindable var viewModel: RecipesViewModel
@@ -93,6 +94,11 @@ struct RecipeDetailView: View {
         currentRecipe.imagePath.flatMap { RecipeImageStorage.loadImage(at: $0) } != nil
     }
 
+    private var effectiveAccent: CoolinarSectionAccent {
+        _ = dependencies.syncEngine.remoteRevision
+        return ProductAdaptiveColor.recipeCoverAccent(path: currentRecipe.imagePath) ?? sectionAccent
+    }
+
     private var heroCollapseProgress: CGFloat {
         guard hasCoverImage else { return 1 }
         return min(1, max(0, heroCollapseOffset / max(1, heroClearDistance)))
@@ -117,10 +123,11 @@ struct RecipeDetailView: View {
 
     var body: some View {
         unifiedLayout(coverPath: hasCoverImage ? currentRecipe.imagePath : nil)
+        .coolinarSectionAccent(effectiveAccent)
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .coolinarBackButton(color: toolbarIconColor)
         .toolbarBackground(hasCoverImage ? .hidden : .automatic, for: .navigationBar)
         .toolbarColorScheme(isNavBarOpaque ? nil : .dark, for: .navigationBar)
         .task {
@@ -157,7 +164,7 @@ struct RecipeDetailView: View {
                             shareSheetPayload = SharePayloadItem(items: [url])
                         }
                     } label: {
-                        Label("Поделиться PDF", systemImage: "doc.richtext")
+                        Label("Поделиться PDF", image: CoolinarIcon.docPDF.rawValue)
                     }
                     .accessibilityIdentifier("recipeDetail.sharePDFButton")
 
@@ -171,7 +178,7 @@ struct RecipeDetailView: View {
                         )
                         shareSheetPayload = SharePayloadItem(items: [text])
                     } label: {
-                        Label("Поделиться текстом", systemImage: "text.alignleft")
+                        Label("Поделиться текстом", image: CoolinarIcon.docText.rawValue)
                     }
                     .accessibilityIdentifier("recipeDetail.shareTextButton")
 
@@ -186,11 +193,11 @@ struct RecipeDetailView: View {
                         UIPasteboard.general.string = text
                         showCopiedToast("Рецепт скопирован")
                     } label: {
-                        Label("Скопировать текст", systemImage: "doc.on.doc")
+                        Label("Скопировать текст", image: CoolinarIcon.copy.rawValue)
                     }
                     .accessibilityIdentifier("recipeDetail.copyTextButton")
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    CoolinarIconView(icon: .share, size: CoolinarIconSize.toolbar)
                         .foregroundStyle(toolbarIconColor)
                 }
                 .accessibilityLabel("Поделиться")
@@ -204,7 +211,7 @@ struct RecipeDetailView: View {
                         await onDidMutate?()
                     }
                 } label: {
-                    Image(systemName: currentRecipe.isFavorite ? "heart.fill" : "heart")
+                    CoolinarIconView(icon: currentRecipe.isFavorite ? .heartFill : .heart, size: CoolinarIconSize.toolbar)
                         .foregroundStyle(currentRecipe.isFavorite ? CoolinarTheme.favorite : toolbarIconColor)
                 }
             }
@@ -230,6 +237,7 @@ struct RecipeDetailView: View {
                     viewModel.errorMessage = error.localizedDescription
                 }
             }
+            .coolinarSectionAccent(effectiveAccent)
         }
         .sheet(item: $shareSheetPayload) { payload in
             ActivityShareSheet(items: payload.items)
@@ -237,7 +245,7 @@ struct RecipeDetailView: View {
         .overlay(alignment: .bottom) {
             if let toast = copiedToastText {
                 HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
+                    CoolinarIconView(icon: .checkmarkCircle, size: CoolinarIconSize.control)
                         .foregroundStyle(CoolinarTheme.positive)
                     Text(toast)
                         .font(.subheadline.weight(.semibold))
@@ -259,7 +267,9 @@ struct RecipeDetailView: View {
                 existingRecipe: currentRecipe,
                 products: viewModel.allProducts,
                 variantsByProductID: viewModel.variantsByProductID,
-                fridgeProductIDs: viewModel.fridgeProductIDs
+                fridgeProductIDs: viewModel.fridgeProductIDs,
+                fridgeQuantityByProductID: viewModel.fridgeQuantityByProductID,
+                frequentScoreByProductID: viewModel.frequentScoreByProductID
             ) { updated in
                 await viewModel.saveRecipe(updated)
                 await onDidMutate?()
@@ -287,7 +297,7 @@ struct RecipeDetailView: View {
                                 Color.clear.frame(height: 2.5)
                                 if isSelected {
                                     Capsule()
-                                        .fill(CoolinarTheme.accent)
+                                        .fill(effectiveAccent.accent)
                                         .frame(height: 2.5)
                                         .padding(.horizontal, 20)
                                         .matchedGeometryEffect(id: "recipeDetailTabIndicator", in: tabIndicatorNS)
@@ -492,12 +502,12 @@ struct RecipeDetailView: View {
                 Button {
                     isShowingAddToMenuSheet = true
                 } label: {
-                    Label("Добавить в меню", systemImage: "calendar.badge.plus")
+                    CoolinarLabel("Добавить в меню", icon: .calendarAdd, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(effectiveAccent.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
-                        .background(CoolinarTheme.accent, in: Capsule())
+                        .background(effectiveAccent.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recipeDetail.addToMenuButton")
@@ -505,7 +515,7 @@ struct RecipeDetailView: View {
                 Button {
                     isShowingEditor = true
                 } label: {
-                    Label("Изменить", systemImage: "pencil")
+                    CoolinarLabel("Изменить", icon: .edit, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .padding(.horizontal, 16)
@@ -533,27 +543,39 @@ struct RecipeDetailView: View {
 
     private var overviewTabContent: some View {
         VStack(alignment: .leading, spacing: 14) {
-            metricsBar
-
             HStack(spacing: 12) {
-                RecipeBentoTile(title: "Категория", subtitle: currentRecipe.category.localizedTitle) {
-                    DishCategoryIllustration(category: currentRecipe.category, isAccent: true)
+                RecipeBentoTile(
+                    title: "Категория",
+                    subtitle: currentRecipe.category.localizedTitle,
+                    adaptivePalette: currentRecipe.category.adaptivePalette,
+                    style: .popOutIcon
+                ) {
+                    DishCategoryIllustration(category: currentRecipe.category, isAccent: true, size: 84)
                 }
 
                 RecipeBentoTile(
                     title: "Способ готовки",
                     subtitle: currentRecipe.cookingMethod?.localizedTitle ?? "Не указан",
-                    subtitleColor: currentRecipe.cookingMethod == nil ? .secondary : .primary
+                    subtitleColor: currentRecipe.cookingMethod == nil ? .secondary : .primary,
+                    adaptivePalette: currentRecipe.cookingMethod?.adaptivePalette,
+                    style: .popOutIcon
                 ) {
                     if let method = currentRecipe.cookingMethod {
-                        KitchenApplianceIllustration(method: method, isAccent: true)
+                        KitchenApplianceIllustration(method: method, isAccent: true, size: 84)
                     } else {
-                        Text("—")
-                            .font(.system(size: 30, weight: .bold, design: .rounded))
-                            .foregroundStyle(.secondary)
+                        Circle()
+                            .fill(CoolinarTheme.neutralSoft)
+                            .frame(width: 56, height: 56)
+                            .overlay(
+                                Text("—")
+                                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.secondary)
+                            )
                     }
                 }
             }
+
+            metricsBar
 
             if nutrition.hasData {
                 NutritionSummaryCard(
@@ -613,7 +635,7 @@ struct RecipeDetailView: View {
                     .foregroundStyle(.secondary)
                 HStack(spacing: 2) {
                     ForEach(1...3, id: \.self) { star in
-                        Image(systemName: star <= currentRecipe.difficulty.starCount ? "star.fill" : "star")
+                        CoolinarIconView(icon: star <= currentRecipe.difficulty.starCount ? .starFill : .star, size: CoolinarIconSize.inline)
                             .font(.caption2)
                             .foregroundStyle(star <= currentRecipe.difficulty.starCount ? Color.primary : Color.secondary.opacity(0.45))
                     }
@@ -685,7 +707,7 @@ struct RecipeDetailView: View {
                 Button {
                     selectedServings = max(1, selectedServings - 1)
                 } label: {
-                    Image(systemName: "minus")
+                    CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .frame(width: 34, height: 34)
                         .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -702,11 +724,11 @@ struct RecipeDetailView: View {
                 Button {
                     selectedServings += 1
                 } label: {
-                    Image(systemName: "plus")
+                    CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .frame(width: 34, height: 34)
-                        .background(CoolinarTheme.accent, in: Circle())
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .background(effectiveAccent.accent, in: Circle())
+                        .foregroundStyle(effectiveAccent.foreground)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recipeDetail.servingsPlusButton")
@@ -875,6 +897,7 @@ struct RecipeDetailView: View {
 }
 
 private struct AddRecipeToMenuSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let recipe: Recipe
@@ -935,11 +958,11 @@ private struct AddRecipeToMenuSheet: View {
                             } label: {
                                 Text(option.title)
                                     .font(.caption.weight(isSelected ? .semibold : .medium))
-                                    .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                                    .foregroundStyle(isSelected ? sectionAccent.foreground : .primary)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
                                     .background(
-                                        isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
+                                        isSelected ? sectionAccent.accent : CoolinarTheme.neutralSoft,
                                         in: Capsule()
                                     )
                             }

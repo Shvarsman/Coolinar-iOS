@@ -10,6 +10,7 @@ struct CookingSelection: Identifiable, Hashable {
 }
 
 struct CookingSetupView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     let viewModel: TodayAndMenuViewModel
     let onFinishFlow: () -> Void
 
@@ -27,11 +28,15 @@ struct CookingSetupView: View {
     var body: some View {
         Group {
             if menuItems.isEmpty && extraItems.isEmpty {
-                ContentUnavailableView(
-                    "Нет блюд для готовки",
-                    systemImage: "flame",
-                    description: Text("Добавьте рецепты в меню или проверьте наличие продуктов на экране рецептов.")
-                )
+                ContentUnavailableView {
+                    VStack(spacing: 12) {
+                        CoolinarIconView(icon: .flame, size: CoolinarIconSize.empty)
+                            .foregroundStyle(.secondary)
+                        Text("Нет блюд для готовки")
+                    }
+                } description: {
+                    Text("Добавьте рецепты в меню или проверьте наличие продуктов на экране рецептов.")
+                }
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
@@ -56,17 +61,18 @@ struct CookingSetupView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Выбор блюд")
         .navigationBarTitleDisplayMode(.inline)
+        .coolinarBackButton()
         .safeAreaInset(edge: .bottom) {
             if !selectedSelections.isEmpty {
                 Button {
                     isStartingCooking = true
                 } label: {
-                    Label("Начать готовку (\(selectedSelections.count))", systemImage: "flame.fill")
+                CoolinarLabel("Начать готовку (\(selectedSelections.count))", icon: .flame, size: CoolinarIconSize.control)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(CoolinarTheme.accent, in: Capsule())
+                        .background(sectionAccent.accent, in: Capsule())
                         .shadow(color: Color.black.opacity(0.14), radius: 8, y: 4)
                 }
                 .buttonStyle(.plain)
@@ -117,9 +123,8 @@ struct CookingSetupView: View {
                     binding.isSelected.wrappedValue.toggle()
                 }
             } label: {
-                Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
-                    .foregroundStyle(item.isSelected ? CoolinarTheme.accent : .secondary)
+                CoolinarIconView(icon: item.isSelected ? .checkmarkCircle : .circle, size: CoolinarIconSize.toolbar)
+                    .foregroundStyle(item.isSelected ? sectionAccent.accent : .secondary)
             }
             .buttonStyle(.plain)
 
@@ -128,13 +133,9 @@ struct CookingSetupView: View {
                     .frame(width: 50, height: 50)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             } else {
-                ZStack {
-                    CoolinarTheme.neutralSoft
-                    DishCategoryIllustration(category: item.recipe.category, isAccent: true)
-                        .scaleEffect(0.68)
-                }
-                .frame(width: 50, height: 50)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                RecipeCategoryThumbnailPlaceholder(category: item.recipe.category, iconSize: 38)
+                    .frame(width: 50, height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
             VStack(alignment: .leading, spacing: 3) {
@@ -164,7 +165,7 @@ struct CookingSetupView: View {
                 Button {
                     binding.servings.wrappedValue = max(1, item.servings - 1)
                 } label: {
-                    Image(systemName: "minus")
+                    CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                         .font(.caption.weight(.bold))
                         .frame(width: 26, height: 26)
                         .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -179,11 +180,11 @@ struct CookingSetupView: View {
                 Button {
                     binding.servings.wrappedValue = min(20, item.servings + 1)
                 } label: {
-                    Image(systemName: "plus")
+                    CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                         .font(.caption.weight(.bold))
                         .frame(width: 26, height: 26)
-                        .background(CoolinarTheme.accent, in: Circle())
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .background(sectionAccent.accent, in: Circle())
+                        .foregroundStyle(sectionAccent.foreground)
                 }
                 .buttonStyle(.plain)
             }
@@ -195,7 +196,7 @@ struct CookingSetupView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(item.isSelected ? CoolinarTheme.accent.opacity(0.45) : Color.clear, lineWidth: 1.5)
+                .stroke(item.isSelected ? sectionAccent.accent.opacity(0.45) : Color.clear, lineWidth: 1.5)
         )
     }
 

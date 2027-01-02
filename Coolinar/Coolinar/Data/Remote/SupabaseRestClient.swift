@@ -79,6 +79,23 @@ final class SupabaseRestClient {
         )
     }
 
+    func patch<Body: Encodable>(
+        table: String,
+        queryItems: [URLQueryItem],
+        body: Body,
+        accessToken: String
+    ) async throws {
+        let encoded = try JSONEncoder().encode(body)
+        _ = try await send(
+            path: "/rest/v1/\(table)",
+            queryItems: queryItems,
+            method: "PATCH",
+            bodyData: encoded,
+            accessToken: accessToken,
+            extraHeaders: ["Prefer": "return=minimal"]
+        )
+    }
+
     func delete(
         table: String,
         queryItems: [URLQueryItem],

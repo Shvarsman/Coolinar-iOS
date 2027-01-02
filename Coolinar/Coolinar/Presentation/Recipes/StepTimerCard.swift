@@ -5,6 +5,7 @@ import UIKit
 /// круговой индикатор прогресса, крупный табличный отсчёт MM:SS с numericText-переходом
 /// и круглые кнопки управления (44pt) справа.
 struct StepTimerCard: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     let totalSeconds: Int
 
     @State private var remainingSeconds: Int
@@ -27,7 +28,7 @@ struct StepTimerCard: View {
     }
 
     private var accentColor: Color {
-        isFinished ? CoolinarTheme.destructive : CoolinarTheme.accent
+        isFinished ? CoolinarTheme.destructive : sectionAccent.accent
     }
 
     private var totalMinutes: Int {
@@ -41,9 +42,9 @@ struct StepTimerCard: View {
         return "Таймер · \(totalMinutes) мин"
     }
 
-    private var primarySystemImage: String {
-        if isFinished { return "arrow.clockwise" }
-        return isRunning ? "pause.fill" : "play.fill"
+    private var primaryIcon: CoolinarIcon {
+        if isFinished { return .undo }
+        return isRunning ? .pause : .play
     }
 
     private var primaryAccessibilityLabel: String {
@@ -66,10 +67,8 @@ struct StepTimerCard: View {
                     .rotationEffect(.degrees(-90))
                     .animation(.linear(duration: 0.25), value: progress)
 
-                Image(systemName: isFinished ? "bell.badge.fill" : "timer")
-                    .font(.system(size: 16, weight: .semibold))
+                CoolinarIconView(icon: isFinished ? .bell : .timer, size: CoolinarIconSize.control)
                     .foregroundStyle(accentColor)
-                    .symbolEffect(.bounce, value: isFinished)
             }
             .frame(width: 44, height: 44)
 
@@ -95,8 +94,7 @@ struct StepTimerCard: View {
                             remainingSeconds = totalSeconds
                         }
                     } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 15, weight: .semibold))
+                        CoolinarIconView(icon: .undo, size: CoolinarIconSize.control)
                             .foregroundStyle(.primary)
                             .frame(width: 40, height: 40)
                             .background(Color(uiColor: .tertiarySystemFill), in: Circle())
@@ -116,12 +114,10 @@ struct StepTimerCard: View {
                         startTimer()
                     }
                 } label: {
-                    Image(systemName: primarySystemImage)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(isFinished ? Color.white : CoolinarTheme.accentForeground)
+                    CoolinarIconView(icon: primaryIcon, size: CoolinarIconSize.control)
+                        .foregroundStyle(isFinished ? Color.white : sectionAccent.foreground)
                         .frame(width: 44, height: 44)
                         .background(accentColor, in: Circle())
-                        .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(primaryAccessibilityLabel)
@@ -183,6 +179,7 @@ struct StepTimerCard: View {
 
 /// Шторка выбора длительности таймера шага в минутах (по аналогии с TimerMinutesPickerDialog на Android).
 struct TimerMinutesPickerSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     @State private var minutes: Int
@@ -217,10 +214,10 @@ struct TimerMinutesPickerSheet: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
                                 .background(
-                                    minutes == preset ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
+                                    minutes == preset ? sectionAccent.accent : CoolinarTheme.neutralSoft,
                                     in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 )
-                                .foregroundStyle(minutes == preset ? CoolinarTheme.accentForeground : .primary)
+                                .foregroundStyle(minutes == preset ? sectionAccent.foreground : .primary)
                         }
                         .buttonStyle(.plain)
                     }

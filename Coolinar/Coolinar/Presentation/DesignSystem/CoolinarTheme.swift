@@ -88,6 +88,92 @@ extension Color {
     }
 }
 
+/// Акцентная палитра раздела, синхронизированная с цветом активной вкладки док-бара.
+struct CoolinarSectionAccent: Equatable {
+    let accent: Color
+    let foreground: Color
+    let soft: Color
+
+    static let monochrome = CoolinarSectionAccent(
+        accent: CoolinarTheme.accent,
+        foreground: CoolinarTheme.accentForeground,
+        soft: CoolinarTheme.neutralSoft
+    )
+
+    static let home = CoolinarSectionAccent(
+        accent: Color(
+            light: Color(red: 0xB5/255, green: 0x57/255, blue: 0x30/255),
+            dark: Color(red: 0xF0/255, green: 0xB0/255, blue: 0x8A/255)
+        ),
+        foreground: Color(
+            light: .white,
+            dark: Color(red: 0x14/255, green: 0x12/255, blue: 0x10/255)
+        ),
+        soft: Color(
+            light: Color(red: 0xB5/255, green: 0x57/255, blue: 0x30/255).opacity(0.14),
+            dark: Color(red: 0xF0/255, green: 0xB0/255, blue: 0x8A/255).opacity(0.18)
+        )
+    )
+
+    static let pantry = CoolinarSectionAccent(
+        accent: Color(
+            light: Color(red: 0x2E/255, green: 0x6F/255, blue: 0xB8/255),
+            dark: Color(red: 0x9D/255, green: 0xCF/255, blue: 0xFF/255)
+        ),
+        foreground: Color(
+            light: .white,
+            dark: Color(red: 0x14/255, green: 0x12/255, blue: 0x10/255)
+        ),
+        soft: Color(
+            light: Color(red: 0x2E/255, green: 0x6F/255, blue: 0xB8/255).opacity(0.14),
+            dark: Color(red: 0x9D/255, green: 0xCF/255, blue: 0xFF/255).opacity(0.18)
+        )
+    )
+
+    static let shopping = CoolinarSectionAccent(
+        accent: Color(
+            light: Color(red: 0x24/255, green: 0x75/255, blue: 0x48/255),
+            dark: Color(red: 0x6D/255, green: 0xD4/255, blue: 0x92/255)
+        ),
+        foreground: Color(
+            light: .white,
+            dark: Color(red: 0x14/255, green: 0x12/255, blue: 0x10/255)
+        ),
+        soft: Color(
+            light: Color(red: 0x24/255, green: 0x75/255, blue: 0x48/255).opacity(0.14),
+            dark: Color(red: 0x6D/255, green: 0xD4/255, blue: 0x92/255).opacity(0.18)
+        )
+    )
+
+    static let recipes = CoolinarSectionAccent(
+        accent: Color(
+            light: Color(red: 0xB0/255, green: 0x6E/255, blue: 0x20/255),
+            dark: Color(red: 0xF4/255, green: 0xC4/255, blue: 0x6B/255)
+        ),
+        foreground: Color(
+            light: .white,
+            dark: Color(red: 0x14/255, green: 0x12/255, blue: 0x10/255)
+        ),
+        soft: Color(
+            light: Color(red: 0xB0/255, green: 0x6E/255, blue: 0x20/255).opacity(0.14),
+            dark: Color(red: 0xF4/255, green: 0xC4/255, blue: 0x6B/255).opacity(0.18)
+        )
+    )
+}
+
+extension EnvironmentValues {
+    @Entry var coolinarAccent: CoolinarSectionAccent = .monochrome
+}
+
+extension View {
+    func coolinarSectionAccent(_ section: CoolinarSectionAccent) -> some View {
+        self
+            .environment(\.coolinarAccent, section)
+            .tint(section.accent)
+            .toggleStyle(SwitchToggleStyle(tint: section.accent))
+    }
+}
+
 enum CoolinarKeyboard {
     static func dismiss() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)

@@ -205,15 +205,29 @@ struct CoolinarDomainTests {
         #expect(updatedByID[milk.id]?.quantityInBaseUnit == 0)
     }
 
-    @Test("Maps legacy RecipeCategory raw values to the 12 current categories")
+    @Test("Maps legacy RecipeCategory raw values to the 12 current categories and verifies localized titles")
     func legacyRecipeCategoryMapping() {
-        #expect(RecipeCategory(legacyRawValue: "breakfast") == .breadBaking)
+        #expect(RecipeCategory.allCases.count == 12)
+        #expect(RecipeCategory(legacyRawValue: "breakfast") == .breakfast)
         #expect(RecipeCategory(legacyRawValue: "soup") == .soups)
         #expect(RecipeCategory(legacyRawValue: "main") == .mainMeat)
         #expect(RecipeCategory(legacyRawValue: "salad") == .saladsAndAppetizers)
         #expect(RecipeCategory(legacyRawValue: "dessert") == .desserts)
+        #expect(RecipeCategory(legacyRawValue: "drinks") == .drinks)
+        #expect(RecipeCategory(legacyRawValue: "drinks_alcohol") == .drinks)
+        #expect(RecipeCategory(legacyRawValue: "drinks_non_alcohol") == .drinks)
         #expect(RecipeCategory(legacyRawValue: "snack") == .other)
         #expect(RecipeCategory(legacyRawValue: "main_fish_seafood") == .mainFishSeafood)
+
+        #expect(RecipeCategory.breakfast.localizedTitle == "Завтраки")
+        #expect(RecipeCategory.mainMeat.localizedTitle == "Мясо")
+        #expect(RecipeCategory.mainPoultry.localizedTitle == "Птица")
+        #expect(RecipeCategory.mainFishSeafood.localizedTitle == "Рыба и морепродукты")
+        #expect(RecipeCategory.drinks.localizedTitle == "Напитки")
+
+        #expect(CookingMethod(rawValue: "blender") == .blender)
+        #expect(CookingMethod.stovetop.localizedTitle == "Варка")
+        #expect(CookingMethod.blender.localizedTitle == "Блендер")
     }
 
     // MARK: - NutritionEngine
@@ -1131,7 +1145,7 @@ struct CoolinarDomainTests {
         let strictMilkRecipe = Recipe(
             householdID: householdID,
             title: "Кофе на 2.5%",
-            category: .drinksNonAlcohol,
+            category: .drinks,
             baseServings: 1,
             ingredients: [RecipeIngredient(productID: milk.id, variantID: milk25.id, quantity: 200, unit: .milliliter)]
         )
@@ -1275,7 +1289,7 @@ struct CoolinarDomainTests {
         let recipe = Recipe(
             householdID: householdID,
             title: "Какао",
-            category: .drinksNonAlcohol,
+            category: .drinks,
             baseServings: 1,
             ingredients: [RecipeIngredient(productID: milk.id, variantID: milkLF.id, quantity: 500, unit: .milliliter)]
         )
@@ -1439,7 +1453,7 @@ struct CoolinarDomainTests {
             householdID: householdID,
             title: "Яблочный коктейль",
             descriptionText: "Быстрый перекус",
-            category: .drinksNonAlcohol,
+            category: .drinks,
             difficulty: .easy,
             prepTimeMinutes: 10,
             baseServings: 2,
@@ -1941,6 +1955,91 @@ struct CoolinarDomainTests {
         #expect(validSettings.dailyCalorieLimit == 2100)
     }
 
+    @Test("Calculates BMR, TDEE, weight goals, macro presets, safe floors, and progress statuses")
+    func personalNutritionGoalEngineCalculations() {
+        let maleBody = BodyMetrics(sex: .male, age: 30, heightCm: 180, weightKg: 80, activity: .moderate)
+        let bmr = NutritionGoalEngine.calculateBMR(body: maleBody)
+        // 10*80 + 6.25*180 - 5*30 + 5 = 800 + 1125 - 150 + 5 = 1780
+        #expect(abs(bmr - 1780) < 0.01)
+        let tdee = NutritionGoalEngine.calculateTDEE(body: maleBody)
+        #expect(abs(tdee - 1780 * 1.55) < 0.01)
+
+        // Balanced maintain
+        let maintain = NutritionGoalEngine.calculate(body: maleBody, weightGoal: .maintain, macroPreset: .balanced)
+        #expect(maintain.calories == 2760)
+        #expect(maintain.protein == 120)
+        #expect(maintain.fat == 72)
+        #expect(maintain.carbs == 408)
+        #expect(maintain.calorieMode == .goal)
+
+        // Recomp high protein (balanced preset automatically raises protein to 1.8 g/kg)
+        let recomp = NutritionGoalEngine.calculate(body: maleBody, weightGoal: .recomp, macroPreset: .balanced)
+        #expect(recomp.protein == 144)
+        #expect(recomp.calorieMode == .limit)
+
+        // High protein & low carb presets
+        let highProtein = NutritionGoalEngine.calculate(body: maleBody, weightGoal: .loseMild, macroPreset: .highProtein)
+        #expect(highProtein.protein == 160)
+        #expect(highProtein.calorieMode == .limit)
+
+        let lowCarb = NutritionGoalEngine.calculate(body: maleBody, weightGoal: .loseActive, macroPreset: .lowCarb)
+        #expect(lowCarb.protein == 144)
+        #expect((lowCarb.fat ?? 0) >= 56) // >= 0.7 g/kg floor
+        #expect(lowCarb.carbs != nil)
+
+        // Protein only & calories only
+        let proteinOnly = NutritionGoalEngine.calculate(body: maleBody, weightGoal: .gainMild, macroPreset: .proteinOnly)
+        #expect(proteinOnly.calories == nil)
+        #expect(proteinOnly.protein == 144)
+        #expect(proteinOnly.fat == nil)
+        #expect(proteinOnly.carbs == nil)
+
+        let caloriesOnly = NutritionGoalEngine.calculate(body: maleBody, weightGoal: .gainActive, macroPreset: .caloriesOnly)
+        #expect(caloriesOnly.calories == 3170)
+        #expect(caloriesOnly.protein == nil)
+        #expect(caloriesOnly.fat == nil)
+        #expect(caloriesOnly.carbs == nil)
+        #expect(caloriesOnly.calorieMode == .goal)
+
+        // Safe minimum calorie floors
+        let lightFemale = BodyMetrics(sex: .female, age: 40, heightCm: 150, weightKg: 42, activity: .sedentary)
+        let femaleLose = NutritionGoalEngine.calculate(body: lightFemale, weightGoal: .loseActive, macroPreset: .caloriesOnly)
+        #expect(femaleLose.calories == 1200)
+
+        let lightMale = BodyMetrics(sex: .male, age: 50, heightCm: 160, weightKg: 48, activity: .sedentary)
+        let maleLose = NutritionGoalEngine.calculate(body: lightMale, weightGoal: .loseActive, macroPreset: .caloriesOnly)
+        #expect(maleLose.calories == 1500)
+
+        // Calorie progress statuses: limit vs goal
+        #expect(NutritionGoalEngine.calorieStatus(actual: 1600, target: 2000, mode: .limit) == .inProgress)
+        #expect(NutritionGoalEngine.calorieStatus(actual: 1700, target: 2000, mode: .limit) == .approaching)
+        #expect(NutritionGoalEngine.calorieStatus(actual: 2000, target: 2000, mode: .limit) == .exceeded)
+
+        #expect(NutritionGoalEngine.calorieStatus(actual: 1600, target: 2000, mode: .goal) == .inProgress)
+        #expect(NutritionGoalEngine.calorieStatus(actual: 1850, target: 2000, mode: .goal) == .onTrack)
+        #expect(NutritionGoalEngine.calorieStatus(actual: 2350, target: 2000, mode: .goal) == .approaching)
+
+        // Macro progress statuses
+        #expect(NutritionGoalEngine.macroStatus(actual: 100, target: 120, isMinimumGoal: true) == .inProgress)
+        #expect(NutritionGoalEngine.macroStatus(actual: 120, target: 120, isMinimumGoal: true) == .onTrack)
+        #expect(NutritionGoalEngine.macroStatus(actual: 160, target: 120, isMinimumGoal: true) == .onTrack)
+
+        #expect(NutritionGoalEngine.macroStatus(actual: 60, target: 80, isMinimumGoal: false) == .inProgress)
+        #expect(NutritionGoalEngine.macroStatus(actual: 75, target: 80, isMinimumGoal: false) == .onTrack)
+        #expect(NutritionGoalEngine.macroStatus(actual: 100, target: 80, isMinimumGoal: false) == .approaching)
+
+        // PersonalNutritionProfile modes & migration
+        var profile = PersonalNutritionProfile.migratedFromLegacyCalorieLimit(1900)
+        #expect(profile.mode == .manual)
+        #expect(profile.effectiveTargets.calories == 1900)
+        #expect(profile.effectiveTargets.calorieMode == .limit)
+        #expect(profile.effectiveTargets.protein == nil)
+
+        profile.isEnabled = false
+        #expect(profile.effectiveTargets == .empty)
+        #expect(profile.effectiveTargets.hasAnyTarget == false)
+    }
+
     @Test("Auto-updates store price strictly for the selected store without affecting other stores")
     func storePriceAutoUpdateIsolatesSelectedStore() {
         let korona = Store(id: UUID(), slug: "korona", name: "Корона", chain: "Корона")
@@ -2158,5 +2257,90 @@ struct CoolinarDomainTests {
 
         let parsed = RecipeTextParser.parse(text, products: products)
         #expect(parsed.ingredients.count == 5)
+    }
+
+    @Test("Manual store price overrides seed price without purchase and reuses household record ID")
+    func manualStorePriceOverrideWithoutPurchase() {
+        let storeID = UUID()
+        let productID = UUID()
+        let t0 = Date(timeIntervalSince1970: 1_000)
+        let t1 = Date(timeIntervalSince1970: 2_000)
+        let t2 = Date(timeIntervalSince1970: 3_000)
+
+        let seedPrice = StoreProductPrice(
+            householdID: nil,
+            storeID: storeID,
+            productID: productID,
+            variantID: nil,
+            pricePerBaseUnit: 0.0040, // 4.00 BYN/kg
+            source: .seed,
+            fetchedAt: t0,
+            updatedAt: t0
+        )
+
+        // First manual price (without purchase) creates a household row overriding seed
+        let manual1 = StorePriceEngine.updatedStorePriceIfChanged(
+            householdID: householdID,
+            storeID: storeID,
+            productID: productID,
+            variantID: nil,
+            purchasedUnitPrice: 0.0055, // 5.50 BYN/kg
+            existingStorePrices: [seedPrice],
+            source: .manual,
+            now: t1
+        )
+        #expect(manual1 != nil)
+        #expect(manual1?.householdID == householdID)
+        #expect(manual1?.source == .manual)
+        #expect(manual1?.id != seedPrice.id)
+
+        guard let m1 = manual1 else { return }
+        let poolAfterFirst = [seedPrice, m1]
+
+        let exactAfterFirst = StorePriceEngine.resolveExactStoreUnitPrice(
+            productID: productID,
+            variantID: nil,
+            storeID: storeID,
+            storePrices: poolAfterFirst
+        )
+        #expect(exactAfterFirst == 0.0055)
+
+        let resolvedAfterFirst = StorePriceEngine.resolveUnitPrice(
+            productID: productID,
+            variantID: nil,
+            fridgeItems: [],
+            storePrices: poolAfterFirst,
+            preferredStoreID: storeID
+        )
+        #expect(resolvedAfterFirst == 0.0055)
+
+        // Same price returns nil (no duplicate write)
+        let noop = StorePriceEngine.updatedStorePriceIfChanged(
+            householdID: householdID,
+            storeID: storeID,
+            productID: productID,
+            variantID: nil,
+            purchasedUnitPrice: 0.0055,
+            existingStorePrices: poolAfterFirst,
+            source: .manual,
+            now: t2
+        )
+        #expect(noop == nil)
+
+        // Subsequent manual price update reuses existing household record ID
+        let manual2 = StorePriceEngine.updatedStorePriceIfChanged(
+            householdID: householdID,
+            storeID: storeID,
+            productID: productID,
+            variantID: nil,
+            purchasedUnitPrice: 0.0062, // 6.20 BYN/kg
+            existingStorePrices: poolAfterFirst,
+            source: .manual,
+            now: t2
+        )
+        #expect(manual2 != nil)
+        #expect(manual2?.id == m1.id)
+        #expect(manual2?.pricePerBaseUnit == 0.0062)
+        #expect(manual2?.source == .manual)
     }
 }

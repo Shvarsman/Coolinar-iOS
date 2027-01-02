@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ImportRecipeTextSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let products: [Product]
@@ -113,8 +114,8 @@ struct ImportRecipeTextSheet: View {
                         rawText = first
                     }
                 }
-                .tint(CoolinarTheme.accent)
-                .foregroundStyle(CoolinarTheme.accentForeground)
+                .tint(sectionAccent.accent)
+                .foregroundStyle(sectionAccent.foreground)
                 .buttonBorderShape(.capsule)
                 .labelStyle(.titleAndIcon)
 
@@ -139,15 +140,15 @@ struct ImportRecipeTextSheet: View {
                 }
                 hideKeyboard()
             } label: {
-                Label("Распознать рецепт", systemImage: "text.viewfinder")
+                CoolinarLabel("Распознать рецепт", icon: .scan, size: CoolinarIconSize.control)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .white : CoolinarTheme.accentForeground)
+                    .foregroundStyle(rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .white : sectionAccent.foreground)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(
                         rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             ? Color.secondary.opacity(0.4)
-                            : CoolinarTheme.accent,
+                            : sectionAccent.accent,
                         in: Capsule()
                     )
             }
@@ -168,10 +169,10 @@ struct ImportRecipeTextSheet: View {
                 if draft.servings != nil || draft.prepTimeMinutes != nil {
                     HStack(spacing: 12) {
                         if let servings = draft.servings {
-                            Label("\(servings) порц.", systemImage: "person.2")
+                            CoolinarLabel("\(servings) порц.", icon: .people, size: CoolinarIconSize.inline, spacing: 4)
                         }
                         if let mins = draft.prepTimeMinutes {
-                            Label("\(mins) мин", systemImage: "clock")
+                            CoolinarLabel("\(mins) мин", icon: .clock, size: CoolinarIconSize.inline, spacing: 4)
                         }
                     }
                     .font(.caption.weight(.medium))
@@ -244,10 +245,10 @@ struct ImportRecipeTextSheet: View {
             } label: {
                 Text("Заполнить рецепт")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(CoolinarTheme.accentForeground)
+                    .foregroundStyle(sectionAccent.foreground)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(CoolinarTheme.accent, in: Capsule())
+                    .background(sectionAccent.accent, in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("recipeImport.applyButton")
@@ -292,7 +293,7 @@ struct ImportRecipeTextSheet: View {
                 .foregroundStyle(.primary)
                 .buttonStyle(.plain)
             } else {
-                Image(systemName: "questionmark.circle")
+                CoolinarIconView(icon: .question, size: CoolinarIconSize.control)
                     .font(.title3)
                     .foregroundStyle(CoolinarTheme.warning)
                     .frame(width: 30, height: 30)
@@ -329,7 +330,7 @@ struct ImportRecipeTextSheet: View {
             Button {
                 editableIngredients.removeAll { $0.id == ing.id }
             } label: {
-                Image(systemName: "xmark.circle.fill")
+                CoolinarIconView(icon: .closeCircle, size: CoolinarIconSize.control)
                     .foregroundStyle(.tertiary)
             }
             .buttonStyle(.plain)

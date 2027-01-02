@@ -248,6 +248,7 @@ public struct FridgeItem: Identifiable, Codable, Sendable, Hashable {
 }
 
 public enum RecipeCategory: String, Codable, Sendable, CaseIterable, Hashable {
+    case breakfast = "breakfast"
     case saladsAndAppetizers = "salads_and_appetizers"
     case soups = "soups"
     case mainMeat = "main_meat"
@@ -257,8 +258,7 @@ public enum RecipeCategory: String, Codable, Sendable, CaseIterable, Hashable {
     case sidesSauces = "sides_sauces"
     case breadBaking = "bread_baking"
     case desserts = "desserts"
-    case drinksAlcohol = "drinks_alcohol"
-    case drinksNonAlcohol = "drinks_non_alcohol"
+    case drinks = "drinks"
     case other = "other"
 
     public init(legacyRawValue: String) {
@@ -267,11 +267,11 @@ public enum RecipeCategory: String, Codable, Sendable, CaseIterable, Hashable {
             return
         }
         switch legacyRawValue {
-        case "breakfast": self = .breadBaking
         case "soup": self = .soups
         case "main": self = .mainMeat
         case "salad": self = .saladsAndAppetizers
         case "dessert": self = .desserts
+        case "drinks_alcohol", "drinks_non_alcohol": self = .drinks
         case "snack": self = .other
         default: self = .other
         }
@@ -285,17 +285,17 @@ public enum RecipeCategory: String, Codable, Sendable, CaseIterable, Hashable {
 
     public var localizedTitle: String {
         switch self {
+        case .breakfast: return "Завтраки"
         case .saladsAndAppetizers: return "Салаты и закуски"
         case .soups: return "Супы"
-        case .mainMeat: return "Вторые блюда. Мясо"
-        case .mainPoultry: return "Вторые блюда. Птица"
-        case .mainFishSeafood: return "Вторые блюда. Рыба"
+        case .mainMeat: return "Мясо"
+        case .mainPoultry: return "Птица"
+        case .mainFishSeafood: return "Рыба и морепродукты"
         case .mainVegetarian: return "Вегетарианские"
         case .sidesSauces: return "Гарниры и соусы"
         case .breadBaking: return "Хлеб и выпечка"
         case .desserts: return "Десерты"
-        case .drinksAlcohol: return "Напитки. Алкоголь"
-        case .drinksNonAlcohol: return "Напитки. Без алкоголя"
+        case .drinks: return "Напитки"
         case .other: return "Другое"
         }
     }
@@ -333,11 +333,12 @@ public enum CookingMethod: String, Codable, Sendable, CaseIterable, Hashable {
     case slowCooker = "slow_cooker"
     case airFryer = "air_fryer"
     case microwave = "microwave"
+    case blender = "blender"
     case noCook = "no_cooking"
 
     public var localizedTitle: String {
         switch self {
-        case .stovetop: return "Плита / Варка"
+        case .stovetop: return "Варка"
         case .frying: return "Жарка"
         case .oven: return "Духовка"
         case .stewing: return "Тушение"
@@ -346,6 +347,7 @@ public enum CookingMethod: String, Codable, Sendable, CaseIterable, Hashable {
         case .slowCooker: return "Мультиварка"
         case .airFryer: return "Аэрогриль"
         case .microwave: return "Микроволновка"
+        case .blender: return "Блендер"
         case .noCook: return "Без готовки"
         }
     }

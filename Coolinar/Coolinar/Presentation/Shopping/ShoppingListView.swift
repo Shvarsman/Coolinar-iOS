@@ -1,9 +1,10 @@
 import SwiftUI
 
 struct ShoppingListView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: ShoppingListViewModel
-    @State private var activeRequirement: ShoppingRequirement?
+    @State private var isShowingCheckoutReview = false
     @State private var isShowingAddManual = false
     @State private var isShowingReceiptScanner = false
     @State private var shareSheetPayload: SharePayloadItem?
@@ -15,11 +16,15 @@ struct ShoppingListView: View {
     var body: some View {
         Group {
             if isCompletelyEmpty {
-                ContentUnavailableView(
-                    "Список покупок пуст",
-                    systemImage: "cart",
-                    description: Text("Когда вы запланируете блюда в меню, недостающие продукты появятся здесь автоматически.")
-                )
+                ContentUnavailableView {
+                    VStack(spacing: 12) {
+                        CoolinarIconView(icon: .tabCart, size: CoolinarIconSize.empty)
+                            .foregroundStyle(.secondary)
+                        Text("Список покупок пуст")
+                    }
+                } description: {
+                    Text("Когда вы запланируете блюда в меню, недостающие продукты появятся здесь автоматически.")
+                }
             } else {
                 List {
                     if !uncheckedCategoryGroups.isEmpty {
@@ -95,17 +100,23 @@ struct ShoppingListView: View {
                                 Text("Куплено (\(viewModel.checkedCount))")
                                 Spacer()
                                 Button {
-                                    Task { await viewModel.commitCheckedPurchases() }
+                                    if viewModel.hasCheckedCatalogProducts {
+                                        isShowingCheckoutReview = true
+                                    } else {
+                                        Task { await viewModel.commitCheckedPurchases() }
+                                    }
                                 } label: {
-                                    Label(
-                                        viewModel.hasCheckedCatalogProducts ? "В запасы" : "Убрать",
-                                        systemImage: viewModel.hasCheckedCatalogProducts ? "arrow.right.circle.fill" : "trash"
+                                    CoolinarLabel(
+                                        viewModel.hasCheckedCatalogProducts ? "Перенести в запасы" : "Убрать",
+                                        icon: viewModel.hasCheckedCatalogProducts ? .arrowRightCircle : .trash,
+                                        size: CoolinarIconSize.inline,
+                                        spacing: 5
                                     )
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(CoolinarTheme.accentForeground)
+                                    .foregroundStyle(sectionAccent.foreground)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
-                                    .background(CoolinarTheme.accent, in: Capsule())
+                                    .background(sectionAccent.accent, in: Capsule())
                                 }
                                 .buttonStyle(.plain)
                                 .textCase(nil)
@@ -127,7 +138,7 @@ struct ShoppingListView: View {
                         Task { await viewModel.selectPreferredStore(nil) }
                     } label: {
                         if viewModel.settings.preferredStoreID == nil {
-                            Label("Средняя по всем", systemImage: "checkmark")
+                            Label("Средняя по всем", image: CoolinarIcon.checkmark.rawValue)
                         } else {
                             Text("Средняя по всем")
                         }
@@ -140,7 +151,7 @@ struct ShoppingListView: View {
                                 Task { await viewModel.selectPreferredStore(store.id) }
                             } label: {
                                 if viewModel.settings.preferredStoreID == store.id {
-                                    Label(store.name, systemImage: "checkmark")
+                                    Label(store.name, image: CoolinarIcon.checkmark.rawValue)
                                 } else {
                                     Text(store.name)
                                 }
@@ -149,7 +160,7 @@ struct ShoppingListView: View {
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "storefront")
+                        CoolinarIconView(icon: .store, size: CoolinarIconSize.control)
                         Text(viewModel.preferredStore?.name ?? "Все магазины")
                             .lineLimit(1)
                     }
@@ -169,7 +180,7 @@ struct ShoppingListView: View {
                             )
                             shareSheetPayload = SharePayloadItem(items: [text])
                         } label: {
-                            Label("Текст (без цен)", systemImage: "text.alignleft")
+                            Label("Текст (без цен)", image: CoolinarIcon.docText.rawValue)
                         }
                         .accessibilityIdentifier("shopping.shareTextNoPricesButton")
 
@@ -181,7 +192,7 @@ struct ShoppingListView: View {
                                 shareSheetPayload = SharePayloadItem(items: [url])
                             }
                         } label: {
-                            Label("PDF с иконками (без цен)", systemImage: "doc.richtext")
+                            Label("PDF с иконками (без цен)", image: CoolinarIcon.docPDF.rawValue)
                         }
                         .accessibilityIdentifier("shopping.sharePDFNoPricesButton")
                     }
@@ -194,7 +205,7 @@ struct ShoppingListView: View {
                             )
                             shareSheetPayload = SharePayloadItem(items: [text])
                         } label: {
-                            Label("Текст (с ценами)", systemImage: "text.alignleft")
+                            Label("Текст (с ценами)", image: CoolinarIcon.docText.rawValue)
                         }
                         .accessibilityIdentifier("shopping.shareTextWithPricesButton")
 
@@ -206,12 +217,12 @@ struct ShoppingListView: View {
                                 shareSheetPayload = SharePayloadItem(items: [url])
                             }
                         } label: {
-                            Label("PDF с иконками (с ценами)", systemImage: "doc.richtext")
+                            Label("PDF с иконками (с ценами)", image: CoolinarIcon.docPDF.rawValue)
                         }
                         .accessibilityIdentifier("shopping.sharePDFWithPricesButton")
                     }
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    CoolinarIconView(icon: .share, size: CoolinarIconSize.toolbar)
                 }
                 .disabled(currentShoppingSharePayload.isEmpty)
                 .accessibilityLabel("Поделиться списком")
@@ -222,7 +233,7 @@ struct ShoppingListView: View {
                 Button {
                     isShowingReceiptScanner = true
                 } label: {
-                    Image(systemName: "doc.text.viewfinder")
+                    CoolinarIconView(icon: .scan, size: CoolinarIconSize.toolbar)
                         .foregroundStyle(.primary)
                 }
                 .accessibilityLabel("Сканировать чек")
@@ -233,7 +244,7 @@ struct ShoppingListView: View {
                 Button {
                     isShowingAddManual = true
                 } label: {
-                    Image(systemName: "plus")
+                    CoolinarIconView(icon: .plus, size: CoolinarIconSize.toolbar)
                 }
             }
         }
@@ -243,27 +254,21 @@ struct ShoppingListView: View {
         .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
             Task { await viewModel.load() }
         }
-        .sheet(item: $activeRequirement) { req in
-            PurchasePriceSheet(
-                requirement: req,
-                existingPending: viewModel.checkedRequirements[req.id],
+        .sheet(isPresented: $isShowingCheckoutReview) {
+            PurchaseCheckoutReviewSheet(
+                initialItems: viewModel.buildCheckoutDraftItems(),
                 stores: viewModel.stores,
                 storePrices: viewModel.storePrices,
                 initialStoreID: viewModel.settings.preferredStoreID
-            ) { qtyInBase, totalPrice, storeID in
-                viewModel.markRequirementPurchased(
-                    product: req.product,
-                    variantID: req.variant?.id,
-                    quantityInBaseUnit: qtyInBase,
-                    totalPrice: totalPrice,
-                    storeID: storeID
-                )
+            ) { items, storeID in
+                await viewModel.commitCheckout(items: items, storeID: storeID)
             }
-            .id(req.id)
         }
         .sheet(isPresented: $isShowingAddManual) {
             ShoppingProductPickerSheet(
                 products: viewModel.allProducts,
+                fridgeQuantityByProductID: viewModel.fridgeQuantityByProductID,
+                frequentScoreByProductID: viewModel.frequentScoreByProductID,
                 onAddProduct: { product, qty, unit in
                     await viewModel.addManualProduct(product: product, quantity: qty, unit: unit)
                 },
@@ -366,13 +371,11 @@ struct ShoppingListView: View {
 
         return HStack(spacing: 12) {
             Button {
-                if isChecked {
-                    viewModel.uncheckRequirement(id: req.id)
-                } else {
-                    activeRequirement = req
+                withAnimation(.snappy) {
+                    viewModel.toggleRequirementQuickCheck(req)
                 }
             } label: {
-                Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
+                CoolinarIconView(icon: isChecked ? .checkmarkCircle : .circle, size: CoolinarIconSize.toolbar)
                     .font(.title3)
                     .foregroundStyle(isChecked ? CoolinarTheme.positive : .secondary)
             }
@@ -388,7 +391,7 @@ struct ShoppingListView: View {
                     .foregroundStyle(isChecked ? .secondary : .primary)
 
                 if let pending, pending.totalPrice > 0 {
-                    Text("Куплено за \(StorePriceEngine.formatAmount(pending.totalPrice))")
+                    Text("~\(StorePriceEngine.formatAmount(pending.totalPrice))")
                         .font(.caption)
                         .foregroundStyle(CoolinarTheme.positive)
                 } else if let est = req.estimatedTotalPrice, est > 0 {
@@ -404,21 +407,12 @@ struct ShoppingListView: View {
             Text(UnitConverter.formatBaseQuantity(pending?.quantityInBaseUnit ?? req.deficitInBaseUnit, baseUnit: req.product.baseUnit))
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
-
-            if isChecked {
-                Button {
-                    activeRequirement = req
-                } label: {
-                    Image(systemName: "pencil")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-            }
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            activeRequirement = req
+            withAnimation(.snappy) {
+                viewModel.toggleRequirementQuickCheck(req)
+            }
         }
     }
 
@@ -429,7 +423,7 @@ struct ShoppingListView: View {
             Button {
                 Task { await viewModel.toggleManualItem(item) }
             } label: {
-                Image(systemName: item.isPurchased ? "checkmark.circle.fill" : "circle")
+                CoolinarIconView(icon: item.isPurchased ? .checkmarkCircle : .circle, size: CoolinarIconSize.toolbar)
                     .font(.title3)
                     .foregroundStyle(item.isPurchased ? CoolinarTheme.positive : .secondary)
             }
@@ -467,7 +461,7 @@ struct ShoppingListView: View {
             Button(role: .destructive) {
                 Task { await viewModel.deleteManualItem(id: item.id) }
             } label: {
-                Label("Удалить", systemImage: "trash")
+                Label("Удалить", image: CoolinarIcon.trash.rawValue)
             }
             .tint(.red)
         }
@@ -483,31 +477,22 @@ struct ShoppingListView: View {
 }
 
 private struct ShoppingProductPickerSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let products: [Product]
+    var fridgeQuantityByProductID: [UUID: String] = [:]
+    var frequentScoreByProductID: [UUID: Int] = [:]
     let onAddProduct: (Product, Double, MeasurementUnit) async -> Void
     let onAddCustomText: (String) async -> Void
 
     @State private var searchText = ""
-    @State private var selectedCategory: ProductCategory?
     @State private var selectedProduct: Product?
     @State private var quantityValue: Double = 500
     @State private var selectedUnit: MeasurementUnit = .gram
 
     @State private var isCreatingCustomText = false
     @State private var customName = ""
-
-    private var filteredProducts: [Product] {
-        products.filter { product in
-            let matchesCat = selectedCategory == nil || product.category == selectedCategory
-            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = q.isEmpty ||
-                product.name.matchesCoolinarSearch(q) ||
-                (product.nameEn?.matchesCoolinarSearch(q) == true)
-            return matchesCat && matchesSearch
-        }
-    }
 
     private var stepAmount: Double {
         switch selectedUnit {
@@ -520,7 +505,6 @@ private struct ShoppingProductPickerSheet: View {
     }
 
     private var navigationTitle: String {
-        if selectedProduct != nil { return "" }
         if isCreatingCustomText { return "Своя позиция" }
         return "Добавить в покупки"
     }
@@ -528,9 +512,7 @@ private struct ShoppingProductPickerSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let product = selectedProduct {
-                    productQuantityCard(for: product)
-                } else if isCreatingCustomText {
+                if isCreatingCustomText {
                     customTextForm
                 } else {
                     catalogList
@@ -541,10 +523,8 @@ private struct ShoppingProductPickerSheet: View {
             .coolinarKeyboardDismissable()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(selectedProduct != nil || isCreatingCustomText ? "Назад" : "Закрыть") {
-                        if selectedProduct != nil {
-                            selectedProduct = nil
-                        } else if isCreatingCustomText {
+                    Button(isCreatingCustomText ? "Назад" : "Закрыть") {
+                        if isCreatingCustomText {
                             isCreatingCustomText = false
                         } else {
                             dismiss()
@@ -553,7 +533,7 @@ private struct ShoppingProductPickerSheet: View {
                     .foregroundStyle(.primary)
                 }
 
-                if selectedProduct == nil && !isCreatingCustomText {
+                if !isCreatingCustomText {
                     DefaultToolbarItem(kind: .search, placement: .bottomBar)
                     ToolbarSpacer(.flexible, placement: .bottomBar)
                     ToolbarItem(placement: .bottomBar) {
@@ -561,88 +541,36 @@ private struct ShoppingProductPickerSheet: View {
                             customName = searchText
                             isCreatingCustomText = true
                         } label: {
-                            Image(systemName: "plus")
+                            CoolinarIconView(icon: .plus, size: CoolinarIconSize.toolbar)
                         }
                         .accessibilityLabel("Добавить свою позицию текстом")
                     }
                 }
             }
+            .navigationDestination(item: $selectedProduct) { product in
+                productQuantityCard(for: product)
+            }
         }
     }
 
     private var catalogList: some View {
-        List {
-            Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        categoryChip(title: "Все", category: nil)
-                        ForEach(ProductCategory.allCases, id: \.self) { category in
-                            categoryChip(title: category.localizedTitle, category: category)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+        ProductCatalogListView(
+            products: products,
+            fridgeQuantityByProductID: fridgeQuantityByProductID,
+            frequentScoreByProductID: frequentScoreByProductID,
+            searchText: $searchText,
+            accessibilityPrefix: "shoppingPicker.product."
+        ) { product in
+            selectedUnit = product.defaultDisplayUnit
+            if selectedUnit.isPackage || product.baseUnit == .piece {
+                quantityValue = 1
+            } else if selectedUnit == .kilogram || selectedUnit == .liter {
+                quantityValue = 0.5
+            } else {
+                quantityValue = 500
             }
-
-            Section {
-                ForEach(filteredProducts) { product in
-                    Button {
-                        selectedUnit = product.defaultDisplayUnit
-                        if selectedUnit.isPackage || product.baseUnit == .piece {
-                            quantityValue = 1
-                        } else if selectedUnit == .kilogram || selectedUnit == .liter {
-                            quantityValue = 0.5
-                        } else {
-                            quantityValue = 500
-                        }
-                        selectedProduct = product
-                    } label: {
-                        HStack(spacing: 12) {
-                            ProductIconView(iconName: product.iconName, category: product.category, size: 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(product.name)
-                                    .font(.body)
-                                    .foregroundStyle(.primary)
-                                Text(product.category.localizedTitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(product.baseUnit.localizedShortTitle)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            selectedProduct = product
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(8)
-        .contentMargins(.top, 4, for: .scrollContent)
-        .searchable(text: $searchText, prompt: "Поиск по каталогу")
-    }
-
-    private func categoryChip(title: String, category: ProductCategory?) -> some View {
-        let isSelected = selectedCategory == category
-        return Button {
-            selectedCategory = category
-        } label: {
-            Text(title)
-                .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    isSelected ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
-                    in: Capsule()
-                )
-                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
-        }
-        .buttonStyle(.plain)
     }
 
     private func productQuantityCard(for product: Product) -> some View {
@@ -660,111 +588,114 @@ private struct ShoppingProductPickerSheet: View {
             }
         }()
 
-        return ScrollView {
+        return ProductHeroShellView(product: product, showBackButton: true) { palette, isHintVisible, scrollProxy in
             VStack(spacing: 16) {
-                VStack(spacing: 12) {
-                    ProductIconView(iconName: product.iconName, category: product.category, size: 96)
+                Text("Нужно купить")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
 
-                    Text(product.name)
-                        .font(.title2.weight(.semibold))
-                        .multilineTextAlignment(.center)
+                HStack(spacing: 20) {
+                    Button {
+                        quantityValue = max(0, quantityValue - stepAmount)
+                    } label: {
+                        CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
+                            .font(.title3.weight(.semibold))
+                            .frame(width: 48, height: 48)
+                            .background(CoolinarTheme.neutralSoft, in: Circle())
+                            .foregroundStyle(.primary)
+                    }
+                    .buttonStyle(.plain)
 
-                    Text(product.category.localizedTitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .background(CoolinarTheme.neutralSoft, in: Capsule())
-                }
-                .padding(.top, 8)
-
-                VStack(spacing: 16) {
-                    Text("Нужно купить")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-
-                    HStack(spacing: 20) {
-                        Button {
-                            quantityValue = max(0, quantityValue - stepAmount)
-                        } label: {
-                            Image(systemName: "minus")
-                                .font(.title3.weight(.semibold))
-                                .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.neutralSoft, in: Circle())
-                                .foregroundStyle(.primary)
-                        }
-                        .buttonStyle(.plain)
-
-                        VStack(spacing: 2) {
-                            TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
-                                .font(.system(size: 34, weight: .bold))
-                                .multilineTextAlignment(.center)
-                                .keyboardType(.decimalPad)
-                                .frame(minWidth: 90)
-                            Text(selectedUnit.localizedShortTitle)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Button {
-                            quantityValue += stepAmount
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.title3.weight(.semibold))
-                                .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.accent, in: Circle())
-                                .foregroundStyle(CoolinarTheme.accentForeground)
-                        }
-                        .buttonStyle(.plain)
+                    VStack(spacing: 2) {
+                        TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
+                            .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
+                            .multilineTextAlignment(.center)
+                            .keyboardType(.decimalPad)
+                            .frame(minWidth: 90)
+                        Text(selectedUnit.localizedShortTitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
 
-                    if availableUnits.count > 1 {
-                        Picker("Единица", selection: $selectedUnit) {
-                            ForEach(availableUnits, id: \.self) { unit in
-                                Text(unit.localizedShortTitle).tag(unit)
-                            }
+                    Button {
+                        quantityValue += stepAmount
+                    } label: {
+                        CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
+                            .font(.title3.weight(.semibold))
+                            .frame(width: 48, height: 48)
+                            .background(palette.accent, in: Circle())
+                            .foregroundStyle(palette.accentForeground)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if availableUnits.count > 1 {
+                    Picker("Единица", selection: $selectedUnit) {
+                        ForEach(availableUnits, id: \.self) { unit in
+                            Text(unit.localizedShortTitle).tag(unit)
                         }
-                        .pickerStyle(.segmented)
-                        .onChange(of: selectedUnit) { oldUnit, newUnit in
-                            if let inBase = UnitConverter.toBaseUnit(
-                                quantity: quantityValue,
-                                from: oldUnit,
-                                expectedBaseUnit: product.baseUnit,
-                                gramsPerPiece: product.gramsPerPiece,
-                                gramsPerPackage: product.gramsPerPackage
-                            ),
-                               let converted = UnitConverter.fromBaseUnit(
-                                quantity: inBase,
-                                baseUnit: product.baseUnit,
-                                to: newUnit,
-                                gramsPerPiece: product.gramsPerPiece,
-                                gramsPerPackage: product.gramsPerPackage
-                               ) {
-                                quantityValue = (converted * 100).rounded() / 100
-                            }
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: selectedUnit) { oldUnit, newUnit in
+                        if let inBase = UnitConverter.toBaseUnit(
+                            quantity: quantityValue,
+                            from: oldUnit,
+                            expectedBaseUnit: product.baseUnit,
+                            gramsPerPiece: product.gramsPerPiece,
+                            gramsPerPackage: product.gramsPerPackage
+                        ),
+                           let converted = UnitConverter.fromBaseUnit(
+                            quantity: inBase,
+                            baseUnit: product.baseUnit,
+                            to: newUnit,
+                            gramsPerPiece: product.gramsPerPiece,
+                            gramsPerPackage: product.gramsPerPackage
+                           ) {
+                            quantityValue = (converted * 100).rounded() / 100
                         }
                     }
                 }
-                .coolinarCardStyle()
-
-                Button {
-                    Task {
-                        await onAddProduct(product, max(0.01, quantityValue), selectedUnit)
-                        dismiss()
-                    }
-                } label: {
-                    Text("Добавить в список покупок")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(CoolinarTheme.accent, in: Capsule())
-                }
-                .buttonStyle(.plain)
             }
-            .padding()
+            .coolinarCardStyle()
+
+            Button {
+                Task {
+                    await onAddProduct(product, max(0.01, quantityValue), selectedUnit)
+                    dismiss()
+                }
+            } label: {
+                Text("Добавить в список покупок")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(palette.accentForeground)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(palette.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            if product.hasNutrition {
+                ProductHeroExpandHintButton(
+                    title: "КБЖУ продукта",
+                    isVisible: isHintVisible,
+                    scrollProxy: scrollProxy
+                )
+
+                NutritionSummaryCard(
+                    title: product.baseUnit == .milliliter ? "КБЖУ на 100 мл" : "КБЖУ на 100 г",
+                    macros: NutritionMacros(
+                        calories: product.caloriesPer100 ?? 0,
+                        protein: product.proteinPer100 ?? 0,
+                        fat: product.fatPer100 ?? 0,
+                        carbs: product.carbsPer100 ?? 0
+                    ),
+                    footerNote: product.baseUnit == .piece
+                        ? product.gramsPerPiece.map { "Средний вес 1 шт ≈ \(Int($0.rounded())) г" }
+                        : nil,
+                    compact: true
+                )
+            }
         }
-        .background(CoolinarTheme.warmBackground)
+        .coolinarKeyboardDismissable()
     }
 
     private var customTextForm: some View {
@@ -782,11 +713,11 @@ private struct ShoppingProductPickerSheet: View {
                     Text("Добавить")
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                 }
                 .disabled(customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.accent)
+                .tint(sectionAccent.accent)
             }
         }
     }

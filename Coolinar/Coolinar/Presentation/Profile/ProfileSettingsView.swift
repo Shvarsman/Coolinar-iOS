@@ -3,6 +3,7 @@ import UIKit
 import UserNotifications
 
 struct ProfileSettingsView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     let dependencies: AppDependencies
@@ -14,7 +15,6 @@ struct ProfileSettingsView: View {
     @State private var inviteCodeDraft = ""
     @State private var showSignOutConfirm = false
     @State private var copiedInviteCode = false
-    @State private var isShowingCalorieLimitEditor = false
     let onDidUpdateSettings: (() async -> Void)?
 
     private let weekdays: [(id: Int, short: String)] = [
@@ -75,7 +75,7 @@ struct ProfileSettingsView: View {
                     BudgetAnalyticsView(viewModel: viewModel)
                 } label: {
                     HStack {
-                        Label("Бюджет и статистика", systemImage: "chart.bar.fill")
+                        CoolinarLabel("Бюджет и статистика", icon: .chart, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                         Spacer()
                         if let limit = viewModel.budgetSummary.limit {
                             Text("\(Int(viewModel.budgetSummary.actualSpent.rounded())) / \(Int(limit.rounded())) \(viewModel.currencySymbol)")
@@ -126,10 +126,10 @@ struct ProfileSettingsView: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
                                     .background(
-                                        active ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
+                                        active ? sectionAccent.accent : CoolinarTheme.neutralSoft,
                                         in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     )
-                                    .foregroundStyle(active ? CoolinarTheme.accentForeground : .primary)
+                                    .foregroundStyle(active ? sectionAccent.foreground : .primary)
                             }
                             .buttonStyle(.plain)
                         }
@@ -169,21 +169,16 @@ struct ProfileSettingsView: View {
                 }
                 .accessibilityIdentifier("profile.preferredStorePicker")
 
-                Button {
-                    isShowingCalorieLimitEditor = true
+                NavigationLink {
+                    NutritionGoalSettingsView(store: dependencies.personalNutritionStore)
                 } label: {
                     HStack {
-                        Text("Лимит калорий на день")
+                        Text("Цели КБЖУ")
                             .foregroundStyle(.primary)
                         Spacer()
-                        if let limit = viewModel.settings.dailyCalorieLimit {
-                            Text("\(NutritionFormatter.kcal(limit)) ккал")
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        } else {
-                            Text("Не задан")
-                                .foregroundStyle(.secondary)
-                        }
+                        Text(dependencies.personalNutritionStore.summaryText)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
                 }
                 .accessibilityIdentifier("profile.calorieLimitButton")
@@ -211,7 +206,7 @@ struct ProfileSettingsView: View {
                     hasCompletedOnboarding = false
                     dismiss()
                 } label: {
-                    Label("Пройти онбординг заново", systemImage: "sparkles.rectangle.stack")
+                    CoolinarLabel("Пройти онбординг заново", icon: .sparkles, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                         .foregroundStyle(.primary)
                 }
             } footer: {
@@ -226,21 +221,13 @@ struct ProfileSettingsView: View {
         }
         .navigationTitle("Профиль")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .coolinarBackButton()
         .coolinarKeyboardDismissable()
         .onDisappear {
             Task { await onDidUpdateSettings?() }
         }
         .sheet(isPresented: $showAuthSheet) {
             AuthView(authManager: authManager)
-        }
-        .sheet(isPresented: $isShowingCalorieLimitEditor) {
-            DailyCalorieLimitEditorSheet(currentLimit: viewModel.settings.dailyCalorieLimit) { newLimit in
-                Task {
-                    await viewModel.setDailyCalorieLimit(newLimit)
-                    await onDidUpdateSettings?()
-                }
-            }
         }
         .alert("Название дома", isPresented: $showRenameHouseholdAlert) {
             TextField("Например, Дом на Немиге", text: $householdNameDraft)
@@ -289,6 +276,16 @@ struct ProfileSettingsView: View {
         }
         .task {
             await viewModel.load()
+            let userID: UUID?
+            if case .authenticated(let id, _, _, _, _, _) = authManager.state {
+                userID = id
+            } else {
+                userID = nil
+            }
+            dependencies.personalNutritionStore.load(
+                for: userID,
+                legacyCalorieLimit: viewModel.settings.dailyCalorieLimit
+            )
             await notificationManager.refreshAuthorizationStatus()
             await dependencies.rescheduleExpirationNotifications()
         }
@@ -312,7 +309,7 @@ struct ProfileSettingsView: View {
             switch authManager.state {
             case .offline:
                 HStack(spacing: 12) {
-                    Image(systemName: "person.crop.circle.fill")
+                    CoolinarIconView(icon: .profile, size: CoolinarIconSize.avatar)
                         .font(.largeTitle)
                         .foregroundStyle(.primary)
                     VStack(alignment: .leading, spacing: 2) {
@@ -328,13 +325,13 @@ struct ProfileSettingsView: View {
                 Button {
                     showAuthSheet = true
                 } label: {
-                    Label("Войти или создать аккаунт", systemImage: "icloud.and.arrow.up")
+                    CoolinarLabel("Войти или создать аккаунт", icon: .cloud, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                         .foregroundStyle(.primary)
                 }
 
             case .authenticated(_, let email, let displayName, _, let householdName, let inviteCode):
                 HStack(spacing: 12) {
-                    Image(systemName: "person.crop.circle.badge.checkmark")
+                    CoolinarIconView(icon: .profile, size: CoolinarIconSize.avatar)
                         .font(.largeTitle)
                         .foregroundStyle(.primary)
                     VStack(alignment: .leading, spacing: 2) {
@@ -375,7 +372,7 @@ struct ProfileSettingsView: View {
                 }
 
                 HStack {
-                    Label("Дом: \(householdName)", systemImage: "house.fill")
+                    CoolinarLabel("Дом: \(householdName)", icon: .tabHome, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                     Spacer()
                     Button("Изменить") {
                         householdNameDraft = householdName
@@ -387,7 +384,7 @@ struct ProfileSettingsView: View {
 
                 if let inviteCode, !inviteCode.isEmpty {
                     HStack {
-                        Label("Код семьи: \(inviteCode)", systemImage: "key.fill")
+                        CoolinarLabel("Код семьи: \(inviteCode)", icon: .key, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                             .font(.subheadline)
                         Spacer()
                         Button(copiedInviteCode ? "Скопировано" : "Копировать") {
@@ -407,14 +404,14 @@ struct ProfileSettingsView: View {
                     inviteCodeDraft = ""
                     showJoinHouseholdAlert = true
                 } label: {
-                    Label("Присоединиться к дому по коду", systemImage: "person.2.badge.key")
+                    CoolinarLabel("Присоединиться к дому по коду", icon: .key, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                         .foregroundStyle(.primary)
                 }
 
                 Button(role: .destructive) {
                     showSignOutConfirm = true
                 } label: {
-                    Label("Выйти из аккаунта", systemImage: "rectangle.portrait.and.arrow.right")
+                    CoolinarLabel("Выйти из аккаунта", icon: .signOut, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                 }
             }
 
@@ -508,7 +505,7 @@ struct ProfileSettingsView: View {
                         await notificationManager.scheduleTestNotification()
                     }
                 } label: {
-                    Label("Проверить уведомление (через 5 сек)", systemImage: "bell.badge")
+                    CoolinarLabel("Проверить уведомление (через 5 сек)", icon: .bell, size: CoolinarIconSize.listRow, spacing: 12, iconFrameWidth: 24)
                         .foregroundStyle(.primary)
                 }
                 .accessibilityIdentifier("profile.testNotificationButton")
@@ -536,28 +533,28 @@ struct ProfileSettingsView: View {
         switch dependencies.syncEngine.status {
         case .idle:
             if dependencies.syncEngine.hasPendingChanges {
-                Label("Есть несинхронизированные изменения", systemImage: "icloud.and.arrow.up")
+                CoolinarLabel("Есть несинхронизированные изменения", icon: .cloud, size: CoolinarIconSize.control, spacing: 8)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Label("Ожидает синхронизации", systemImage: "icloud")
+                CoolinarLabel("Ожидает синхронизации", icon: .cloud, size: CoolinarIconSize.control, spacing: 8)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         case .syncing:
-            Label("Синхронизация…", systemImage: "arrow.triangle.2.circlepath")
+            CoolinarLabel("Синхронизация…", icon: .sync, size: CoolinarIconSize.control, spacing: 8)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .synced(let date):
-            Label("Синхронизировано в \(date.formatted(date: .omitted, time: .shortened))", systemImage: "checkmark.icloud.fill")
+            CoolinarLabel("Синхронизировано в \(date.formatted(date: .omitted, time: .shortened))", icon: .cloudCheck, size: CoolinarIconSize.control, spacing: 8)
                 .font(.caption)
                 .foregroundStyle(CoolinarTheme.positive)
         case .offlinePending:
-            Label("Ожидает сети для синхронизации", systemImage: "icloud.slash")
+            CoolinarLabel("Ожидает сети для синхронизации", icon: .cloudOff, size: CoolinarIconSize.control, spacing: 8)
                 .font(.caption)
                 .foregroundStyle(CoolinarTheme.warning)
         case .failed(let message):
-            Label(message, systemImage: "exclamationmark.icloud")
+            CoolinarLabel(message, icon: .cloudOff, size: CoolinarIconSize.control, spacing: 8)
                 .font(.caption)
                 .foregroundStyle(CoolinarTheme.destructive)
                 .lineLimit(2)

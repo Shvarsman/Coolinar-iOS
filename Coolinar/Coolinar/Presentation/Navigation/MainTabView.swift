@@ -1,5 +1,52 @@
 import SwiftUI
 
+private enum AppTab: Hashable {
+    case home
+    case pantry
+    case shopping
+    case recipes
+
+    var title: String {
+        switch self {
+        case .home: return "Главная"
+        case .pantry: return "Запасы"
+        case .shopping: return "Покупки"
+        case .recipes: return "Рецепты"
+        }
+    }
+
+    var inactiveIcon: CoolinarIcon {
+        switch self {
+        case .home: return .tabHome
+        case .pantry: return .tabPantry
+        case .shopping: return .tabCart
+        case .recipes: return .tabRecipes
+        }
+    }
+
+    var activeIcon: CoolinarIcon {
+        switch self {
+        case .home: return .tabHomeActive
+        case .pantry: return .tabPantryActive
+        case .shopping: return .tabCartActive
+        case .recipes: return .tabRecipesActive
+        }
+    }
+
+    var sectionAccent: CoolinarSectionAccent {
+        switch self {
+        case .home: return .home
+        case .pantry: return .pantry
+        case .shopping: return .shopping
+        case .recipes: return .recipes
+        }
+    }
+
+    var activeAccentColor: Color {
+        sectionAccent.accent
+    }
+}
+
 struct MainTabView: View {
     @Environment(AppDependencies.self) private var dependencies
     @Environment(\.scenePhase) private var scenePhase
@@ -7,6 +54,7 @@ struct MainTabView: View {
 
     private let isUITestMode: Bool
     @State private var uiTestOnboardingCompleted: Bool
+    @State private var selectedTab: AppTab = .home
 
     init() {
         let args = ProcessInfo.processInfo.arguments
@@ -32,31 +80,44 @@ struct MainTabView: View {
                     }
                 }
             } else {
-                TabView {
-                    Tab("Главная", systemImage: "house") {
+                TabView(selection: $selectedTab) {
+                    Tab(value: AppTab.home) {
                         NavigationStack {
                             TodayAndMenuView(dependencies: dependencies)
                         }
+                        .coolinarSectionAccent(.home)
+                    } label: {
+                        tabLabel(for: .home)
                     }
 
-                    Tab("Запасы", systemImage: "refrigerator.fill") {
+                    Tab(value: AppTab.pantry) {
                         NavigationStack {
                             PantryView(dependencies: dependencies)
                         }
+                        .coolinarSectionAccent(.pantry)
+                    } label: {
+                        tabLabel(for: .pantry)
                     }
 
-                    Tab("Покупки", systemImage: "cart.fill") {
+                    Tab(value: AppTab.shopping) {
                         NavigationStack {
                             ShoppingListView(dependencies: dependencies)
                         }
+                        .coolinarSectionAccent(.shopping)
+                    } label: {
+                        tabLabel(for: .shopping)
                     }
 
-                    Tab("Рецепты", systemImage: "book.closed.fill") {
+                    Tab(value: AppTab.recipes) {
                         NavigationStack {
                             RecipesView(dependencies: dependencies)
                         }
+                        .coolinarSectionAccent(.recipes)
+                    } label: {
+                        tabLabel(for: .recipes)
                     }
                 }
+                .tint(selectedTab.activeAccentColor)
                 .id(dependencies.currentHouseholdID)
                 .coolinarKeyboardDismissable()
             }
@@ -79,6 +140,16 @@ struct MainTabView: View {
             Task {
                 await dependencies.rescheduleExpirationNotifications()
             }
+        }
+    }
+
+    private func tabLabel(for tab: AppTab) -> some View {
+        let isSelected = selectedTab == tab
+        return Label {
+            Text(tab.title)
+        } icon: {
+            Image(isSelected ? tab.activeIcon.rawValue : tab.inactiveIcon.rawValue)
+                .renderingMode(isSelected ? .original : .template)
         }
     }
 }

@@ -748,21 +748,33 @@ private struct RecipePDFBentoGrid: View {
 
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                RecipeBentoTile(title: "Категория", subtitle: recipe.category.localizedTitle) {
-                    DishCategoryIllustration(category: recipe.category, isAccent: true)
+                RecipeBentoTile(
+                    title: "Категория",
+                    subtitle: recipe.category.localizedTitle,
+                    adaptivePalette: recipe.category.adaptivePalette,
+                    style: .popOutIcon
+                ) {
+                    DishCategoryIllustration(category: recipe.category, isAccent: true, size: 84)
                 }
 
                 RecipeBentoTile(
                     title: "Способ готовки",
                     subtitle: recipe.cookingMethod?.localizedTitle ?? "Не указан",
-                    subtitleColor: recipe.cookingMethod == nil ? .secondary : .primary
+                    subtitleColor: recipe.cookingMethod == nil ? .secondary : .primary,
+                    adaptivePalette: recipe.cookingMethod?.adaptivePalette,
+                    style: .popOutIcon
                 ) {
                     if let method = recipe.cookingMethod {
-                        KitchenApplianceIllustration(method: method, isAccent: true)
+                        KitchenApplianceIllustration(method: method, isAccent: true, size: 84)
                     } else {
-                        Text("—")
-                            .font(.system(size: 30, weight: .bold, design: .rounded))
-                            .foregroundStyle(.secondary)
+                        Circle()
+                            .fill(CoolinarTheme.neutralSoft)
+                            .frame(width: 56, height: 56)
+                            .overlay(
+                                Text("—")
+                                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.secondary)
+                            )
                     }
                 }
             }
@@ -913,7 +925,7 @@ private struct RecipePDFTimerCard: View {
                 Circle()
                     .stroke(Color(red: 0.078, green: 0.078, blue: 0.078), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
 
-                Image(systemName: "timer")
+                CoolinarIconView(icon: .timer, size: CoolinarIconSize.control)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color(red: 0.078, green: 0.078, blue: 0.078))
             }

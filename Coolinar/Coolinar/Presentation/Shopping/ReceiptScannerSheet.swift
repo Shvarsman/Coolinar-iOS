@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 
 struct ReceiptScannerSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let dependencies: AppDependencies
@@ -125,7 +126,7 @@ struct ReceiptScannerSheet: View {
             ScrollView {
                 VStack(spacing: 16) {
                 VStack(spacing: 10) {
-                    Image(systemName: "doc.text.viewfinder")
+                    CoolinarIconView(icon: .scan, size: CoolinarIconSize.toolbar)
                         .font(.system(size: 44))
                         .foregroundStyle(.primary)
 
@@ -143,14 +144,14 @@ struct ReceiptScannerSheet: View {
                     Button {
                         isShowingCamera = true
                     } label: {
-                        Label("Сфотографировать чек", systemImage: "camera.fill")
+                        CoolinarLabel("Сфотографировать чек", icon: .camera, size: CoolinarIconSize.control)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                            .foregroundStyle(sectionAccent.foreground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.accent)
+                    .tint(sectionAccent.accent)
                     .disabled(!isCameraAvailable || isRecognizing)
                     .accessibilityIdentifier("receiptScanner.cameraButton")
 
@@ -162,7 +163,7 @@ struct ReceiptScannerSheet: View {
                     }
 
                     PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                        Label("Выбрать фото из галереи", systemImage: "photo.on.rectangle")
+                        CoolinarLabel("Выбрать фото из галереи", icon: .photoPlus, size: CoolinarIconSize.control)
                             .font(.body.weight(.medium))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
@@ -204,18 +205,18 @@ struct ReceiptScannerSheet: View {
                         HStack {
                             if isRecognizing {
                                 ProgressView()
-                                    .tint(CoolinarTheme.accentForeground)
+                                    .tint(sectionAccent.foreground)
                                     .controlSize(.small)
                             }
                             Text(isRecognizing ? "Распознавание…" : "Распознать текст")
                                 .font(.body.weight(.semibold))
                         }
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.accent)
+                    .tint(sectionAccent.accent)
                     .disabled(rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isRecognizing)
                     .accessibilityIdentifier("receiptScanner.parseTextButton")
                 }
@@ -253,7 +254,7 @@ struct ReceiptScannerSheet: View {
 
                     if let detectedName = draft?.detectedStoreName {
                         HStack {
-                            Image(systemName: "checkmark.seal.fill")
+                            CoolinarIconView(icon: .sealCheck, size: CoolinarIconSize.toolbar)
                                 .foregroundStyle(CoolinarTheme.positive)
                             Text("Определён по чеку: \(detectedName)")
                                 .font(.caption)
@@ -306,18 +307,18 @@ struct ReceiptScannerSheet: View {
                     HStack {
                         if isSaving {
                             ProgressView()
-                                .tint(CoolinarTheme.accentForeground)
+                                .tint(sectionAccent.foreground)
                                 .controlSize(.small)
                         }
                         Text("Сохранить в запасы и цены")
                             .font(.body.weight(.semibold))
                     }
-                    .foregroundStyle(CoolinarTheme.accentForeground)
+                    .foregroundStyle(sectionAccent.foreground)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(CoolinarTheme.accent)
+                .tint(sectionAccent.accent)
                 .disabled(includedMatchedCount == 0 || isSaving)
                 .accessibilityIdentifier("receiptScanner.confirmButton")
             }
@@ -336,7 +337,7 @@ struct ReceiptScannerSheet: View {
                 Button {
                     item.isIncluded.wrappedValue.toggle()
                 } label: {
-                    Image(systemName: current.isIncluded ? "checkmark.circle.fill" : "circle")
+                    CoolinarIconView(icon: current.isIncluded ? .checkmarkCircle : .circle, size: CoolinarIconSize.toolbar)
                         .font(.title3)
                         .foregroundStyle(current.isIncluded ? CoolinarTheme.positive : .secondary)
                 }
@@ -374,14 +375,14 @@ struct ReceiptScannerSheet: View {
                             .font(.subheadline)
                             .foregroundStyle(.primary)
                     } else {
-                        Image(systemName: "link.badge.plus")
+                        CoolinarIconView(icon: .link, size: CoolinarIconSize.control)
                             .foregroundStyle(CoolinarTheme.warning)
                         Text("Выбрать продукт из каталога")
                             .font(.subheadline)
                             .foregroundStyle(CoolinarTheme.warning)
                     }
                     Spacer()
-                    Image(systemName: "chevron.right")
+                    CoolinarIconView(icon: .chevronRight, size: CoolinarIconSize.micro)
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
@@ -575,6 +576,7 @@ struct ReceiptScannerSheet: View {
 // MARK: - Пикер сопоставления позиции чека
 
 private struct ReceiptItemMatcherSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let itemName: String
@@ -656,7 +658,7 @@ private struct ReceiptItemMatcherSheet: View {
                                     .foregroundStyle(.primary)
                                 Spacer()
                                 if selectedProduct?.id == product.id {
-                                    Image(systemName: "checkmark")
+                                    CoolinarIconView(icon: .checkmark, size: CoolinarIconSize.inline)
                                         .foregroundStyle(CoolinarTheme.positive)
                                 }
                             }
@@ -688,8 +690,8 @@ private struct ReceiptItemMatcherSheet: View {
                 .font(.caption.weight(isSelected ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft, in: Capsule())
-                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                .background(isSelected ? sectionAccent.accent : CoolinarTheme.neutralSoft, in: Capsule())
+                .foregroundStyle(isSelected ? sectionAccent.foreground : .primary)
         }
         .buttonStyle(.plain)
     }

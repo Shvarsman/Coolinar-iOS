@@ -20,6 +20,7 @@ private enum SlotSheetRequest: Identifiable {
 }
 
 struct TodayAndMenuView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: TodayAndMenuViewModel
     @State private var recipesViewModel: RecipesViewModel
@@ -97,7 +98,7 @@ struct TodayAndMenuView: View {
                 Button {
                     isShowingProfile = true
                 } label: {
-                    Image(systemName: "person.crop.circle")
+                    CoolinarIconView(icon: .profile, size: CoolinarIconSize.toolbar)
                 }
                 .accessibilityIdentifier("menu.profileButton")
             }
@@ -115,7 +116,7 @@ struct TodayAndMenuView: View {
                         Text(monthTitle)
                             .font(.headline)
                             .foregroundStyle(.primary)
-                        Image(systemName: viewModel.isMonthExpanded ? "chevron.up" : "chevron.down")
+                        CoolinarIconView(icon: viewModel.isMonthExpanded ? .chevronUp : .chevronDown, size: CoolinarIconSize.micro)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.primary)
                     }
@@ -138,7 +139,7 @@ struct TodayAndMenuView: View {
                     Button {
                         copyPreviousWeekAction()
                     } label: {
-                        Label("Скопировать прошлую неделю", systemImage: "doc.on.doc")
+                        Label("Скопировать прошлую неделю", image: CoolinarIcon.copy.rawValue)
                     }
                     .accessibilityIdentifier("menu.copyPrevWeekButton")
 
@@ -149,7 +150,7 @@ struct TodayAndMenuView: View {
                             viewModel.shiftWeek(by: 1)
                         }
                     } label: {
-                        Label("Следующая неделя", systemImage: "chevron.right")
+                        Label("Следующая неделя", image: CoolinarIcon.chevronRight.rawValue)
                     }
 
                     Button {
@@ -157,16 +158,26 @@ struct TodayAndMenuView: View {
                             viewModel.shiftWeek(by: -1)
                         }
                     } label: {
-                        Label("Прошлая неделя", systemImage: "chevron.left")
+                        Label("Прошлая неделя", image: CoolinarIcon.back.rawValue)
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    CoolinarIconView(icon: .ellipsis, size: CoolinarIconSize.toolbar)
                 }
                 .accessibilityIdentifier("menu.moreActionsButton")
             }
         }
         .task {
             await viewModel.load()
+            let userID: UUID?
+            if case .authenticated(let id, _, _, _, _, _) = dependencies.authManager.state {
+                userID = id
+            } else {
+                userID = nil
+            }
+            dependencies.personalNutritionStore.load(
+                for: userID,
+                legacyCalorieLimit: viewModel.settings.dailyCalorieLimit
+            )
         }
         .onChange(of: dependencies.syncEngine.remoteRevision) { _, _ in
             Task {
@@ -194,12 +205,8 @@ struct TodayAndMenuView: View {
                 await viewModel.load()
             }
         }
-        .sheet(isPresented: $isShowingCalorieLimitEditor) {
-            DailyCalorieLimitEditorSheet(currentLimit: viewModel.settings.dailyCalorieLimit) { newLimit in
-                Task {
-                    await viewModel.setDailyCalorieLimit(newLimit)
-                }
-            }
+        .navigationDestination(isPresented: $isShowingCalorieLimitEditor) {
+            NutritionGoalSettingsView(store: dependencies.personalNutritionStore)
         }
         .sheet(item: $slotSheetRequest) { request in
             Group {
@@ -343,7 +350,7 @@ struct TodayAndMenuView: View {
             copyPreviousWeekAction()
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "doc.on.doc")
+                CoolinarIconView(icon: .copy, size: CoolinarIconSize.control)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
 
@@ -353,7 +360,7 @@ struct TodayAndMenuView: View {
 
                 Spacer()
 
-                Image(systemName: "chevron.right")
+                CoolinarIconView(icon: .chevronRight, size: CoolinarIconSize.micro)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
@@ -433,7 +440,7 @@ struct TodayAndMenuView: View {
             VStack(spacing: 3) {
                 Text("\(calendar.component(.day, from: date))")
                     .font(.subheadline.weight(isSelected || isToday ? .bold : .regular).monospacedDigit())
-                    .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                    .foregroundStyle(isSelected ? sectionAccent.foreground : .primary)
 
                 Circle()
                     .fill(dotColor(for: indicator, isSelected: isSelected))
@@ -443,7 +450,7 @@ struct TodayAndMenuView: View {
             .frame(height: 36)
             .background(
                 isSelected
-                    ? CoolinarTheme.accent
+                    ? sectionAccent.accent
                     : (isToday ? CoolinarTheme.neutralSoft : Color.clear),
                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
             )
@@ -456,9 +463,9 @@ struct TodayAndMenuView: View {
         case .none:
             return .clear
         case .allReady:
-            return isSelected ? CoolinarTheme.accentForeground : CoolinarTheme.positive
+            return isSelected ? sectionAccent.foreground : CoolinarTheme.positive
         case .hasMissing:
-            return isSelected ? CoolinarTheme.accentForeground.opacity(0.85) : CoolinarTheme.warning
+            return isSelected ? sectionAccent.foreground.opacity(0.85) : CoolinarTheme.warning
         }
     }
 
@@ -489,12 +496,12 @@ struct TodayAndMenuView: View {
                 Button {
                     isShowingCookingSetup = true
                 } label: {
-                    Label("Готовить", systemImage: "flame.fill")
+                    CoolinarLabel("Готовить", icon: .flame, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(CoolinarTheme.accent, in: Capsule())
+                        .background(sectionAccent.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("menu.cookButton")
@@ -559,7 +566,7 @@ struct TodayAndMenuView: View {
 
                 Spacer()
 
-                Image(systemName: "plus.circle.fill")
+                CoolinarIconView(icon: .plusCircle, size: CoolinarIconSize.toolbar)
                     .font(.body)
                     .foregroundStyle(mealType.accentColor.opacity(0.85))
             }
@@ -588,7 +595,7 @@ struct TodayAndMenuView: View {
                 Button {
                     slotSheetRequest = .add(mealType)
                 } label: {
-                    Image(systemName: "plus")
+                    CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                         .font(.caption.weight(.bold))
                         .foregroundStyle(mealType.accentColor)
                         .frame(width: 24, height: 24)
@@ -620,13 +627,9 @@ struct TodayAndMenuView: View {
                                 .frame(width: 42, height: 42)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         } else {
-                            ZStack {
-                                recipe.category.accentColor.opacity(0.12)
-                                DishCategoryIllustration(category: recipe.category, isAccent: true)
-                                    .scaleEffect(0.55)
-                            }
-                            .frame(width: 42, height: 42)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            RecipeCategoryThumbnailPlaceholder(category: recipe.category, iconSize: 32)
+                                .frame(width: 42, height: 42)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                     } else if let product = item.product {
                         ZStack {
@@ -674,7 +677,7 @@ struct TodayAndMenuView: View {
             Menu {
                 slotActionsMenu(for: item)
             } label: {
-                Image(systemName: "ellipsis")
+                CoolinarIconView(icon: .ellipsis, size: CoolinarIconSize.toolbar)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 26, height: 26)
@@ -695,26 +698,26 @@ struct TodayAndMenuView: View {
             } label: {
                 Label(
                     item.slot.status.isCooked ? "Вернуть в план" : "Отметить съеденным",
-                    systemImage: item.slot.status.isCooked ? "arrow.uturn.backward" : "checkmark.circle"
+                    image: item.slot.status.isCooked ? CoolinarIcon.undo.rawValue : CoolinarIcon.checkmarkCircle.rawValue
                 )
             }
 
             Button {
                 editingProductSlot = item
             } label: {
-                Label("Изменить количество", systemImage: "scalemass")
+                Label("Изменить количество", image: CoolinarIcon.scale.rawValue)
             }
 
             Button {
                 slotSheetRequest = .replace(item)
             } label: {
-                Label("Заменить", systemImage: "arrow.triangle.2.circlepath")
+                Label("Заменить", image: CoolinarIcon.sync.rawValue)
             }
 
             Button {
                 repeatingSlot = item
             } label: {
-                Label("Повторить на дни…", systemImage: "calendar.badge.plus")
+                Label("Повторить на дни…", image: CoolinarIcon.calendarAdd.rawValue)
             }
         } else {
             Button {
@@ -722,26 +725,26 @@ struct TodayAndMenuView: View {
             } label: {
                 Label(
                     item.slot.status.isCooked ? "Вернуть в план" : "Отметить приготовленным",
-                    systemImage: item.slot.status.isCooked ? "arrow.uturn.backward" : "checkmark.circle"
+                    image: item.slot.status.isCooked ? CoolinarIcon.undo.rawValue : CoolinarIcon.checkmarkCircle.rawValue
                 )
             }
 
             Button {
                 editingServingsSlot = item
             } label: {
-                Label("Изменить порции", systemImage: "person.2")
+                Label("Изменить порции", image: CoolinarIcon.people.rawValue)
             }
 
             Button {
                 slotSheetRequest = .replace(item)
             } label: {
-                Label("Заменить блюдо", systemImage: "arrow.triangle.2.circlepath")
+                Label("Заменить блюдо", image: CoolinarIcon.sync.rawValue)
             }
 
             Button {
                 repeatingSlot = item
             } label: {
-                Label("Повторить на дни…", systemImage: "calendar.badge.plus")
+                Label("Повторить на дни…", image: CoolinarIcon.calendarAdd.rawValue)
             }
         }
 
@@ -750,7 +753,7 @@ struct TodayAndMenuView: View {
         Button(role: .destructive) {
             Task { await viewModel.deleteSlot(id: item.id) }
         } label: {
-            Label("Удалить из меню", systemImage: "trash")
+            Label("Удалить из меню", image: CoolinarIcon.trash.rawValue)
         }
     }
 
@@ -758,7 +761,7 @@ struct TodayAndMenuView: View {
     private func compactStatusBadge(_ availability: MealSlotAvailabilityState, isProductSlot: Bool = false) -> some View {
         switch availability {
         case .cooked:
-            Image(systemName: "checkmark.circle.fill")
+            CoolinarIconView(icon: .checkmarkCircle, size: CoolinarIconSize.control)
                 .font(.subheadline)
                 .foregroundStyle(CoolinarTheme.positive)
         case .readyToCook:
@@ -797,7 +800,7 @@ struct TodayAndMenuView: View {
             subtitle: subtitle,
             macros: summary.perServingSum,
             compact: true,
-            dailyCalorieLimit: viewModel.settings.dailyCalorieLimit
+            targets: dependencies.personalNutritionStore.effectiveTargets
         )
         .contentShape(RoundedRectangle(cornerRadius: CoolinarTheme.cornerMedium, style: .continuous))
         .onTapGesture {
@@ -855,6 +858,7 @@ struct TodayAndMenuView: View {
 // MARK: - Шторка выбора рецепта или продукта для слота меню
 
 private struct AddMealSlotSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let date: Date
@@ -956,27 +960,20 @@ private struct AddMealSlotSheet: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let product = selectedProduct {
-                    productQuantityStep(for: product)
-                } else {
-                    selectionList
-                }
-            }
-            .navigationTitle(selectedProduct != nil ? "Количество" : sheetTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(selectedProduct != nil ? "Назад" : "Закрыть") {
-                        if selectedProduct != nil {
-                            selectedProduct = nil
-                        } else {
+            selectionList
+                .navigationTitle(sheetTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Закрыть") {
                             dismiss()
                         }
+                        .foregroundStyle(.primary)
                     }
-                    .foregroundStyle(.primary)
                 }
-            }
+                .navigationDestination(item: $selectedProduct) { product in
+                    productQuantityStep(for: product)
+                }
         }
     }
 
@@ -1017,11 +1014,15 @@ private struct AddMealSlotSheet: View {
     private var recipeSections: some View {
         if recipes.isEmpty {
             Section {
-                ContentUnavailableView(
-                    "Нет рецептов",
-                    systemImage: "book.closed",
-                    description: Text("Переключитесь на «Продукт» сверху или добавьте рецепты на вкладке «Рецепты».")
-                )
+                ContentUnavailableView {
+                    VStack(spacing: 12) {
+                        CoolinarIconView(icon: .tabRecipes, size: CoolinarIconSize.empty)
+                            .foregroundStyle(.secondary)
+                        Text("Нет рецептов")
+                    }
+                } description: {
+                    Text("Переключитесь на «Продукт» сверху или добавьте рецепты на вкладке «Рецепты».")
+                }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
                 .listRowBackground(Color.clear)
@@ -1030,10 +1031,10 @@ private struct AddMealSlotSheet: View {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        filterChip(title: "Могу сейчас", systemImage: "checkmark.circle", isActive: onlyReadyToCook) {
+                        filterChip(title: "Могу сейчас", icon: .circle, activeIcon: .checkmarkCircle, isActive: onlyReadyToCook) {
                             onlyReadyToCook.toggle()
                         }
-                        filterChip(title: "Избранное", systemImage: "heart", isActive: onlyFavorites) {
+                        filterChip(title: "Избранное", icon: .heart, activeIcon: .heartFill, isActive: onlyFavorites) {
                             onlyFavorites.toggle()
                         }
                     }
@@ -1063,13 +1064,9 @@ private struct AddMealSlotSheet: View {
                                         .frame(width: 36, height: 36)
                                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 } else {
-                                    ZStack {
-                                        CoolinarTheme.neutralSoft.opacity(0.6)
-                                        DishCategoryIllustration(category: item.recipe.category, isAccent: true)
-                                            .scaleEffect(0.48)
-                                    }
-                                    .frame(width: 36, height: 36)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    RecipeCategoryThumbnailPlaceholder(category: item.recipe.category, iconSize: 26)
+                                        .frame(width: 36, height: 36)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 }
 
                                 VStack(alignment: .leading, spacing: 2) {
@@ -1227,173 +1224,172 @@ private struct AddMealSlotSheet: View {
             quantityInBaseUnit: qtyInBase
         )
 
-        return ScrollView {
-            VStack(spacing: 16) {
-                VStack(spacing: 10) {
-                    ProductIconView(iconName: product.iconName, category: product.category, size: 78)
+        return ProductHeroShellView(product: product, showBackButton: true) { _ in
+            if let fridgeItem {
+                Text("В запасах: \(UnitConverter.formatBaseQuantity(fridgeItem.quantityInBaseUnit, baseUnit: product.baseUnit))")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CoolinarTheme.positive)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(CoolinarTheme.positive.opacity(0.14), in: Capsule())
+            } else {
+                Text("Нет в запасах")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(CoolinarTheme.warning)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(CoolinarTheme.warning.opacity(0.14), in: Capsule())
+            }
+        } content: { palette, isHintVisible, scrollProxy in
+            VStack(spacing: 14) {
+                Text("Количество")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
 
-                    Text(product.name)
-                        .font(.title3.weight(.semibold))
-                        .multilineTextAlignment(.center)
-
-                    if let fridgeItem {
-                        Text("В запасах: \(UnitConverter.formatBaseQuantity(fridgeItem.quantityInBaseUnit, baseUnit: product.baseUnit))")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.positive)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(CoolinarTheme.positive.opacity(0.12), in: Capsule())
-                    } else {
-                        Text("Нет в запасах")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(CoolinarTheme.warning)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(CoolinarTheme.warning.opacity(0.12), in: Capsule())
+                HStack(spacing: 20) {
+                    Button {
+                        productQuantity = max(step, ((productQuantity - step) * 100).rounded() / 100)
+                    } label: {
+                        CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
+                            .font(.title3.weight(.semibold))
+                            .frame(width: 48, height: 48)
+                            .background(CoolinarTheme.neutralSoft, in: Circle())
+                            .foregroundStyle(.primary)
                     }
+                    .buttonStyle(.plain)
+
+                    VStack(spacing: 2) {
+                        TextField("0", value: $productQuantity, format: .number.precision(.fractionLength(0...2)))
+                            .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
+                            .multilineTextAlignment(.center)
+                            .keyboardType(.decimalPad)
+                            .frame(minWidth: 90)
+                        Text(productUnit.localizedShortTitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Button {
+                        productQuantity = ((productQuantity + step) * 100).rounded() / 100
+                    } label: {
+                        CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
+                            .font(.title3.weight(.semibold))
+                            .frame(width: 48, height: 48)
+                            .background(palette.accent, in: Circle())
+                            .foregroundStyle(palette.accentForeground)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .padding(.top, 8)
 
-                VStack(spacing: 14) {
-                    Text("Количество")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-
-                    HStack(spacing: 20) {
-                        Button {
-                            productQuantity = max(step, ((productQuantity - step) * 100).rounded() / 100)
-                        } label: {
-                            Image(systemName: "minus")
-                                .font(.title3.weight(.semibold))
-                                .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.neutralSoft, in: Circle())
-                                .foregroundStyle(.primary)
+                if units.count > 1 {
+                    Picker("Единица", selection: $productUnit) {
+                        ForEach(units, id: \.self) { unit in
+                            Text(unit.localizedShortTitle).tag(unit)
                         }
-                        .buttonStyle(.plain)
-
-                        VStack(spacing: 2) {
-                            TextField("0", value: $productQuantity, format: .number.precision(.fractionLength(0...2)))
-                                .font(.system(size: 34, weight: .bold))
-                                .multilineTextAlignment(.center)
-                                .keyboardType(.decimalPad)
-                                .frame(minWidth: 90)
-                            Text(productUnit.localizedShortTitle)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Button {
-                            productQuantity = ((productQuantity + step) * 100).rounded() / 100
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.title3.weight(.semibold))
-                                .frame(width: 48, height: 48)
-                                .background(CoolinarTheme.accent, in: Circle())
-                                .foregroundStyle(CoolinarTheme.accentForeground)
-                        }
-                        .buttonStyle(.plain)
                     }
-
-                    if units.count > 1 {
-                        Picker("Единица", selection: $productUnit) {
-                            ForEach(units, id: \.self) { unit in
-                                Text(unit.localizedShortTitle).tag(unit)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .onChange(of: productUnit) { oldUnit, newUnit in
-                            if let inBase = UnitConverter.toBaseUnit(
-                                quantity: productQuantity,
-                                from: oldUnit,
-                                expectedBaseUnit: product.baseUnit,
-                                gramsPerPiece: product.gramsPerPiece,
-                                gramsPerPackage: product.gramsPerPackage
-                            ),
-                               let converted = UnitConverter.fromBaseUnit(
-                                quantity: inBase,
-                                baseUnit: product.baseUnit,
-                                to: newUnit,
-                                gramsPerPiece: product.gramsPerPiece,
-                                gramsPerPackage: product.gramsPerPackage
-                               ) {
-                                productQuantity = (converted * 100).rounded() / 100
-                            }
+                    .pickerStyle(.segmented)
+                    .onChange(of: productUnit) { oldUnit, newUnit in
+                        if let inBase = UnitConverter.toBaseUnit(
+                            quantity: productQuantity,
+                            from: oldUnit,
+                            expectedBaseUnit: product.baseUnit,
+                            gramsPerPiece: product.gramsPerPiece,
+                            gramsPerPackage: product.gramsPerPackage
+                        ),
+                           let converted = UnitConverter.fromBaseUnit(
+                            quantity: inBase,
+                            baseUnit: product.baseUnit,
+                            to: newUnit,
+                            gramsPerPiece: product.gramsPerPiece,
+                            gramsPerPackage: product.gramsPerPackage
+                           ) {
+                            productQuantity = (converted * 100).rounded() / 100
                         }
                     }
                 }
-                .coolinarCardStyle()
+            }
+            .coolinarCardStyle()
 
-                if let previewMacros {
-                    NutritionSummaryCard(
-                        title: "КБЖУ порции",
-                        macros: previewMacros,
-                        compact: true
-                    )
+            VStack(spacing: 10) {
+                Button {
+                    let shouldDeduct = fridgeItem != nil && deductFromFridgeNow
+                    Task {
+                        await onSelectProduct(mealType, product, productQuantity, productUnit, shouldDeduct)
+                        dismiss()
+                    }
+                } label: {
+                    Text("Добавить")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(palette.accentForeground)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(palette.accent, in: Capsule())
                 }
+                .buttonStyle(.plain)
+                .disabled(productQuantity <= 0)
+                .opacity(productQuantity <= 0 ? 0.5 : 1)
+                .accessibilityIdentifier("menu.productSlot.addButton")
 
-                if fridgeItem != nil {
-                    Toggle("Сразу списать из запасов", isOn: $deductFromFridgeNow)
-                        .font(.subheadline.weight(.medium))
-                        .coolinarCardStyle()
-                }
-
-                VStack(spacing: 10) {
+                if allowAddAnother {
                     Button {
                         let shouldDeduct = fridgeItem != nil && deductFromFridgeNow
                         Task {
                             await onSelectProduct(mealType, product, productQuantity, productUnit, shouldDeduct)
-                            dismiss()
+                            selectedProduct = nil
+                            searchText = ""
                         }
                     } label: {
-                        Text("Добавить")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                        Text("Добавить и выбрать ещё")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                            .padding(.vertical, 12)
+                            .background(CoolinarTheme.neutralSoft, in: Capsule())
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.accent)
+                    .buttonStyle(.plain)
                     .disabled(productQuantity <= 0)
-                    .accessibilityIdentifier("menu.productSlot.addButton")
-
-                    if allowAddAnother {
-                        Button {
-                            let shouldDeduct = fridgeItem != nil && deductFromFridgeNow
-                            Task {
-                                await onSelectProduct(mealType, product, productQuantity, productUnit, shouldDeduct)
-                                selectedProduct = nil
-                                searchText = ""
-                            }
-                        } label: {
-                            Text("Добавить и выбрать ещё")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(CoolinarTheme.neutralSoft, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(productQuantity <= 0)
-                        .accessibilityIdentifier("menu.productSlot.addMoreButton")
-                    }
+                    .opacity(productQuantity <= 0 ? 0.5 : 1)
+                    .accessibilityIdentifier("menu.productSlot.addMoreButton")
                 }
             }
-            .padding()
+
+            if previewMacros != nil || fridgeItem != nil {
+                ProductHeroExpandHintButton(
+                    title: fridgeItem != nil ? "Списание и КБЖУ порции" : "КБЖУ порции",
+                    isVisible: isHintVisible,
+                    scrollProxy: scrollProxy
+                )
+            }
+
+            if fridgeItem != nil {
+                Toggle("Сразу списать из запасов", isOn: $deductFromFridgeNow)
+                    .font(.subheadline.weight(.medium))
+                    .toggleStyle(SwitchToggleStyle(tint: palette.accent))
+                    .coolinarCardStyle()
+            }
+
+            if let previewMacros {
+                NutritionSummaryCard(
+                    title: "КБЖУ порции",
+                    macros: previewMacros,
+                    compact: true
+                )
+            }
         }
-        .background(CoolinarTheme.warmBackground)
+        .coolinarKeyboardDismissable()
     }
 
-    private func filterChip(title: String, systemImage: String, isActive: Bool, action: @escaping () -> Void) -> some View {
+    private func filterChip(title: String, icon: CoolinarIcon, activeIcon: CoolinarIcon, isActive: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: isActive ? "\(systemImage).fill" : systemImage)
+            CoolinarLabel(title, icon: isActive ? activeIcon : icon, size: CoolinarIconSize.inline)
                 .font(.subheadline.weight(isActive ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    isActive ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                    isActive ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
-                .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
+                .foregroundStyle(isActive ? sectionAccent.foreground : .primary)
         }
         .buttonStyle(.plain)
     }
@@ -1402,6 +1398,7 @@ private struct AddMealSlotSheet: View {
 // MARK: - Шторка изменения количества продукта в слоте меню
 
 private struct EditProductSlotSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let product: Product
@@ -1489,7 +1486,7 @@ private struct EditProductSlotSheet: View {
                             Button {
                                 quantityValue = max(stepAmount, ((quantityValue - stepAmount) * 100).rounded() / 100)
                             } label: {
-                                Image(systemName: "minus")
+                                CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                                     .font(.title3.weight(.semibold))
                                     .frame(width: 44, height: 44)
                                     .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -1511,11 +1508,11 @@ private struct EditProductSlotSheet: View {
                             Button {
                                 quantityValue = ((quantityValue + stepAmount) * 100).rounded() / 100
                             } label: {
-                                Image(systemName: "plus")
+                                CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                                     .font(.title3.weight(.semibold))
                                     .frame(width: 44, height: 44)
-                                    .background(CoolinarTheme.accent, in: Circle())
-                                    .foregroundStyle(CoolinarTheme.accentForeground)
+                                    .background(sectionAccent.accent, in: Circle())
+                                    .foregroundStyle(sectionAccent.foreground)
                             }
                             .buttonStyle(.plain)
                         }
@@ -1565,12 +1562,12 @@ private struct EditProductSlotSheet: View {
                     } label: {
                         Text("Сохранить")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                            .foregroundStyle(sectionAccent.foreground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CoolinarTheme.accent)
+                    .tint(sectionAccent.accent)
                     .disabled(quantityValue <= 0)
                 }
                 .padding()
@@ -1592,6 +1589,7 @@ private struct EditProductSlotSheet: View {
 // MARK: - Шторка изменения количества порций слота
 
 private struct EditSlotServingsSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let recipeTitle: String
@@ -1616,7 +1614,7 @@ private struct EditSlotServingsSheet: View {
                     Button {
                         servings = max(1, servings - 1)
                     } label: {
-                        Image(systemName: "minus")
+                        CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                             .font(.title3.weight(.semibold))
                             .frame(width: 44, height: 44)
                             .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -1631,11 +1629,11 @@ private struct EditSlotServingsSheet: View {
                     Button {
                         servings = min(20, servings + 1)
                     } label: {
-                        Image(systemName: "plus")
+                        CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                             .font(.title3.weight(.semibold))
                             .frame(width: 44, height: 44)
-                            .background(CoolinarTheme.accent, in: Circle())
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                            .background(sectionAccent.accent, in: Circle())
+                            .foregroundStyle(sectionAccent.foreground)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1648,10 +1646,10 @@ private struct EditSlotServingsSheet: View {
                 } label: {
                     Text("Сохранить")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
+                        .foregroundStyle(sectionAccent.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(CoolinarTheme.accent, in: Capsule())
+                        .background(sectionAccent.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal)
@@ -1673,6 +1671,7 @@ private struct EditSlotServingsSheet: View {
 // MARK: - Шторка повторения слота на выбранные дни недели
 
 private struct RepeatSlotSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let item: MealSlotDisplayItem
@@ -1722,11 +1721,11 @@ private struct RepeatSlotSheet: View {
                         } label: {
                             Text(day.short)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                                .foregroundStyle(isSelected ? sectionAccent.foreground : .primary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 42)
                                 .background(
-                                    isSelected ? CoolinarTheme.accent : CoolinarTheme.cardSurface,
+                                    isSelected ? sectionAccent.accent : CoolinarTheme.cardSurface,
                                     in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 )
                         }
@@ -1748,11 +1747,11 @@ private struct RepeatSlotSheet: View {
                 } label: {
                     Text("Повторить")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(selectedWeekdays.isEmpty ? .white : CoolinarTheme.accentForeground)
+                        .foregroundStyle(selectedWeekdays.isEmpty ? .white : sectionAccent.foreground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                         .background(
-                            selectedWeekdays.isEmpty ? Color.secondary.opacity(0.4) : CoolinarTheme.accent,
+                            selectedWeekdays.isEmpty ? Color.secondary.opacity(0.4) : sectionAccent.accent,
                             in: Capsule()
                         )
                 }
@@ -1794,11 +1793,11 @@ private struct RepeatSlotSheet: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
+                .foregroundStyle(isActive ? sectionAccent.foreground : .primary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background(
-                    isActive ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
+                    isActive ? sectionAccent.accent : CoolinarTheme.neutralSoft,
                     in: Capsule()
                 )
         }

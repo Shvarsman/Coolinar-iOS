@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 
 struct RecipeEditorView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let householdID: UUID
@@ -10,6 +11,8 @@ struct RecipeEditorView: View {
     let products: [Product]
     let variantsByProductID: [UUID: [ProductVariant]]
     let fridgeProductIDs: Set<UUID>
+    let fridgeQuantityByProductID: [UUID: String]
+    let frequentScoreByProductID: [UUID: Int]
     let onSave: (Recipe) async -> Void
 
     @State private var title: String
@@ -46,6 +49,8 @@ struct RecipeEditorView: View {
         products: [Product],
         variantsByProductID: [UUID: [ProductVariant]] = [:],
         fridgeProductIDs: Set<UUID> = [],
+        fridgeQuantityByProductID: [UUID: String] = [:],
+        frequentScoreByProductID: [UUID: Int] = [:],
         initialDraft: ParsedRecipeDraft? = nil,
         initialCategory: RecipeCategory? = nil,
         onSave: @escaping (Recipe) async -> Void
@@ -55,6 +60,8 @@ struct RecipeEditorView: View {
         self.products = products
         self.variantsByProductID = variantsByProductID
         self.fridgeProductIDs = fridgeProductIDs
+        self.fridgeQuantityByProductID = fridgeQuantityByProductID
+        self.frequentScoreByProductID = frequentScoreByProductID
         self.onSave = onSave
 
         var initialTitle = existingRecipe?.title ?? ""
@@ -174,7 +181,9 @@ struct RecipeEditorView: View {
                 IngredientPickerSheet(
                     products: products,
                     variantsByProductID: variantsByProductID,
-                    fridgeProductIDs: fridgeProductIDs
+                    fridgeProductIDs: fridgeProductIDs,
+                    fridgeQuantityByProductID: fridgeQuantityByProductID,
+                    frequentScoreByProductID: frequentScoreByProductID
                 ) { product, variantID, qty, unit, isOptional in
                     let order = (ingredients.map(\.sortOrder).max() ?? -1) + 1
                     ingredients.append(
@@ -195,6 +204,8 @@ struct RecipeEditorView: View {
                         products: products,
                         variantsByProductID: variantsByProductID,
                         fridgeProductIDs: fridgeProductIDs,
+                        fridgeQuantityByProductID: fridgeQuantityByProductID,
+                        frequentScoreByProductID: frequentScoreByProductID,
                         initialProduct: product,
                         initialIngredient: ing
                     ) { updatedProduct, variantID, qty, unit, isOptional in
@@ -287,7 +298,7 @@ struct RecipeEditorView: View {
 
                     HStack(spacing: 8) {
                         PhotosPicker(selection: $coverPickerItem, matching: .images) {
-                            Image(systemName: "photo")
+                            CoolinarIconView(icon: .photo, size: CoolinarIconSize.control)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 34, height: 34)
@@ -299,7 +310,7 @@ struct RecipeEditorView: View {
                             RecipeImageStorage.deleteImage(at: coverImagePath)
                             self.coverImagePath = nil
                         } label: {
-                            Image(systemName: "trash")
+                            CoolinarIconView(icon: .trash, size: CoolinarIconSize.control)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 34, height: 34)
@@ -312,7 +323,7 @@ struct RecipeEditorView: View {
             } else {
                 PhotosPicker(selection: $coverPickerItem, matching: .images) {
                     VStack(spacing: 6) {
-                        Image(systemName: "photo.badge.plus")
+                        CoolinarIconView(icon: .photoPlus, size: CoolinarIconSize.control)
                             .font(.title2)
                             .foregroundStyle(.primary)
                         Text("Добавить обложку")
@@ -365,8 +376,13 @@ struct RecipeEditorView: View {
             Button {
                 isShowingCategoryPicker = true
             } label: {
-                RecipeBentoTile(title: "Категория", subtitle: category.localizedTitle) {
-                    DishCategoryIllustration(category: category, isAccent: true)
+                RecipeBentoTile(
+                    title: "Категория",
+                    subtitle: category.localizedTitle,
+                    adaptivePalette: category.adaptivePalette,
+                    style: .popOutIcon
+                ) {
+                    DishCategoryIllustration(category: category, isAccent: true, size: 84)
                 }
             }
             .buttonStyle(.plain)
@@ -377,14 +393,20 @@ struct RecipeEditorView: View {
                 RecipeBentoTile(
                     title: "Способ готовки",
                     subtitle: cookingMethod?.localizedTitle ?? "Выбрать на кухне",
-                    subtitleColor: cookingMethod == nil ? .secondary : .primary
+                    subtitleColor: cookingMethod == nil ? .secondary : .primary,
+                    adaptivePalette: cookingMethod?.adaptivePalette,
+                    style: .popOutIcon
                 ) {
                     if let method = cookingMethod {
-                        KitchenApplianceIllustration(method: method, isAccent: true)
+                        KitchenApplianceIllustration(method: method, isAccent: true, size: 84)
                     } else {
-                        Text("Не выбран")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
+                        Circle()
+                            .fill(CoolinarTheme.neutralSoft)
+                            .frame(width: 56, height: 56)
+                            .overlay(
+                                CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
+                                    .foregroundStyle(.secondary)
+                            )
                     }
                 }
             }
@@ -420,7 +442,7 @@ struct RecipeEditorView: View {
                     Button {
                         baseServings = max(1, baseServings - 1)
                     } label: {
-                        Image(systemName: "minus")
+                        CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                             .font(.subheadline.weight(.semibold))
                             .frame(width: 32, height: 32)
                             .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -435,11 +457,11 @@ struct RecipeEditorView: View {
                     Button {
                         baseServings = min(20, baseServings + 1)
                     } label: {
-                        Image(systemName: "plus")
+                        CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                             .font(.subheadline.weight(.semibold))
                             .frame(width: 32, height: 32)
-                            .background(CoolinarTheme.accent, in: Circle())
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                            .background(sectionAccent.accent, in: Circle())
+                            .foregroundStyle(sectionAccent.foreground)
                     }
                     .buttonStyle(.plain)
                 }
@@ -530,7 +552,7 @@ struct RecipeEditorView: View {
                             Button {
                                 ingredients.removeAll { $0.id == ing.id }
                             } label: {
-                                Image(systemName: "xmark.circle.fill")
+                                CoolinarIconView(icon: .closeCircle, size: CoolinarIconSize.control)
                                     .foregroundStyle(.tertiary)
                             }
                             .buttonStyle(.plain)
@@ -545,7 +567,7 @@ struct RecipeEditorView: View {
             Button {
                 isShowingIngredientPicker = true
             } label: {
-                Label("Добавить ингредиент", systemImage: "plus.circle.fill")
+                CoolinarLabel("Добавить ингредиент", icon: .plusCircle, size: CoolinarIconSize.control)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .padding(.top, 4)
@@ -585,7 +607,7 @@ struct RecipeEditorView: View {
                                 isShowingTimerPicker = true
                             } label: {
                                 HStack(spacing: 10) {
-                                    Image(systemName: "timer")
+                                    CoolinarIconView(icon: .timer, size: CoolinarIconSize.control)
                                         .foregroundStyle(.primary)
                                     Text("Таймер")
                                         .foregroundStyle(.primary)
@@ -663,12 +685,12 @@ struct RecipeEditorView: View {
                     )
                     newStepText = ""
                 } label: {
-                    Image(systemName: "plus.circle.fill")
+                    CoolinarIconView(icon: .plusCircle, size: CoolinarIconSize.toolbar)
                         .font(.title2)
                         .foregroundStyle(
                             newStepText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 ? Color.secondary.opacity(0.4)
-                                : CoolinarTheme.accent
+                                : sectionAccent.accent
                         )
                 }
                 .buttonStyle(.plain)
@@ -681,7 +703,7 @@ struct RecipeEditorView: View {
                     editingTimerMinutes = 5
                     isShowingTimerPicker = true
                 } label: {
-                    Label("Таймер", systemImage: "timer")
+                    CoolinarLabel("Таймер", icon: .timer, size: CoolinarIconSize.inline, spacing: 5)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
                         .frame(maxWidth: .infinity)
@@ -695,7 +717,7 @@ struct RecipeEditorView: View {
                     maxSelectionCount: 5,
                     matching: .images
                 ) {
-                    Label("Фото", systemImage: "photo.badge.plus")
+                    CoolinarLabel("Фото", icon: .photoPlus, size: CoolinarIconSize.inline, spacing: 5)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
                         .frame(maxWidth: .infinity)
@@ -716,7 +738,7 @@ struct RecipeEditorView: View {
                     steps.swapAt(index, index - 1)
                     renumberSteps()
                 } label: {
-                    Image(systemName: "chevron.up")
+                    CoolinarIconView(icon: .chevronUp, size: CoolinarIconSize.micro)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 24, height: 24)
@@ -728,7 +750,7 @@ struct RecipeEditorView: View {
                     steps.swapAt(index, index + 1)
                     renumberSteps()
                 } label: {
-                    Image(systemName: "chevron.down")
+                    CoolinarIconView(icon: .chevronDown, size: CoolinarIconSize.micro)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 24, height: 24)
@@ -742,7 +764,7 @@ struct RecipeEditorView: View {
                 steps.removeAll { $0.id == stepID }
                 renumberSteps()
             } label: {
-                Image(systemName: "xmark.circle.fill")
+                CoolinarIconView(icon: .closeCircle, size: CoolinarIconSize.control)
                     .foregroundStyle(.tertiary)
             }
             .buttonStyle(.plain)
@@ -756,7 +778,7 @@ struct RecipeEditorView: View {
                     steps.swapAt(index, index - 1)
                     renumberSteps()
                 } label: {
-                    Image(systemName: "chevron.up")
+                    CoolinarIconView(icon: .chevronUp, size: CoolinarIconSize.micro)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 28, height: 28)
@@ -769,7 +791,7 @@ struct RecipeEditorView: View {
                     steps.swapAt(index, index + 1)
                     renumberSteps()
                 } label: {
-                    Image(systemName: "chevron.down")
+                    CoolinarIconView(icon: .chevronDown, size: CoolinarIconSize.micro)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 28, height: 28)
@@ -784,7 +806,7 @@ struct RecipeEditorView: View {
                 steps.removeAll { $0.id == stepID }
                 renumberSteps()
             } label: {
-                Image(systemName: "xmark")
+                CoolinarIconView(icon: .close, size: CoolinarIconSize.control)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .frame(width: 28, height: 28)
@@ -886,12 +908,12 @@ private struct IngredientPickerSheet: View {
     let products: [Product]
     let variantsByProductID: [UUID: [ProductVariant]]
     let fridgeProductIDs: Set<UUID>
+    let fridgeQuantityByProductID: [UUID: String]
+    let frequentScoreByProductID: [UUID: Int]
     private let isEditingExisting: Bool
     let onAdd: (Product, UUID?, Double, MeasurementUnit, Bool) -> Void
 
     @State private var searchText = ""
-    @State private var selectedCategory: ProductCategory?
-    @State private var onlyInFridge = false
     @State private var selectedProduct: Product?
     @State private var selectedVariantID: UUID?
     @State private var quantityValue: Double
@@ -902,6 +924,8 @@ private struct IngredientPickerSheet: View {
         products: [Product],
         variantsByProductID: [UUID: [ProductVariant]],
         fridgeProductIDs: Set<UUID>,
+        fridgeQuantityByProductID: [UUID: String] = [:],
+        frequentScoreByProductID: [UUID: Int] = [:],
         initialProduct: Product? = nil,
         initialIngredient: RecipeIngredient? = nil,
         onAdd: @escaping (Product, UUID?, Double, MeasurementUnit, Bool) -> Void
@@ -909,6 +933,8 @@ private struct IngredientPickerSheet: View {
         self.products = products
         self.variantsByProductID = variantsByProductID
         self.fridgeProductIDs = fridgeProductIDs
+        self.fridgeQuantityByProductID = fridgeQuantityByProductID
+        self.frequentScoreByProductID = frequentScoreByProductID
         self.isEditingExisting = initialProduct != nil && initialIngredient != nil
         self.onAdd = onAdd
         _selectedProduct = State(initialValue: initialProduct)
@@ -920,18 +946,6 @@ private struct IngredientPickerSheet: View {
 
     private var variantsByID: [UUID: ProductVariant] {
         Dictionary(uniqueKeysWithValues: variantsByProductID.values.flatMap { $0 }.map { ($0.id, $0) })
-    }
-
-    private var filtered: [Product] {
-        products.filter { product in
-            let matchesFridge = !onlyInFridge || fridgeProductIDs.contains(product.id)
-            let matchesCat = selectedCategory == nil || product.category == selectedCategory
-            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch = q.isEmpty ||
-                product.name.matchesCoolinarSearch(q) ||
-                (product.nameEn?.matchesCoolinarSearch(q) == true)
-            return matchesFridge && matchesCat && matchesSearch
-        }
     }
 
     private var stepAmount: Double {
@@ -946,304 +960,210 @@ private struct IngredientPickerSheet: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let product = selectedProduct {
-                    ingredientDetailEditor(for: product)
-                } else {
-                    catalogList
-                }
-            }
-            .navigationTitle(selectedProduct != nil ? "" : "Выбрать ингредиент")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(selectedProduct == nil || isEditingExisting ? "Закрыть" : "Назад") {
-                        if selectedProduct != nil && !isEditingExisting {
-                            selectedProduct = nil
-                        } else {
-                            dismiss()
+            if isEditingExisting, let product = selectedProduct {
+                ingredientDetailEditor(for: product, showBackButton: false)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Закрыть") {
+                                dismiss()
+                            }
+                            .foregroundStyle(.primary)
                         }
                     }
-                    .foregroundStyle(.primary)
-                }
+            } else {
+                catalogList
+                    .navigationTitle("Выбрать ингредиент")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Закрыть") {
+                                dismiss()
+                            }
+                            .foregroundStyle(.primary)
+                        }
 
-                if selectedProduct == nil {
-                    DefaultToolbarItem(kind: .search, placement: .bottomBar)
-                }
+                        DefaultToolbarItem(kind: .search, placement: .bottomBar)
+                    }
+                    .navigationDestination(item: $selectedProduct) { product in
+                        ingredientDetailEditor(for: product, showBackButton: true)
+                    }
             }
         }
     }
 
     private var catalogList: some View {
-        List {
-            Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        if !fridgeProductIDs.isEmpty {
-                            Button {
-                                onlyInFridge.toggle()
-                            } label: {
-                                Label(
-                                    "В холодильнике",
-                                    systemImage: onlyInFridge ? "checkmark.circle.fill" : "circle"
-                                )
-                                .font(.subheadline.weight(onlyInFridge ? .semibold : .regular))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(
-                                    onlyInFridge ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
-                                    in: Capsule()
-                                )
-                                .foregroundStyle(onlyInFridge ? CoolinarTheme.accentForeground : .primary)
-                            }
-                            .buttonStyle(.plain)
+        ProductCatalogListView(
+            products: products,
+            fridgeQuantityByProductID: fridgeQuantityByProductID,
+            frequentScoreByProductID: frequentScoreByProductID,
+            searchText: $searchText,
+            accessibilityPrefix: "ingredientPicker.product."
+        ) { product in
+            selectedUnit = product.isDefaultToTaste ? .toTaste : product.defaultDisplayUnit
+            if selectedUnit.isPackage || product.baseUnit == .piece {
+                quantityValue = 1
+            } else if selectedUnit == .kilogram || selectedUnit == .liter {
+                quantityValue = 0.5
+            } else {
+                quantityValue = 100
+            }
+            selectedVariantID = nil
+            isOptional = false
+            selectedProduct = product
+        }
+    }
+
+    private func ingredientDetailEditor(for product: Product, showBackButton: Bool) -> some View {
+        let productVariants = variantsByProductID[product.id] ?? []
+
+        return ProductHeroShellView(product: product, showBackButton: showBackButton) { palette, isHintVisible, scrollProxy in
+            VStack(spacing: 16) {
+                Text("Количество в рецепте")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+
+                if selectedUnit.isExact {
+                    HStack(spacing: 20) {
+                        Button {
+                            quantityValue = max(0, ((quantityValue - stepAmount) * 100).rounded() / 100)
+                        } label: {
+                            CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
+                                .font(.title3.weight(.semibold))
+                                .frame(width: 48, height: 48)
+                                .background(CoolinarTheme.neutralSoft, in: Circle())
+                                .foregroundStyle(.primary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("ingredientPicker.decrementButton")
+
+                        VStack(spacing: 2) {
+                            TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
+                                .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
+                                .multilineTextAlignment(.center)
+                                .keyboardType(.decimalPad)
+                                .frame(minWidth: 90)
+                                .accessibilityIdentifier("ingredientPicker.quantityField")
+                            Text(selectedUnit.localizedShortTitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
 
-                        categoryChip(title: "Все", category: nil)
-                        ForEach(ProductCategory.allCases, id: \.self) { category in
-                            categoryChip(title: category.localizedTitle, category: category)
+                        Button {
+                            quantityValue = ((quantityValue + stepAmount) * 100).rounded() / 100
+                        } label: {
+                            CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
+                                .font(.title3.weight(.semibold))
+                                .frame(width: 48, height: 48)
+                                .background(palette.accent, in: Circle())
+                                .foregroundStyle(palette.accentForeground)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("ingredientPicker.incrementButton")
+                    }
+
+                    if (selectedUnit.isSpoon || selectedUnit.isPackage || (selectedUnit == .piece && product.baseUnit == .gram)),
+                       let baseQty = UnitConverter.toBaseUnit(
+                           quantity: quantityValue,
+                           from: selectedUnit,
+                           expectedBaseUnit: product.baseUnit,
+                           gramsPerPiece: product.gramsPerPiece,
+                           gramsPerPackage: product.gramsPerPackage
+                       ) {
+                        Text("≈ \(UnitConverter.formatBaseQuantity(baseQty, baseUnit: product.baseUnit))")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if let macros = previewIngredientNutrition(for: product) {
+                        NutritionCompactBadge(macros: macros)
+                    }
+                } else {
+                    Text(selectedUnit.localizedShortTitle)
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.vertical, 8)
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(unitsForProduct(product), id: \.self) { unit in
+                            let isSelected = unit == selectedUnit
+                            Button {
+                                convertSelectedUnit(to: unit, product: product)
+                            } label: {
+                                Text(unit.localizedShortTitle)
+                                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        isSelected ? palette.accent : CoolinarTheme.neutralSoft,
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(isSelected ? palette.accentForeground : .primary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("ingredientPicker.unit.\(unit.rawValue)")
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
                 }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+                .padding(.horizontal, -16)
             }
+            .coolinarCardStyle()
 
-            Section {
-                ForEach(filtered) { product in
-                    Button {
-                        selectedUnit = product.isDefaultToTaste ? .toTaste : product.defaultDisplayUnit
-                        if selectedUnit.isPackage || product.baseUnit == .piece {
-                            quantityValue = 1
-                        } else if selectedUnit == .kilogram || selectedUnit == .liter {
-                            quantityValue = 0.5
-                        } else {
-                            quantityValue = 100
-                        }
-                        selectedVariantID = nil
-                        isOptional = false
-                        selectedProduct = product
-                    } label: {
-                        HStack(spacing: 12) {
-                            ProductIconView(iconName: product.iconName, category: product.category, size: 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(product.name)
-                                    .font(.body)
-                                    .foregroundStyle(.primary)
-                                Text(product.category.localizedTitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if fridgeProductIDs.contains(product.id) {
-                                Text("Дома")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(CoolinarTheme.positive)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(CoolinarTheme.positive.opacity(0.12), in: Capsule())
-                            }
-                            Text(product.baseUnit.localizedShortTitle)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("ingredientPicker.product.\(product.name)")
-                }
+            Button {
+                let qty = selectedUnit.isExact ? max(0.01, quantityValue) : 1
+                onAdd(product, selectedVariantID, qty, selectedUnit, isOptional)
+                dismiss()
+            } label: {
+                Text(isEditingExisting ? "Сохранить" : "Добавить в рецепт")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(palette.accentForeground)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(palette.accent, in: Capsule())
             }
-        }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(8)
-        .contentMargins(.top, 4, for: .scrollContent)
-        .searchable(text: $searchText, prompt: "Поиск по каталогу")
-    }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(isEditingExisting ? "ingredientPicker.saveButton" : "ingredientPicker.addButton")
 
-    private func categoryChip(title: String, category: ProductCategory?) -> some View {
-        let isSelected = selectedCategory == category
-        return Button {
-            selectedCategory = category
-        } label: {
-            Text(title)
-                .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    isSelected ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
-                    in: Capsule()
-                )
-                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
-        }
-        .buttonStyle(.plain)
-    }
+            ProductHeroExpandHintButton(
+                title: "Разновидность и доп. параметры",
+                isVisible: isHintVisible,
+                scrollProxy: scrollProxy
+            )
 
-    private func ingredientDetailEditor(for product: Product) -> some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                VStack(spacing: 12) {
-                    ProductIconView(
-                        iconName: product.iconName,
-                        category: product.category,
-                        size: 96
-                    )
-
-                    Text(product.name)
-                        .font(.title2.weight(.semibold))
-                        .multilineTextAlignment(.center)
-
-                    Text(product.category.localizedTitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .background(CoolinarTheme.neutralSoft, in: Capsule())
-                }
-                .padding(.top, 8)
-
-                VStack(spacing: 16) {
-                    Text("Количество в рецепте")
+            if !productVariants.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Разновидность")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
 
-                    if selectedUnit.isExact {
-                        HStack(spacing: 20) {
-                            Button {
-                                quantityValue = max(0, ((quantityValue - stepAmount) * 100).rounded() / 100)
-                            } label: {
-                                Image(systemName: "minus")
-                                    .font(.title3.weight(.semibold))
-                                    .frame(width: 48, height: 48)
-                                    .background(CoolinarTheme.neutralSoft, in: Circle())
-                                    .foregroundStyle(.primary)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("ingredientPicker.decrementButton")
-
-                            VStack(spacing: 2) {
-                                TextField("0", value: $quantityValue, format: .number.precision(.fractionLength(0...2)))
-                                    .font(.system(size: 34, weight: .bold))
-                                    .multilineTextAlignment(.center)
-                                    .keyboardType(.decimalPad)
-                                    .frame(minWidth: 90)
-                                    .accessibilityIdentifier("ingredientPicker.quantityField")
-                                Text(selectedUnit.localizedShortTitle)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            Button {
-                                quantityValue = ((quantityValue + stepAmount) * 100).rounded() / 100
-                            } label: {
-                                Image(systemName: "plus")
-                                    .font(.title3.weight(.semibold))
-                                    .frame(width: 48, height: 48)
-                                    .background(CoolinarTheme.accent, in: Circle())
-                                    .foregroundStyle(CoolinarTheme.accentForeground)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("ingredientPicker.incrementButton")
-                        }
-
-                        if (selectedUnit.isSpoon || selectedUnit.isPackage || (selectedUnit == .piece && product.baseUnit == .gram)),
-                           let baseQty = UnitConverter.toBaseUnit(
-                               quantity: quantityValue,
-                               from: selectedUnit,
-                               expectedBaseUnit: product.baseUnit,
-                               gramsPerPiece: product.gramsPerPiece,
-                               gramsPerPackage: product.gramsPerPackage
-                           ) {
-                            Text("≈ \(UnitConverter.formatBaseQuantity(baseQty, baseUnit: product.baseUnit))")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        }
-
-                        if let macros = previewIngredientNutrition(for: product) {
-                            NutritionCompactBadge(macros: macros)
-                        }
-                    } else {
-                        Text(selectedUnit.localizedShortTitle)
-                            .font(.title2.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .padding(.vertical, 8)
-                    }
-
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(unitsForProduct(product), id: \.self) { unit in
-                                let isSelected = unit == selectedUnit
-                                Button {
-                                    convertSelectedUnit(to: unit, product: product)
-                                } label: {
-                                    Text(unit.localizedShortTitle)
-                                        .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 7)
-                                        .background(
-                                            isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
-                                            in: Capsule()
-                                        )
-                                        .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                            variantChip(title: "Любое", isSelected: selectedVariantID == nil, palette: palette) {
+                                selectedVariantID = nil
+                            }
+                            .accessibilityIdentifier("ingredientPicker.variant.any")
+
+                            ForEach(productVariants) { variant in
+                                variantChip(title: variant.name, isSelected: selectedVariantID == variant.id, palette: palette) {
+                                    selectedVariantID = variant.id
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("ingredientPicker.unit.\(unit.rawValue)")
+                                .accessibilityIdentifier("ingredientPicker.variant.\(variant.name)")
                             }
                         }
+                        .padding(.horizontal, 16)
                     }
+                    .padding(.horizontal, -16)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .coolinarCardStyle()
-
-                let productVariants = variantsByProductID[product.id] ?? []
-                if !productVariants.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Разновидность")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                variantChip(title: "Любое", isSelected: selectedVariantID == nil) {
-                                    selectedVariantID = nil
-                                }
-                                .accessibilityIdentifier("ingredientPicker.variant.any")
-
-                                ForEach(productVariants) { variant in
-                                    variantChip(title: variant.name, isSelected: selectedVariantID == variant.id) {
-                                        selectedVariantID = variant.id
-                                    }
-                                    .accessibilityIdentifier("ingredientPicker.variant.\(variant.name)")
-                                }
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .coolinarCardStyle()
-                }
-
-                Toggle("Опциональный ингредиент", isOn: $isOptional)
-                    .tint(CoolinarTheme.accent)
-                    .coolinarCardStyle()
-
-                Button {
-                    let qty = selectedUnit.isExact ? max(0.01, quantityValue) : 1
-                    onAdd(product, selectedVariantID, qty, selectedUnit, isOptional)
-                    dismiss()
-                } label: {
-                    Text(isEditingExisting ? "Сохранить" : "Добавить в рецепт")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(CoolinarTheme.accentForeground)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(CoolinarTheme.accent, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(isEditingExisting ? "ingredientPicker.saveButton" : "ingredientPicker.addButton")
             }
-            .padding()
+
+            Toggle("Опциональный ингредиент", isOn: $isOptional)
+                .toggleStyle(SwitchToggleStyle(tint: palette.accent))
+                .coolinarCardStyle()
         }
-        .background(CoolinarTheme.warmBackground)
         .coolinarKeyboardDismissable()
     }
 
@@ -1351,17 +1271,22 @@ private struct IngredientPickerSheet: View {
         return result
     }
 
-    private func variantChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func variantChip(
+        title: String,
+        isSelected: Bool,
+        palette: ProductAdaptivePalette,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
                 .background(
-                    isSelected ? CoolinarTheme.accent : CoolinarTheme.neutralSoft,
+                    isSelected ? palette.accent : CoolinarTheme.neutralSoft,
                     in: Capsule()
                 )
-                .foregroundStyle(isSelected ? CoolinarTheme.accentForeground : .primary)
+                .foregroundStyle(isSelected ? palette.accentForeground : .primary)
         }
         .buttonStyle(.plain)
     }

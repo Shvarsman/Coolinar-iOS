@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "illus_shelf_salads.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

@@ -63,6 +63,7 @@ struct RecipeCategoryPhotoCard: View {
 }
 
 struct RecipeFilterSortBar: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Binding var sortOption: RecipeSortOption
     @Binding var onlyReadyToCook: Bool
     @Binding var onlyFavorites: Bool
@@ -86,7 +87,7 @@ struct RecipeFilterSortBar: View {
                             sortOption = option
                         } label: {
                             if sortOption == option {
-                                Label(option.menuTitle, systemImage: "checkmark")
+                                Label(option.menuTitle, image: CoolinarIcon.checkmark.rawValue)
                             } else {
                                 Text(option.menuTitle)
                             }
@@ -95,35 +96,35 @@ struct RecipeFilterSortBar: View {
                 } label: {
                     let isActive = sortOption != .titleAsc
                     HStack(spacing: 4) {
-                        Image(systemName: "arrow.up.arrow.down")
+                        CoolinarIconView(icon: .sort, size: CoolinarIconSize.inline)
                             .font(.caption.weight(.semibold))
                         Text(sortOption.shortTitle)
-                        Image(systemName: "chevron.down")
+                        CoolinarIconView(icon: .chevronDown, size: CoolinarIconSize.micro)
                             .font(.caption2.weight(.semibold))
                     }
                     .font(.subheadline.weight(isActive ? .semibold : .regular))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(
-                        isActive ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                        isActive ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                         in: Capsule()
                     )
-                    .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
+                    .foregroundStyle(isActive ? sectionAccent.foreground : .primary)
                 }
                 .accessibilityIdentifier("recipes.sortMenu")
 
                 Button {
                     onlyReadyToCook.toggle()
                 } label: {
-                    Label("Могу сейчас", systemImage: onlyReadyToCook ? "checkmark.circle.fill" : "circle")
+                    CoolinarLabel("Могу сейчас", icon: onlyReadyToCook ? .checkmarkCircle : .circle, size: CoolinarIconSize.inline)
                         .font(.subheadline.weight(onlyReadyToCook ? .semibold : .regular))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                         .background(
-                            onlyReadyToCook ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                            onlyReadyToCook ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                             in: Capsule()
                         )
-                        .foregroundStyle(onlyReadyToCook ? CoolinarTheme.accentForeground : .primary)
+                        .foregroundStyle(onlyReadyToCook ? sectionAccent.foreground : .primary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recipes.filterReady")
@@ -132,7 +133,7 @@ struct RecipeFilterSortBar: View {
                     onlyFavorites.toggle()
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: onlyFavorites ? "heart.fill" : "heart")
+                        CoolinarIconView(icon: onlyFavorites ? .heartFill : .heart, size: CoolinarIconSize.inline)
                             .foregroundStyle(onlyFavorites ? CoolinarTheme.favorite : .primary)
                         Text("Избранное")
                     }
@@ -140,10 +141,10 @@ struct RecipeFilterSortBar: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(
-                        onlyFavorites ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                        onlyFavorites ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                         in: Capsule()
                     )
-                    .foregroundStyle(onlyFavorites ? CoolinarTheme.accentForeground : .primary)
+                    .foregroundStyle(onlyFavorites ? sectionAccent.foreground : .primary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recipes.filterFavorites")
@@ -153,7 +154,7 @@ struct RecipeFilterSortBar: View {
                         selectedCookingMethod = nil
                     } label: {
                         if selectedCookingMethod == nil {
-                            Label("Любой", systemImage: "checkmark")
+                            Label("Любой", image: CoolinarIcon.checkmark.rawValue)
                         } else {
                             Text("Любой")
                         }
@@ -164,7 +165,7 @@ struct RecipeFilterSortBar: View {
                             selectedCookingMethod = method
                         } label: {
                             if selectedCookingMethod == method {
-                                Label(method.localizedTitle, systemImage: "checkmark")
+                                Label(method.localizedTitle, image: CoolinarIcon.checkmark.rawValue)
                             } else {
                                 Text(method.localizedTitle)
                             }
@@ -174,17 +175,17 @@ struct RecipeFilterSortBar: View {
                     let isActive = selectedCookingMethod != nil
                     HStack(spacing: 4) {
                         Text(selectedCookingMethod?.localizedTitle ?? "Способ готовки")
-                        Image(systemName: "chevron.down")
+                        CoolinarIconView(icon: .chevronDown, size: CoolinarIconSize.micro)
                             .font(.caption2.weight(.semibold))
                     }
                     .font(.subheadline.weight(isActive ? .semibold : .regular))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(
-                        isActive ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                        isActive ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                         in: Capsule()
                     )
-                    .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
+                    .foregroundStyle(isActive ? sectionAccent.foreground : .primary)
                 }
                 .accessibilityIdentifier("recipes.filterCookingMethod")
 
@@ -193,7 +194,7 @@ struct RecipeFilterSortBar: View {
                         selectedDifficulty = nil
                     } label: {
                         if selectedDifficulty == nil {
-                            Label("Любая", systemImage: "checkmark")
+                            Label("Любая", image: CoolinarIcon.checkmark.rawValue)
                         } else {
                             Text("Любая")
                         }
@@ -204,7 +205,7 @@ struct RecipeFilterSortBar: View {
                             selectedDifficulty = level
                         } label: {
                             if selectedDifficulty == level {
-                                Label(level.localizedTitle, systemImage: "checkmark")
+                                Label(level.localizedTitle, image: CoolinarIcon.checkmark.rawValue)
                             } else {
                                 Text(level.localizedTitle)
                             }
@@ -214,17 +215,17 @@ struct RecipeFilterSortBar: View {
                     let isActive = selectedDifficulty != nil
                     HStack(spacing: 4) {
                         Text(selectedDifficulty?.localizedTitle ?? "Сложность")
-                        Image(systemName: "chevron.down")
+                        CoolinarIconView(icon: .chevronDown, size: CoolinarIconSize.micro)
                             .font(.caption2.weight(.semibold))
                     }
                     .font(.subheadline.weight(isActive ? .semibold : .regular))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(
-                        isActive ? CoolinarTheme.accent : Color(uiColor: .secondarySystemGroupedBackground),
+                        isActive ? sectionAccent.accent : Color(uiColor: .secondarySystemGroupedBackground),
                         in: Capsule()
                     )
-                    .foregroundStyle(isActive ? CoolinarTheme.accentForeground : .primary)
+                    .foregroundStyle(isActive ? sectionAccent.foreground : .primary)
                 }
                 .accessibilityIdentifier("recipes.filterDifficulty")
 
@@ -238,7 +239,7 @@ struct RecipeFilterSortBar: View {
                             selectedDifficulty = nil
                         }
                     } label: {
-                        Label("Сбросить", systemImage: "xmark.circle.fill")
+                        CoolinarLabel("Сбросить", icon: .closeCircle, size: CoolinarIconSize.inline, spacing: 4)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 10)
@@ -286,7 +287,7 @@ struct RecipeCategoriesGridView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Категории")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .coolinarBackButton()
         .navigationDestination(item: $selectedCategory) { category in
             RecipeCategoryDetailView(category: category, viewModel: viewModel)
         }
@@ -307,6 +308,7 @@ struct RecipeCategoryDetailView: View {
     @State private var isShowingCreator = false
     @State private var isShowingImportTextSheet = false
     @State private var pendingImportedDraft: ParsedRecipeDraft?
+    @State private var recipePendingDelete: Recipe?
     @AppStorage("recipesLayoutMode") private var layoutModeRaw: String = RecipesLayoutMode.list.rawValue
 
     private var layoutMode: RecipesLayoutMode {
@@ -349,11 +351,15 @@ struct RecipeCategoryDetailView: View {
                 )
 
                 if displayedItems.isEmpty {
-                    ContentUnavailableView(
-                        emptyTitle,
-                        systemImage: "book.closed",
-                        description: Text("Нажмите «+», чтобы добавить рецепт в категорию «\(category.localizedTitle)».")
-                    )
+                    ContentUnavailableView {
+                        VStack(spacing: 12) {
+                            CoolinarIconView(icon: .tabRecipes, size: CoolinarIconSize.empty)
+                                .foregroundStyle(.secondary)
+                            Text(emptyTitle)
+                        }
+                    } description: {
+                        Text("Нажмите «+», чтобы добавить рецепт в категорию «\(category.localizedTitle)».")
+                    }
                     .padding(.top, 48)
                 } else if layoutMode == .grid {
                     LazyVGrid(
@@ -403,7 +409,7 @@ struct RecipeCategoryDetailView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle(category.localizedTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .coolinarBackButton()
         .searchable(text: $searchText, prompt: "Поиск в категории...")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -412,7 +418,7 @@ struct RecipeCategoryDetailView: View {
                         layoutModeRaw = (layoutMode == .list ? RecipesLayoutMode.grid : RecipesLayoutMode.list).rawValue
                     }
                 } label: {
-                    Image(systemName: layoutMode == .list ? "square.grid.2x2" : "list.bullet")
+                    CoolinarIconView(icon: layoutMode == .list ? .grid : .list, size: CoolinarIconSize.toolbar)
                         .foregroundStyle(.primary)
                 }
                 .accessibilityLabel(layoutMode == .list ? "Вид плиткой" : "Вид списком")
@@ -424,16 +430,16 @@ struct RecipeCategoryDetailView: View {
                         pendingImportedDraft = nil
                         isShowingCreator = true
                     } label: {
-                        Label("Создать вручную", systemImage: "square.and.pencil")
+                        Label("Создать вручную", image: CoolinarIcon.edit.rawValue)
                     }
 
                     Button {
                         isShowingImportTextSheet = true
                     } label: {
-                        Label("Импортировать из текста", systemImage: "doc.on.clipboard")
+                        Label("Импортировать из текста", image: CoolinarIcon.clipboard.rawValue)
                     }
                 } label: {
-                    Image(systemName: "plus")
+                    CoolinarIconView(icon: .plus, size: CoolinarIconSize.toolbar)
                         .foregroundStyle(.primary)
                 }
             }
@@ -463,6 +469,8 @@ struct RecipeCategoryDetailView: View {
                 products: viewModel.allProducts,
                 variantsByProductID: viewModel.variantsByProductID,
                 fridgeProductIDs: viewModel.fridgeProductIDs,
+                fridgeQuantityByProductID: viewModel.fridgeQuantityByProductID,
+                frequentScoreByProductID: viewModel.frequentScoreByProductID,
                 initialDraft: pendingImportedDraft,
                 initialCategory: category
             ) { newRecipe in
@@ -471,6 +479,24 @@ struct RecipeCategoryDetailView: View {
         }
         .navigationDestination(item: $selectedRecipe) { recipe in
             RecipeDetailView(recipe: recipe, viewModel: viewModel)
+        }
+        .alert(
+            "Удалить рецепт «\(recipePendingDelete?.title ?? "")»?",
+            isPresented: Binding(
+                get: { recipePendingDelete != nil },
+                set: { if !$0 { recipePendingDelete = nil } }
+            )
+        ) {
+            Button("Удалить", role: .destructive) {
+                guard let target = recipePendingDelete else { return }
+                recipePendingDelete = nil
+                Task { await viewModel.deleteRecipe(id: target.id) }
+            }
+            Button("Отмена", role: .cancel) {
+                recipePendingDelete = nil
+            }
+        } message: {
+            Text("Рецепт будет удалён из вашей коллекции. Это действие нельзя отменить.")
         }
     }
 
@@ -481,14 +507,14 @@ struct RecipeCategoryDetailView: View {
         } label: {
             Label(
                 recipe.isFavorite ? "Убрать из избранного" : "В избранное",
-                systemImage: recipe.isFavorite ? "heart.slash" : "heart"
+                image: recipe.isFavorite ? CoolinarIcon.heartSlash.rawValue : CoolinarIcon.heart.rawValue
             )
         }
 
         Button(role: .destructive) {
-            Task { await viewModel.deleteRecipe(id: recipe.id) }
+            recipePendingDelete = recipe
         } label: {
-            Label("Удалить", systemImage: "trash")
+            Label("Удалить", image: CoolinarIcon.trash.rawValue)
         }
     }
 }

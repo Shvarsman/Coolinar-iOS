@@ -15,7 +15,7 @@ struct ProductIconView: View {
                     .resizable()
                     .scaledToFit()
             } else {
-                Image(systemName: "leaf.fill")
+                CoolinarIconView(icon: .leaf, size: CoolinarIconSize.control)
                     .font(.system(size: size * 0.45, weight: .medium))
                     .foregroundStyle(.secondary)
                     .frame(width: size, height: size)

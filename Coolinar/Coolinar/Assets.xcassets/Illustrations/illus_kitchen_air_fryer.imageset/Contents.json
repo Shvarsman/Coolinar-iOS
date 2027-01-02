@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "illus_kitchen_air_fryer.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

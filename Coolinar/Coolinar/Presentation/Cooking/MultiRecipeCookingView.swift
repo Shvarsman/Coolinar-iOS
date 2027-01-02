@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MultiRecipeCookingView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     let selections: [CookingSelection]
     let productsByID: [UUID: Product]
     let onComplete: ([CookingSelection]) async -> Void
@@ -83,17 +84,17 @@ struct MultiRecipeCookingView: View {
                 HStack(spacing: 8) {
                     if isSaving {
                         ProgressView()
-                            .tint(CoolinarTheme.accentForeground)
+                            .tint(sectionAccent.foreground)
                     } else {
-                        Image(systemName: "checkmark.circle.fill")
+                        CoolinarIconView(icon: .checkmarkCircle, size: CoolinarIconSize.control)
                     }
                     Text(finishButtonTitle)
                         .font(.body.weight(.semibold))
                 }
-                .foregroundStyle(CoolinarTheme.accentForeground)
+                .foregroundStyle(sectionAccent.foreground)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(CoolinarTheme.accent, in: Capsule())
+                .background(sectionAccent.accent, in: Capsule())
                 .shadow(color: Color.black.opacity(0.14), radius: 8, y: 4)
             }
             .buttonStyle(.plain)
@@ -133,7 +134,7 @@ struct MultiRecipeCookingView: View {
                     } label: {
                         HStack(spacing: 6) {
                             if isDone {
-                                Image(systemName: "checkmark.circle.fill")
+                                CoolinarIconView(icon: .checkmarkCircle, size: CoolinarIconSize.control)
                                     .font(.caption)
                             }
                             Text(selection.recipe.title)
@@ -144,11 +145,11 @@ struct MultiRecipeCookingView: View {
                         .padding(.vertical, 7)
                         .background(
                             isActive
-                                ? CoolinarTheme.accent
+                                ? sectionAccent.accent
                                 : Color(uiColor: .secondarySystemGroupedBackground),
                             in: Capsule()
                         )
-                        .foregroundStyle(isActive ? CoolinarTheme.accentForeground : (isDone ? CoolinarTheme.positive : .primary))
+                        .foregroundStyle(isActive ? sectionAccent.foreground : (isDone ? CoolinarTheme.positive : .primary))
                     }
                     .buttonStyle(.plain)
                 }
@@ -160,6 +161,7 @@ struct MultiRecipeCookingView: View {
 }
 
 private struct RecipeCookingPane: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     let selection: CookingSelection
     let productsByID: [UUID: Product]
     let isDone: Bool
@@ -197,9 +199,10 @@ private struct RecipeCookingPane: View {
             }
             Spacer()
             Button(action: onToggleDone) {
-                Label(
+                CoolinarLabel(
                     isDone ? "Готово" : "Отметить",
-                    systemImage: isDone ? "checkmark.circle.fill" : "circle"
+                    icon: isDone ? .checkmarkCircle : .circle,
+                    size: CoolinarIconSize.inline
                 )
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(isDone ? Color.white : .primary)
@@ -258,7 +261,7 @@ private struct RecipeCookingPane: View {
                 .padding(.top, 8)
             }
             .font(.headline)
-            .tint(CoolinarTheme.accent)
+            .tint(sectionAccent.accent)
         }
         .coolinarCardStyle()
     }

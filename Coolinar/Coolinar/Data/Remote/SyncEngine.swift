@@ -14,11 +14,23 @@ enum SyncStatus: Equatable {
 @Observable
 @MainActor
 final class SyncEngine {
+    private struct FridgeActiveKey: Hashable {
+        let productID: UUID
+        let variantID: UUID?
+    }
+
+    private struct StorePriceActiveKey: Hashable {
+        let storeID: UUID
+        let productID: UUID
+        let variantID: UUID?
+    }
+
     private static let pendingChangesKey = "coolinar.sync.hasPendingChanges"
     private static let timestampEpsilon: TimeInterval = 0.05
 
     private let modelContainer: ModelContainer
     private let authManager: AuthManager
+    private let personalNutritionStore: PersonalNutritionStore?
     private let restClient: SupabaseRestClient?
     private let storageClient: SupabaseStorageClient?
     private let isDisabled: Bool
@@ -43,11 +55,13 @@ final class SyncEngine {
     init(
         modelContainer: ModelContainer,
         authManager: AuthManager,
+        personalNutritionStore: PersonalNutritionStore? = nil,
         config: SupabaseConfig? = nil,
         disabled: Bool = false
     ) {
         self.modelContainer = modelContainer
         self.authManager = authManager
+        self.personalNutritionStore = personalNutritionStore
         self.isDisabled = disabled
         if disabled {
             self.restClient = nil
@@ -149,6 +163,14 @@ final class SyncEngine {
                 token: token,
                 householdID: householdID,
                 context: context
+            ) {
+                didMutateLocal = true
+            }
+
+            if try await syncPersonalNutritionProfile(
+                client: restClient,
+                token: token,
+                userID: userID
             ) {
                 didMutateLocal = true
             }
@@ -384,6 +406,62 @@ final class SyncEngine {
         return didMutateLocal
     }
 
+    // MARK: - 1b. Personal Nutrition Profile (per user)
+
+    private func syncPersonalNutritionProfile(
+        client: SupabaseRestClient,
+        token: String,
+        userID: UUID
+    ) async throws -> Bool {
+        guard let store = personalNutritionStore else { return false }
+        let uidString = userID.uuidString.lowercased()
+        let rows: [RemoteProfileNutritionRow] = try await client.fetch(
+            table: "profiles",
+            queryItems: [
+                URLQueryItem(name: "id", value: "eq.\(uidString)"),
+                URLQueryItem(name: "select", value: "id,nutrition_goal,nutrition_goal_updated_at")
+            ],
+            accessToken: token
+        )
+        guard let row = rows.first else { return false }
+
+        let local = store.profile
+        let remote = row.nutritionGoal
+        let remoteUpdatedAt = PostgresDateCodec.parseTimestamp(row.nutritionGoalUpdatedAt) ?? remote?.updatedAt
+
+        if let remote, let remoteTS = remoteUpdatedAt {
+            if let local {
+                if isRemoteNewer(remoteTS, than: local.updatedAt) {
+                    var updatedRemote = remote
+                    updatedRemote.updatedAt = remoteTS
+                    store.applyRemote(updatedRemote, for: userID)
+                    return true
+                } else if isLocalNewer(local.updatedAt, than: remoteTS) {
+                    try await client.patch(
+                        table: "profiles",
+                        queryItems: [URLQueryItem(name: "id", value: "eq.\(uidString)")],
+                        body: RemoteProfileNutritionPatchDTO(profile: local),
+                        accessToken: token
+                    )
+                }
+            } else {
+                var updatedRemote = remote
+                updatedRemote.updatedAt = remoteTS
+                store.applyRemote(updatedRemote, for: userID)
+                return true
+            }
+        } else if let local {
+            try await client.patch(
+                table: "profiles",
+                queryItems: [URLQueryItem(name: "id", value: "eq.\(uidString)")],
+                body: RemoteProfileNutritionPatchDTO(profile: local),
+                accessToken: token
+            )
+        }
+
+        return false
+    }
+
     // MARK: - 2. Custom Products
 
     private func syncProducts(
@@ -557,43 +635,211 @@ final class SyncEngine {
             queryItems: [URLQueryItem(name: "household_id", value: "eq.\(hidString)")],
             accessToken: token
         )
-        let localEntities = try context.fetch(
+        var localEntities = try context.fetch(
             FetchDescriptor<StoreProductPriceEntity>(predicate: #Predicate { $0.householdID == householdID })
         )
         var localByID = Dictionary(uniqueKeysWithValues: localEntities.map { ($0.id, $0) })
         var remoteByID: [UUID: StoreProductPrice] = [:]
+        var remoteActiveByKey: [StorePriceActiveKey: StoreProductPrice] = [:]
 
         for dto in remoteRows {
             let remote = dto.toDomain()
             remoteByID[remote.id] = remote
+            if remote.deletedAt == nil {
+                let key = StorePriceActiveKey(storeID: remote.storeID, productID: remote.productID, variantID: remote.variantID)
+                if let existing = remoteActiveByKey[key] {
+                    if isRemoteNewer(remote.updatedAt, than: existing.updatedAt) {
+                        remoteActiveByKey[key] = remote
+                    }
+                } else {
+                    remoteActiveByKey[key] = remote
+                }
+            }
+        }
+
+        // Предварительная дедупликация локальных активных дубликатов по (storeID, productID, variantID)
+        let groupedActivePrices = Dictionary(
+            grouping: localEntities.filter { $0.deletedAt == nil },
+            by: { StorePriceActiveKey(storeID: $0.storeID, productID: $0.productID, variantID: $0.variantID) }
+        )
+        for (_, group) in groupedActivePrices where group.count > 1 {
+            let keeper = group.sorted { lhs, rhs in
+                let lhsRank = remoteByID[lhs.id]?.deletedAt == nil && remoteByID[lhs.id] != nil ? 2 : (remoteByID[lhs.id] != nil ? 1 : 0)
+                let rhsRank = remoteByID[rhs.id]?.deletedAt == nil && remoteByID[rhs.id] != nil ? 2 : (remoteByID[rhs.id] != nil ? 1 : 0)
+                if lhsRank != rhsRank { return lhsRank > rhsRank }
+                return lhs.updatedAt > rhs.updatedAt
+            }.first!
+
+            if let freshest = group.max(by: { $0.updatedAt < $1.updatedAt }), freshest.id != keeper.id {
+                let freshestDomain = freshest.toDomain()
+                keeper.pricePerBaseUnit = freshestDomain.pricePerBaseUnit
+                keeper.sampleSkuName = freshestDomain.sampleSkuName
+                keeper.samplePackPrice = freshestDomain.samplePackPrice
+                keeper.samplePackQtyBase = freshestDomain.samplePackQtyBase
+                keeper.isPromo = freshestDomain.isPromo
+                keeper.sourceRaw = freshestDomain.source.rawValue
+                keeper.fetchedAt = freshestDomain.fetchedAt
+                keeper.updatedAt = freshestDomain.updatedAt
+                keeper.deletedAt = nil
+            }
+
+            for dup in group where dup.id != keeper.id {
+                if let remoteDup = remoteByID[dup.id] {
+                    let tombstoneDate = max(Date(), max(dup.updatedAt, remoteDup.updatedAt).addingTimeInterval(0.1))
+                    dup.deletedAt = tombstoneDate
+                    dup.updatedAt = tombstoneDate
+                } else {
+                    context.delete(dup)
+                    localByID.removeValue(forKey: dup.id)
+                    localEntities.removeAll { $0.id == dup.id }
+                }
+            }
+            didMutateLocal = true
+        }
+
+        var activeLocalByKey: [StorePriceActiveKey: StoreProductPriceEntity] = [:]
+        for entity in localEntities where entity.deletedAt == nil {
+            let key = StorePriceActiveKey(storeID: entity.storeID, productID: entity.productID, variantID: entity.variantID)
+            activeLocalByKey[key] = entity
+        }
+
+        for remote in remoteByID.values {
+            let key = StorePriceActiveKey(storeID: remote.storeID, productID: remote.productID, variantID: remote.variantID)
             if let local = localByID[remote.id] {
                 if isRemoteNewer(remote.updatedAt, than: local.updatedAt) {
+                    let oldKey = StorePriceActiveKey(storeID: local.storeID, productID: local.productID, variantID: local.variantID)
+                    if activeLocalByKey[oldKey]?.id == local.id {
+                        activeLocalByKey.removeValue(forKey: oldKey)
+                    }
                     local.apply(from: remote)
+                    if remote.deletedAt == nil {
+                        if let other = activeLocalByKey[key], other.id != local.id {
+                            if isLocalNewer(other.updatedAt, than: remote.updatedAt) {
+                                let otherDomain = other.toDomain()
+                                local.pricePerBaseUnit = otherDomain.pricePerBaseUnit
+                                local.sampleSkuName = otherDomain.sampleSkuName
+                                local.samplePackPrice = otherDomain.samplePackPrice
+                                local.samplePackQtyBase = otherDomain.samplePackQtyBase
+                                local.isPromo = otherDomain.isPromo
+                                local.sourceRaw = otherDomain.source.rawValue
+                                local.fetchedAt = otherDomain.fetchedAt
+                                local.updatedAt = otherDomain.updatedAt
+                                local.deletedAt = nil
+                            }
+                            if let remoteOther = remoteByID[other.id] {
+                                let tombstoneDate = max(Date(), max(other.updatedAt, remoteOther.updatedAt).addingTimeInterval(0.1))
+                                other.deletedAt = tombstoneDate
+                                other.updatedAt = tombstoneDate
+                            } else {
+                                context.delete(other)
+                                localByID.removeValue(forKey: other.id)
+                                localEntities.removeAll { $0.id == other.id }
+                            }
+                        }
+                        activeLocalByKey[key] = local
+                    }
                     didMutateLocal = true
                 }
             } else if remote.deletedAt == nil {
-                let entity = StoreProductPriceEntity(from: remote)
-                context.insert(entity)
-                localByID[remote.id] = entity
-                didMutateLocal = true
+                if let duplicate = activeLocalByKey[key] {
+                    let mergedDomain: StoreProductPrice
+                    if isLocalNewer(duplicate.updatedAt, than: remote.updatedAt) {
+                        let dupDomain = duplicate.toDomain()
+                        mergedDomain = StoreProductPrice(
+                            id: remote.id,
+                            householdID: householdID,
+                            storeID: dupDomain.storeID,
+                            productID: dupDomain.productID,
+                            variantID: dupDomain.variantID,
+                            pricePerBaseUnit: dupDomain.pricePerBaseUnit,
+                            sampleSkuName: dupDomain.sampleSkuName ?? remote.sampleSkuName,
+                            samplePackPrice: dupDomain.samplePackPrice ?? remote.samplePackPrice,
+                            samplePackQtyBase: dupDomain.samplePackQtyBase ?? remote.samplePackQtyBase,
+                            isPromo: dupDomain.isPromo,
+                            source: dupDomain.source,
+                            fetchedAt: dupDomain.fetchedAt,
+                            updatedAt: dupDomain.updatedAt,
+                            deletedAt: nil
+                        )
+                    } else {
+                        mergedDomain = remote
+                    }
+                    if let remoteDup = remoteByID[duplicate.id] {
+                        let tombstoneDate = max(Date(), max(duplicate.updatedAt, remoteDup.updatedAt).addingTimeInterval(0.1))
+                        duplicate.deletedAt = tombstoneDate
+                        duplicate.updatedAt = tombstoneDate
+                    } else {
+                        context.delete(duplicate)
+                        localByID.removeValue(forKey: duplicate.id)
+                        localEntities.removeAll { $0.id == duplicate.id }
+                    }
+                    let replacement = StoreProductPriceEntity(from: mergedDomain)
+                    context.insert(replacement)
+                    localByID[remote.id] = replacement
+                    localEntities.append(replacement)
+                    activeLocalByKey[key] = replacement
+                    didMutateLocal = true
+                } else {
+                    let entity = StoreProductPriceEntity(from: remote)
+                    context.insert(entity)
+                    localByID[remote.id] = entity
+                    localEntities.append(entity)
+                    activeLocalByKey[key] = entity
+                    didMutateLocal = true
+                }
             }
         }
 
-        var toPush: [RemoteStoreProductPriceDTO] = []
+        var deletedToPush: [RemoteStoreProductPriceDTO] = []
+        var activeCandidates: [StoreProductPriceEntity] = []
         for local in localEntities {
+            let shouldPush: Bool
             if let remote = remoteByID[local.id] {
-                if isLocalNewer(local.updatedAt, than: remote.updatedAt) {
-                    toPush.append(RemoteStoreProductPriceDTO(from: local.toDomain()))
+                shouldPush = isLocalNewer(local.updatedAt, than: remote.updatedAt)
+            } else {
+                shouldPush = true
+            }
+            guard shouldPush else { continue }
+            if local.deletedAt != nil {
+                deletedToPush.append(RemoteStoreProductPriceDTO(from: local.toDomain()))
+            } else {
+                activeCandidates.append(local)
+            }
+        }
+
+        let deletedToPushIDs = Set(deletedToPush.map(\.id))
+        var activeByKeyToPush: [StorePriceActiveKey: StoreProductPriceEntity] = [:]
+        for local in activeCandidates {
+            let key = StorePriceActiveKey(storeID: local.storeID, productID: local.productID, variantID: local.variantID)
+            if let remoteActive = remoteActiveByKey[key],
+               remoteActive.id != local.id,
+               !deletedToPushIDs.contains(remoteActive.id) {
+                continue
+            }
+            if let existing = activeByKeyToPush[key] {
+                if local.updatedAt > existing.updatedAt {
+                    activeByKeyToPush[key] = local
                 }
             } else {
-                toPush.append(RemoteStoreProductPriceDTO(from: local.toDomain()))
+                activeByKeyToPush[key] = local
             }
         }
+        let activeToPush = activeByKeyToPush.values.map { RemoteStoreProductPriceDTO(from: $0.toDomain()) }
 
-        if !toPush.isEmpty {
+        if !deletedToPush.isEmpty {
             let returned: [ServerTimestampRow] = try await client.upsert(
                 table: "store_product_prices",
-                body: toPush,
+                body: deletedToPush,
+                onConflict: "id",
+                accessToken: token
+            )
+            applyServerTimestamps(returned, to: localByID) { $0.updatedAt = $1 }
+        }
+
+        if !activeToPush.isEmpty {
+            let returned: [ServerTimestampRow] = try await client.upsert(
+                table: "store_product_prices",
+                body: activeToPush,
                 onConflict: "id",
                 accessToken: token
             )
@@ -772,37 +1018,109 @@ final class SyncEngine {
             FetchDescriptor<FridgeItemEntity>(predicate: #Predicate { $0.householdID == householdID })
         )
         var localByID = Dictionary(uniqueKeysWithValues: localEntities.map { ($0.id, $0) })
-        var activeLocalByProduct: [UUID: FridgeItemEntity] = [:]
-        for item in localEntities where item.deletedAt == nil {
-            activeLocalByProduct[item.productID] = item
-        }
-
         var remoteByID: [UUID: FridgeItem] = [:]
+        var remoteActiveByKey: [FridgeActiveKey: FridgeItem] = [:]
         var didMutateLocal = false
 
         for dto in remoteRows {
             let remote = dto.toDomain()
             remoteByID[remote.id] = remote
+            if remote.deletedAt == nil {
+                let key = FridgeActiveKey(productID: remote.productID, variantID: remote.variantID)
+                if let existing = remoteActiveByKey[key] {
+                    if isRemoteNewer(remote.updatedAt, than: existing.updatedAt) {
+                        remoteActiveByKey[key] = remote
+                    }
+                } else {
+                    remoteActiveByKey[key] = remote
+                }
+            }
+        }
+
+        // Предварительная дедупликация локальных активных дубликатов по (productID, variantID)
+        let groupedActiveLocal = Dictionary(
+            grouping: localEntities.filter { $0.deletedAt == nil },
+            by: { FridgeActiveKey(productID: $0.productID, variantID: $0.variantID) }
+        )
+        for (_, group) in groupedActiveLocal where group.count > 1 {
+            let keeper = group.sorted { lhs, rhs in
+                let lhsRank = remoteByID[lhs.id]?.deletedAt == nil && remoteByID[lhs.id] != nil ? 2 : (remoteByID[lhs.id] != nil ? 1 : 0)
+                let rhsRank = remoteByID[rhs.id]?.deletedAt == nil && remoteByID[rhs.id] != nil ? 2 : (remoteByID[rhs.id] != nil ? 1 : 0)
+                if lhsRank != rhsRank { return lhsRank > rhsRank }
+                return lhs.updatedAt > rhs.updatedAt
+            }.first!
+
+            if let freshest = group.max(by: { $0.updatedAt < $1.updatedAt }), freshest.id != keeper.id {
+                keeper.quantityInBaseUnit = freshest.quantityInBaseUnit
+                keeper.lastPricePerBaseUnit = freshest.lastPricePerBaseUnit ?? keeper.lastPricePerBaseUnit
+                keeper.expiresAt = freshest.expiresAt
+                keeper.updatedAt = freshest.updatedAt
+                keeper.deletedAt = nil
+            }
+
+            for dup in group where dup.id != keeper.id {
+                if let remoteDup = remoteByID[dup.id] {
+                    let tombstoneDate = max(Date(), max(dup.updatedAt, remoteDup.updatedAt).addingTimeInterval(0.1))
+                    dup.deletedAt = tombstoneDate
+                    dup.updatedAt = tombstoneDate
+                } else {
+                    context.delete(dup)
+                    localByID.removeValue(forKey: dup.id)
+                    localEntities.removeAll { $0.id == dup.id }
+                }
+            }
+            didMutateLocal = true
+        }
+
+        var activeLocalByKey: [FridgeActiveKey: FridgeItemEntity] = [:]
+        for item in localEntities where item.deletedAt == nil {
+            let key = FridgeActiveKey(productID: item.productID, variantID: item.variantID)
+            activeLocalByKey[key] = item
+        }
+
+        for remote in remoteByID.values {
+            let key = FridgeActiveKey(productID: remote.productID, variantID: remote.variantID)
 
             if let local = localByID[remote.id] {
                 if isRemoteNewer(remote.updatedAt, than: local.updatedAt) {
+                    let oldKey = FridgeActiveKey(productID: local.productID, variantID: local.variantID)
+                    if activeLocalByKey[oldKey]?.id == local.id {
+                        activeLocalByKey.removeValue(forKey: oldKey)
+                    }
                     local.apply(from: remote)
                     if remote.deletedAt == nil {
-                        activeLocalByProduct[remote.productID] = local
-                    } else if activeLocalByProduct[remote.productID]?.id == local.id {
-                        activeLocalByProduct.removeValue(forKey: remote.productID)
+                        if let other = activeLocalByKey[key], other.id != local.id {
+                            if isLocalNewer(other.updatedAt, than: remote.updatedAt) {
+                                local.quantityInBaseUnit = other.quantityInBaseUnit
+                                local.lastPricePerBaseUnit = other.lastPricePerBaseUnit ?? local.lastPricePerBaseUnit
+                                local.expiresAt = other.expiresAt
+                                local.updatedAt = other.updatedAt
+                                local.deletedAt = nil
+                            }
+                            if let remoteOther = remoteByID[other.id] {
+                                let tombstoneDate = max(Date(), max(other.updatedAt, remoteOther.updatedAt).addingTimeInterval(0.1))
+                                other.deletedAt = tombstoneDate
+                                other.updatedAt = tombstoneDate
+                            } else {
+                                context.delete(other)
+                                localByID.removeValue(forKey: other.id)
+                                localEntities.removeAll { $0.id == other.id }
+                            }
+                        }
+                        activeLocalByKey[key] = local
                     }
                     didMutateLocal = true
                 }
             } else if remote.deletedAt == nil {
-                // Разрешение конфликта по уникальному (household_id, product_id) при наличии локального дубля
-                if let duplicate = activeLocalByProduct[remote.productID] {
+                // Разрешение конфликта по уникальному (household_id, product_id, variant_id) при наличии локального дубля
+                if let duplicate = activeLocalByKey[key] {
                     let mergedDomain: FridgeItem
                     if isLocalNewer(duplicate.updatedAt, than: remote.updatedAt) {
                         mergedDomain = FridgeItem(
                             id: remote.id,
                             householdID: householdID,
                             productID: duplicate.productID,
+                            variantID: duplicate.variantID,
                             quantityInBaseUnit: duplicate.quantityInBaseUnit,
                             lastPricePerBaseUnit: duplicate.lastPricePerBaseUnit ?? remote.lastPricePerBaseUnit,
                             expiresAt: duplicate.expiresAt,
@@ -812,29 +1130,35 @@ final class SyncEngine {
                     } else {
                         mergedDomain = remote
                     }
-                    context.delete(duplicate)
-                    localByID.removeValue(forKey: duplicate.id)
-                    localEntities.removeAll { $0.id == duplicate.id }
+                    if let remoteDup = remoteByID[duplicate.id] {
+                        let tombstoneDate = max(Date(), max(duplicate.updatedAt, remoteDup.updatedAt).addingTimeInterval(0.1))
+                        duplicate.deletedAt = tombstoneDate
+                        duplicate.updatedAt = tombstoneDate
+                    } else {
+                        context.delete(duplicate)
+                        localByID.removeValue(forKey: duplicate.id)
+                        localEntities.removeAll { $0.id == duplicate.id }
+                    }
 
                     let replacement = FridgeItemEntity(from: mergedDomain)
                     context.insert(replacement)
                     localByID[remote.id] = replacement
                     localEntities.append(replacement)
-                    activeLocalByProduct[remote.productID] = replacement
+                    activeLocalByKey[key] = replacement
                     didMutateLocal = true
                 } else {
                     let entity = FridgeItemEntity(from: remote)
                     context.insert(entity)
                     localByID[remote.id] = entity
                     localEntities.append(entity)
-                    activeLocalByProduct[remote.productID] = entity
+                    activeLocalByKey[key] = entity
                     didMutateLocal = true
                 }
             }
         }
 
         var deletedToPush: [RemoteFridgeItemDTO] = []
-        var activeToPush: [RemoteFridgeItemDTO] = []
+        var activeCandidates: [FridgeItemEntity] = []
 
         for local in localEntities {
             let shouldPush: Bool
@@ -845,13 +1169,31 @@ final class SyncEngine {
             }
 
             guard shouldPush else { continue }
-            let dto = RemoteFridgeItemDTO(from: local.toDomain())
             if local.deletedAt != nil {
-                deletedToPush.append(dto)
+                deletedToPush.append(RemoteFridgeItemDTO(from: local.toDomain()))
             } else {
-                activeToPush.append(dto)
+                activeCandidates.append(local)
             }
         }
+
+        let deletedToPushIDs = Set(deletedToPush.map(\.id))
+        var activeByKeyToPush: [FridgeActiveKey: FridgeItemEntity] = [:]
+        for local in activeCandidates {
+            let key = FridgeActiveKey(productID: local.productID, variantID: local.variantID)
+            if let remoteActive = remoteActiveByKey[key],
+               remoteActive.id != local.id,
+               !deletedToPushIDs.contains(remoteActive.id) {
+                continue
+            }
+            if let existing = activeByKeyToPush[key] {
+                if local.updatedAt > existing.updatedAt {
+                    activeByKeyToPush[key] = local
+                }
+            } else {
+                activeByKeyToPush[key] = local
+            }
+        }
+        let activeToPush = activeByKeyToPush.values.map { RemoteFridgeItemDTO(from: $0.toDomain()) }
 
         if !deletedToPush.isEmpty {
             let returned: [ServerTimestampRow] = try await client.upsert(

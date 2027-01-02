@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PantryView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(AppDependencies.self) private var dependencies
     @State private var viewModel: PantryViewModel
     @State private var isShowingPicker = false
@@ -8,6 +9,10 @@ struct PantryView: View {
 
     init(dependencies: AppDependencies) {
         _viewModel = State(initialValue: PantryViewModel(dependencies: dependencies))
+    }
+
+    private var isAtRoot: Bool {
+        selectedItem == nil
     }
 
     var body: some View {
@@ -19,12 +24,13 @@ struct PantryView: View {
             }
             .background(CoolinarTheme.warmBackground)
             .navigationTitle("Запасы")
+            .toolbarVisibility(isAtRoot ? .visible : .hidden, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         isShowingPicker = true
                     } label: {
-                        Image(systemName: "plus")
+                        CoolinarIconView(icon: .plus, size: CoolinarIconSize.toolbar)
                     }
                     .accessibilityIdentifier("pantry.addButton")
                 }
@@ -43,6 +49,8 @@ struct PantryView: View {
                 stores: viewModel.stores,
                 storePrices: viewModel.storePrices,
                 preferredStoreID: viewModel.preferredStoreID,
+                fridgeQuantityByProductID: viewModel.fridgeQuantityByProductID,
+                frequentScoreByProductID: viewModel.frequentScoreByProductID,
                 onCreateCustomProduct: { name, category, baseUnit, kcal, protein, fat, carbs, gramsPerPiece in
                     await viewModel.createCustomProduct(
                         name: name,
@@ -82,10 +90,18 @@ struct PantryView: View {
                         priceStoreID: priceStoreID,
                         expiresAt: expiresAt
                     )
+                },
+                onSavePriceOnly: { product, variantID, pricePerBaseUnit, priceStoreID in
+                    await viewModel.saveManualPrice(
+                        product: product,
+                        variantID: variantID,
+                        pricePerBaseUnit: pricePerBaseUnit,
+                        priceStoreID: priceStoreID
+                    )
                 }
             )
         }
-        .sheet(item: $selectedItem) { item in
+        .navigationDestination(item: $selectedItem) { item in
             ProductDetailSheet(
                 item: item,
                 variants: viewModel.variantsByProductID[item.product.id] ?? [],
@@ -143,11 +159,15 @@ struct PantryView: View {
     @ViewBuilder
     private var productsContent: some View {
         if viewModel.fridgeProducts.isEmpty {
-            ContentUnavailableView(
-                "Холодильник пуст",
-                systemImage: "refrigerator",
-                description: Text("Нажмите «+», чтобы добавить продукты, которые уже есть дома.")
-            )
+            ContentUnavailableView {
+                VStack(spacing: 12) {
+                    CoolinarIconView(icon: .tabPantry, size: CoolinarIconSize.empty)
+                        .foregroundStyle(.secondary)
+                    Text("Холодильник пуст")
+                }
+            } description: {
+                Text("Нажмите «+», чтобы добавить продукты, которые уже есть дома.")
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List {
@@ -164,11 +184,15 @@ struct PantryView: View {
 
                 if viewModel.groupedFridgeProducts.isEmpty {
                     Section {
-                        ContentUnavailableView(
-                            "Ничего не найдено",
-                            systemImage: "magnifyingglass",
-                            description: Text("Попробуйте изменить фильтр или поисковый запрос.")
-                        )
+                        ContentUnavailableView {
+                            VStack(spacing: 12) {
+                                CoolinarIconView(icon: .search, size: CoolinarIconSize.empty)
+                                    .foregroundStyle(.secondary)
+                                Text("Ничего не найдено")
+                            }
+                        } description: {
+                            Text("Попробуйте изменить фильтр или поисковый запрос.")
+                        }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 24)
                         .listRowBackground(Color.clear)
@@ -218,22 +242,22 @@ struct PantryView: View {
                                     Button {
                                         Task { await viewModel.markItemFinished(item, allowUndo: true) }
                                     } label: {
-                                        Label("Закончилось", systemImage: "checkmark.circle.fill")
+                                        Label("Закончилось", image: CoolinarIcon.checkmarkCircle.rawValue)
                                     }
                                     .tint(CoolinarTheme.positive)
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                    Button(role: .destructive) {
+                                    Button {
                                         Task { await viewModel.removeFromFridge(item, allowUndo: true) }
                                     } label: {
-                                        Label("Удалить", systemImage: "trash")
+                                        Label("Удалить", image: CoolinarIcon.trash.rawValue)
                                     }
                                     .tint(CoolinarTheme.destructive)
 
                                     Button {
                                         Task { await viewModel.markItemSpoiled(item, allowUndo: true) }
                                     } label: {
-                                        Label("Испортилось", systemImage: "exclamationmark.triangle.fill")
+                                        Label("Испортилось", image: CoolinarIcon.warning.rawValue)
                                     }
                                     .tint(CoolinarTheme.warning)
                                 }
@@ -241,13 +265,13 @@ struct PantryView: View {
                                     Button {
                                         Task { await viewModel.markItemFinished(item, allowUndo: true) }
                                     } label: {
-                                        Label("Закончилось", systemImage: "checkmark.circle.fill")
+                                        Label("Закончилось", image: CoolinarIcon.checkmarkCircle.rawValue)
                                     }
 
                                     Button {
                                         Task { await viewModel.markItemSpoiled(item, allowUndo: true) }
                                     } label: {
-                                        Label("Испортилось", systemImage: "exclamationmark.triangle.fill")
+                                        Label("Испортилось", image: CoolinarIcon.warning.rawValue)
                                     }
 
                                     Divider()
@@ -255,11 +279,12 @@ struct PantryView: View {
                                     Button(role: .destructive) {
                                         Task { await viewModel.removeFromFridge(item, allowUndo: true) }
                                     } label: {
-                                        Label("Удалить", systemImage: "trash")
+                                        Label("Удалить", image: CoolinarIcon.trash.rawValue)
                                     }
                                 }
                             }
                         }
+                        .id(group.category)
                     }
                 }
             }
@@ -302,8 +327,8 @@ struct PantryView: View {
     private func filterChip(
         title: String,
         isSelected: Bool,
-        activeColor: Color = CoolinarTheme.accent,
-        activeForeground: Color = CoolinarTheme.accentForeground,
+        activeColor: Color? = nil,
+        activeForeground: Color? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -312,10 +337,10 @@ struct PantryView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    isSelected ? activeColor : Color(uiColor: .secondarySystemGroupedBackground),
+                    isSelected ? (activeColor ?? sectionAccent.accent) : Color(uiColor: .secondarySystemGroupedBackground),
                     in: Capsule()
                 )
-                .foregroundStyle(isSelected ? activeForeground : .primary)
+                .foregroundStyle(isSelected ? (activeForeground ?? sectionAccent.foreground) : .primary)
         }
         .buttonStyle(.plain)
     }
@@ -356,12 +381,12 @@ struct PantryView: View {
                     } label: {
                         Text("В покупки")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                            .foregroundStyle(sectionAccent.foreground)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(CoolinarTheme.accent, in: Capsule())
+                            .background(sectionAccent.accent, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("pantry.banner.addToShoppingButton")
@@ -380,7 +405,7 @@ struct PantryView: View {
             Button {
                 viewModel.dismissUndo()
             } label: {
-                Image(systemName: "xmark")
+                CoolinarIconView(icon: .close, size: CoolinarIconSize.control)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -429,52 +454,35 @@ private struct ProductDetailSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ProductCardEditorView(
-                product: item.product,
-                variants: variants,
-                stores: stores,
-                storePrices: storePrices,
-                preferredStoreID: preferredStoreID,
-                initialVariantID: item.fridgeItem.variantID,
-                initialQuantityInBaseUnit: item.fridgeItem.quantityInBaseUnit,
-                initialPricePerBaseUnit: item.fridgeItem.lastPricePerBaseUnit,
-                initialExpiresAt: item.fridgeItem.expiresAt,
-                primaryButtonTitle: "Сохранить",
-                showDeleteButton: true,
-                onSave: { variantID, qty, unit, pricePerBase, priceStoreID, expiresAt in
-                    await onSave(variantID, qty, unit, pricePerBase, priceStoreID, expiresAt)
-                    dismiss()
-                },
-                onDelete: {
-                    await onDelete()
-                    dismiss()
-                },
-                onMarkSpoiled: {
-                    await onMarkSpoiled()
-                    dismiss()
-                },
-                onCreateVariant: onCreateVariant,
-                onToggleDefaultVariant: onToggleDefaultVariant,
-                onDeleteVariant: onDeleteVariant,
-                onContentHeightChange: { height in
-                    if measuredContentHeight == 0 || abs(height - measuredContentHeight) > 8 {
-                        measuredContentHeight = height
-                    }
-                }
-            )
-            .id(item.id)
-            .animation(nil, value: item.id)
-            .navigationBarTitleDisplayMode(.inline)
-            .scrollDismissesKeyboard(.interactively)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { dismiss() }
-                        .foregroundStyle(.primary)
-                        .accessibilityIdentifier("productCard.closeButton")
-                }
-            }
-        }
-        .presentationDetents(adaptiveDetents)
+        ProductCardEditorView(
+            product: item.product,
+            variants: variants,
+            stores: stores,
+            storePrices: storePrices,
+            preferredStoreID: preferredStoreID,
+            initialVariantID: item.fridgeItem.variantID,
+            initialQuantityInBaseUnit: item.fridgeItem.quantityInBaseUnit,
+            initialPricePerBaseUnit: item.fridgeItem.lastPricePerBaseUnit,
+            initialExpiresAt: item.fridgeItem.expiresAt,
+            primaryButtonTitle: "Сохранить",
+            showDeleteButton: true,
+            onSave: { variantID, qty, unit, pricePerBase, priceStoreID, expiresAt in
+                await onSave(variantID, qty, unit, pricePerBase, priceStoreID, expiresAt)
+                dismiss()
+            },
+            onDelete: {
+                await onDelete()
+                dismiss()
+            },
+            onMarkSpoiled: {
+                await onMarkSpoiled()
+                dismiss()
+            },
+            onCreateVariant: onCreateVariant,
+            onToggleDefaultVariant: onToggleDefaultVariant,
+            onDeleteVariant: onDeleteVariant
+        )
+        .id(item.id)
+        .animation(nil, value: item.id)
     }
 }

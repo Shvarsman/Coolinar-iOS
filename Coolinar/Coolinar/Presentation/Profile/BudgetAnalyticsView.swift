@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct BudgetAnalyticsView: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Bindable var viewModel: ProfileAndBudgetViewModel
     @State private var isShowingLimitEditor = false
     private let ruLocale = Locale(identifier: "ru_RU")
@@ -20,7 +21,7 @@ struct BudgetAnalyticsView: View {
         .background(CoolinarTheme.warmBackground)
         .navigationTitle("Бюджет и статистика")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .coolinarBackButton()
         .task {
             await viewModel.load()
         }
@@ -153,10 +154,10 @@ struct BudgetAnalyticsView: View {
                     } label: {
                         Text("Задать лимит")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(CoolinarTheme.accentForeground)
+                            .foregroundStyle(sectionAccent.foreground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .background(CoolinarTheme.accent, in: Capsule())
+                            .background(sectionAccent.accent, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("budget.setLimitButton")
@@ -411,7 +412,7 @@ struct BudgetAnalyticsView: View {
                                 .font(.subheadline.weight(.semibold))
                         }
                         ProgressView(value: min(1, max(0, entry.share)))
-                            .tint(CoolinarTheme.accent)
+                            .tint(sectionAccent.accent)
                     }
                 }
             }
@@ -453,6 +454,7 @@ struct BudgetAnalyticsView: View {
 }
 
 private struct BudgetLimitEditorSheet: View {
+    @Environment(\.coolinarAccent) private var sectionAccent
     @Environment(\.dismiss) private var dismiss
 
     let weeklyLimit: Double?
@@ -547,11 +549,11 @@ private struct BudgetLimitEditorSheet: View {
                                 .padding(.vertical, 10)
                                 .background(
                                     amountText == "\(preset)"
-                                        ? CoolinarTheme.accent
+                                        ? sectionAccent.accent
                                         : CoolinarTheme.cardSurface,
                                     in: Capsule()
                                 )
-                                .foregroundStyle(amountText == "\(preset)" ? CoolinarTheme.accentForeground : .primary)
+                                .foregroundStyle(amountText == "\(preset)" ? sectionAccent.foreground : .primary)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("budget.preset.\(preset)")
@@ -565,10 +567,10 @@ private struct BudgetLimitEditorSheet: View {
                     } label: {
                         Text("Сохранить лимит")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(parsedAmount != nil ? CoolinarTheme.accentForeground : .white)
+                            .foregroundStyle(parsedAmount != nil ? sectionAccent.foreground : .white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(parsedAmount != nil ? CoolinarTheme.accent : Color.gray.opacity(0.4), in: Capsule())
+                            .background(parsedAmount != nil ? sectionAccent.accent : Color.gray.opacity(0.4), in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .disabled(parsedAmount == nil)

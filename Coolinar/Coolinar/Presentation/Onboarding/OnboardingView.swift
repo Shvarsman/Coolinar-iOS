@@ -68,7 +68,7 @@ struct OnboardingView: View {
                         step -= 1
                     }
                 } label: {
-                    Image(systemName: "chevron.left")
+                    CoolinarIconView(icon: .back, size: CoolinarIconSize.control)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 34, height: 34)
@@ -137,17 +137,17 @@ struct OnboardingView: View {
 
                 VStack(spacing: 12) {
                     featureRow(
-                        icon: "refrigerator.fill",
+                        icon: .tabPantry,
                         title: "Умные запасы",
                         subtitle: "Контроль остатков, цен и скорого срока годности"
                     )
                     featureRow(
-                        icon: "cart.fill",
+                        icon: .tabCart,
                         title: "Автосписок покупок",
                         subtitle: "Меню само посчитает, чего не хватает дома"
                     )
                     featureRow(
-                        icon: "flame.fill",
+                        icon: .flame,
                         title: "Готовка с таймерами",
                         subtitle: "Готовьте одно или несколько блюд с автосписанием"
                     )
@@ -157,10 +157,9 @@ struct OnboardingView: View {
         }
     }
 
-    private func featureRow(icon: String, title: String, subtitle: String) -> some View {
+    private func featureRow(icon: CoolinarIcon, title: String, subtitle: String) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.title3)
+            CoolinarIconView(icon: icon, size: CoolinarIconSize.toolbar)
                 .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
                 .background(CoolinarTheme.neutralSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -196,7 +195,7 @@ struct OnboardingView: View {
                             Button {
                                 defaultServings = max(1, defaultServings - 1)
                             } label: {
-                                Image(systemName: "minus")
+                                CoolinarIconView(icon: .minus, size: CoolinarIconSize.control)
                                     .font(.subheadline.weight(.semibold))
                                     .frame(width: 32, height: 32)
                                     .background(CoolinarTheme.neutralSoft, in: Circle())
@@ -210,7 +209,7 @@ struct OnboardingView: View {
                             Button {
                                 defaultServings = min(12, defaultServings + 1)
                             } label: {
-                                Image(systemName: "plus")
+                                CoolinarIconView(icon: .plus, size: CoolinarIconSize.control)
                                     .font(.subheadline.weight(.semibold))
                                     .frame(width: 32, height: 32)
                                     .background(CoolinarTheme.accent, in: Circle())
@@ -265,7 +264,7 @@ struct OnboardingView: View {
                                     .font(.body.weight(.medium))
                                     .foregroundStyle(.primary)
                                 Spacer()
-                                Image(systemName: isEnabled ? "checkmark.circle.fill" : "circle")
+                                CoolinarIconView(icon: isEnabled ? .checkmarkCircle : .circle, size: CoolinarIconSize.toolbar)
                                     .font(.title3)
                                     .foregroundStyle(isEnabled ? CoolinarTheme.positive : .secondary)
                             }
@@ -326,7 +325,7 @@ struct OnboardingView: View {
 
                                 Spacer()
 
-                                Image(systemName: active ? "checkmark.circle.fill" : "circle")
+                                CoolinarIconView(icon: active ? .checkmarkCircle : .circle, size: CoolinarIconSize.toolbar)
                                     .font(.title3)
                                     .foregroundStyle(active ? CoolinarTheme.positive : .secondary)
                             }

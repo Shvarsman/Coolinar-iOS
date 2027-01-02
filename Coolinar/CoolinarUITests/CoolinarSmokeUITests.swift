@@ -193,6 +193,14 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertTrue(checkButton.waitForExistence(timeout: 5))
         checkButton.tap()
 
+        let commitButton = app.buttons["shopping.commitButton"]
+        XCTAssertTrue(commitButton.waitForExistence(timeout: 5))
+        commitButton.tap()
+
+        let editItemButton = app.buttons["checkout.edit.Абрикос"]
+        XCTAssertTrue(editItemButton.waitForExistence(timeout: 5))
+        editItemButton.tap()
+
         let priceField = app.textFields["purchase.priceField"]
         XCTAssertTrue(priceField.waitForExistence(timeout: 5))
         priceField.tap()
@@ -201,21 +209,15 @@ final class CoolinarSmokeUITests: XCTestCase {
         let doneButton = app.toolbars.buttons["Готово"]
         if doneButton.waitForExistence(timeout: 2) {
             doneButton.tap()
-        } else {
-            let navBar = app.navigationBars["Покупка"]
-            if navBar.exists {
-                navBar.tap()
-            }
         }
 
         let confirmPurchase = app.buttons["purchase.confirmButton"]
-        scrollToElement(confirmPurchase, in: app)
         XCTAssertTrue(confirmPurchase.waitForExistence(timeout: 5))
         confirmPurchase.tap()
 
-        let commitButton = app.buttons["shopping.commitButton"]
-        XCTAssertTrue(commitButton.waitForExistence(timeout: 5))
-        commitButton.tap()
+        let confirmCommit = app.buttons["checkout.confirmCommitButton"]
+        XCTAssertTrue(confirmCommit.waitForExistence(timeout: 5))
+        confirmCommit.tap()
 
         XCTAssertTrue(app.staticTexts["Список покупок пуст"].waitForExistence(timeout: 5))
 
@@ -270,20 +272,25 @@ final class CoolinarSmokeUITests: XCTestCase {
         let apricotRow = app.buttons["pantry.row.Абрикос"]
         XCTAssertTrue(apricotRow.waitForExistence(timeout: 5))
 
-        // 2. Добавляем штучный продукт («Ананасы консервированные», 1 шт)
+        // 2. Добавляем штучный продукт («Яйцо куриное», 1 шт)
         XCTAssertTrue(addButton.waitForExistence(timeout: 5))
         addButton.tap()
 
-        let pineapplePicker = app.buttons["picker.product.Ананасы консервированные"]
-        XCTAssertTrue(pineapplePicker.waitForExistence(timeout: 5))
-        pineapplePicker.tap()
+        let pantrySearch = app.searchFields["Поиск по каталогу"]
+        XCTAssertTrue(pantrySearch.waitForExistence(timeout: 5))
+        pantrySearch.tap()
+        pantrySearch.typeText("Chicken egg")
+
+        let eggPicker = app.buttons["picker.product.Яйцо куриное"]
+        XCTAssertTrue(eggPicker.waitForExistence(timeout: 5))
+        eggPicker.tap()
 
         scrollToElement(saveCardButton, in: app)
         XCTAssertTrue(saveCardButton.waitForExistence(timeout: 5))
         saveCardButton.tap()
 
-        let pineappleRow = app.buttons["pantry.row.Ананасы консервированные"]
-        XCTAssertTrue(pineappleRow.waitForExistence(timeout: 5))
+        let eggRow = app.buttons["pantry.row.Яйцо куриное"]
+        XCTAssertTrue(eggRow.waitForExistence(timeout: 5))
 
         // 3. Открываем весовой продукт -> закрываем
         apricotRow.tap()
@@ -295,13 +302,13 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertEqual(unitLabel.label, "г")
         XCTAssertEqual(quantityField.value as? String, "500")
 
-        let closeButton = app.buttons["productCard.closeButton"]
+        let closeButton = app.navigationBars.buttons.element(boundBy: 0)
         XCTAssertTrue(closeButton.waitForExistence(timeout: 5))
         closeButton.tap()
 
         // 4. Сразу открываем штучный продукт -> должны быть шт и 1 (не г и 500)
-        XCTAssertTrue(pineappleRow.waitForExistence(timeout: 5))
-        pineappleRow.tap()
+        XCTAssertTrue(eggRow.waitForExistence(timeout: 5))
+        eggRow.tap()
 
         XCTAssertTrue(unitLabel.waitForExistence(timeout: 5))
         XCTAssertTrue(quantityField.waitForExistence(timeout: 5))
@@ -690,6 +697,11 @@ final class CoolinarSmokeUITests: XCTestCase {
         XCTAssertTrue(addButton.waitForExistence(timeout: 5))
         addButton.tap()
 
+        let pantrySearch = app.searchFields["Поиск по каталогу"]
+        XCTAssertTrue(pantrySearch.waitForExistence(timeout: 5))
+        pantrySearch.tap()
+        pantrySearch.typeText("Canned pineapple")
+
         let pineapplePicker = app.buttons["picker.product.Ананасы консервированные"]
         XCTAssertTrue(pineapplePicker.waitForExistence(timeout: 5))
         pineapplePicker.tap()
@@ -740,21 +752,26 @@ final class CoolinarSmokeUITests: XCTestCase {
         let app = launchApp(showOnboarding: false)
         tapTab("Запасы", in: app)
 
-        // 1. Добавляем «Ананасы консервированные» (1 шт)
+        // 1. Добавляем «Яйцо куриное» (1 шт)
         let addButton = app.buttons["pantry.addButton"]
         XCTAssertTrue(addButton.waitForExistence(timeout: 5))
         addButton.tap()
 
-        let pineapplePicker = app.buttons["picker.product.Ананасы консервированные"]
-        XCTAssertTrue(pineapplePicker.waitForExistence(timeout: 5))
-        pineapplePicker.tap()
+        let pantrySearch = app.searchFields["Поиск по каталогу"]
+        XCTAssertTrue(pantrySearch.waitForExistence(timeout: 5))
+        pantrySearch.tap()
+        pantrySearch.typeText("Chicken egg")
+
+        let eggPicker = app.buttons["picker.product.Яйцо куриное"]
+        XCTAssertTrue(eggPicker.waitForExistence(timeout: 5))
+        eggPicker.tap()
 
         let saveCardButton = app.buttons["productCard.saveButton"]
         scrollToElement(saveCardButton, in: app)
         XCTAssertTrue(saveCardButton.waitForExistence(timeout: 5))
         saveCardButton.tap()
 
-        let pantryRow = app.buttons["pantry.row.Ананасы консервированные"]
+        let pantryRow = app.buttons["pantry.row.Яйцо куриное"]
         XCTAssertTrue(pantryRow.waitForExistence(timeout: 5))
         XCTAssertEqual(pantryRow.value as? String, "1 шт")
 
@@ -778,9 +795,9 @@ final class CoolinarSmokeUITests: XCTestCase {
             productModeButton.tap()
         }
 
-        let pickPineapple = app.buttons["menu.pickProduct.Ананасы консервированные"]
-        XCTAssertTrue(pickPineapple.waitForExistence(timeout: 5))
-        pickPineapple.tap()
+        let pickEgg = app.buttons["menu.pickProduct.Яйцо куриное"]
+        XCTAssertTrue(pickEgg.waitForExistence(timeout: 5))
+        pickEgg.tap()
 
         let addProductSlotButton = app.buttons["menu.productSlot.addButton"]
         scrollToElement(addProductSlotButton, in: app)
@@ -800,8 +817,8 @@ final class CoolinarSmokeUITests: XCTestCase {
             productModeButton.tap()
         }
 
-        XCTAssertTrue(pickPineapple.waitForExistence(timeout: 5))
-        pickPineapple.tap()
+        XCTAssertTrue(pickEgg.waitForExistence(timeout: 5))
+        pickEgg.tap()
 
         scrollToElement(addProductSlotButton, in: app)
         XCTAssertTrue(addProductSlotButton.waitForExistence(timeout: 5))

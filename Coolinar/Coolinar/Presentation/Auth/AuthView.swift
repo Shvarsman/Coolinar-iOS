@@ -81,8 +81,7 @@ struct AuthView: View {
 
     private var headerCard: some View {
         VStack(spacing: 10) {
-            Image(systemName: "icloud.and.arrow.up.fill")
-                .font(.system(size: 38))
+            CoolinarIconView(icon: .cloud, size: CoolinarIconSize.avatar)
                 .foregroundStyle(.primary)
                 .frame(width: 70, height: 70)
                 .background(CoolinarTheme.neutralSoft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -221,7 +220,7 @@ struct AuthView: View {
 
     private func statusBanner(text: String, isError: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+            CoolinarIconView(icon: isError ? .warning : .checkmarkCircle, size: CoolinarIconSize.control)
                 .foregroundStyle(isError ? CoolinarTheme.destructive : CoolinarTheme.positive)
             Text(text)
                 .font(.caption)

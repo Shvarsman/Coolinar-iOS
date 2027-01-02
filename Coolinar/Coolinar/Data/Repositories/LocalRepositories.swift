@@ -138,8 +138,34 @@ final class LocalFridgeRepository: FridgeRepository {
     private func upsertWithoutSaving(_ item: FridgeItem) throws {
         let targetID = item.id
         let descriptor = FetchDescriptor<FridgeItemEntity>(predicate: #Predicate { $0.id == targetID })
-        if let existing = try context.fetch(descriptor).first {
-            existing.apply(from: item)
+        let existingByID = try context.fetch(descriptor).first
+
+        var matchingByKey: [FridgeItemEntity] = []
+        if item.deletedAt == nil {
+            let targetHousehold = item.householdID
+            let targetProduct = item.productID
+            let byKey = FetchDescriptor<FridgeItemEntity>(
+                predicate: #Predicate {
+                    $0.householdID == targetHousehold &&
+                    $0.productID == targetProduct &&
+                    $0.deletedAt == nil
+                }
+            )
+            matchingByKey = try context.fetch(byKey).filter { $0.variantID == item.variantID }
+        }
+
+        if let existingByID {
+            existingByID.apply(from: item)
+            for other in matchingByKey where other.id != existingByID.id {
+                other.deletedAt = item.updatedAt
+                other.updatedAt = item.updatedAt
+            }
+        } else if let existingByKey = matchingByKey.sorted(by: { $0.updatedAt > $1.updatedAt }).first {
+            existingByKey.apply(from: item)
+            for other in matchingByKey where other.id != existingByKey.id {
+                other.deletedAt = item.updatedAt
+                other.updatedAt = item.updatedAt
+            }
         } else {
             context.insert(FridgeItemEntity(from: item))
         }
@@ -457,11 +483,11 @@ final class LocalStorePriceRepository: StorePriceRepository {
 
     func fetchAll(householdID: UUID) async throws -> [StoreProductPrice] {
         let descriptor = FetchDescriptor<StoreProductPriceEntity>(
-            predicate: #Predicate {
-                $0.deletedAt == nil && ($0.householdID == nil || $0.householdID == householdID)
-            }
+            predicate: #Predicate { $0.deletedAt == nil }
         )
-        return try context.fetch(descriptor).map { $0.toDomain() }
+        return try context.fetch(descriptor)
+            .filter { $0.householdID == nil || $0.householdID == householdID }
+            .map { $0.toDomain() }
     }
 
     func upsert(_ price: StoreProductPrice) async throws {
@@ -493,14 +519,15 @@ final class LocalStorePriceRepository: StorePriceRepository {
         let targetVariant = price.variantID
         let byKey = FetchDescriptor<StoreProductPriceEntity>(
             predicate: #Predicate {
-                $0.deletedAt == nil &&
-                $0.householdID == targetHousehold &&
                 $0.storeID == targetStore &&
-                $0.productID == targetProduct &&
-                $0.variantID == targetVariant
+                $0.productID == targetProduct
             }
         )
-        if let existing = try context.fetch(byKey).first {
+        if let existing = try context.fetch(byKey).first(where: {
+            $0.deletedAt == nil &&
+            $0.householdID == targetHousehold &&
+            $0.variantID == targetVariant
+        }) {
             existing.apply(from: price)
         } else {
             context.insert(StoreProductPriceEntity(from: price))
